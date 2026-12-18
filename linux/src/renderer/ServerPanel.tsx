@@ -1,0 +1,916 @@
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import type { AppInfo, BackupMeta, BackupVerifyResult, LogLine, MetricsSample, NetworkInfo, NetworkMode, P2PInfo, PlayitView, ProgressEvent, ServerView, StartResult } from '../shared/types';
+import { LineChart } from './Chart';
+// onglets secondaires chargés à la demande (l'écran d'accueil s'affiche plus vite).
+const panelTabs = () => import('./PanelTabs');
+const phase3 = () => import('./Phase3Tabs');
+const FilesTab = lazy(() => panelTabs().then((m) => ({ default: m.FilesTab })));
+const PlayersTab = lazy(() => panelTabs().then((m) => ({ default: m.PlayersTab })));
+const SettingsTab = lazy(() => panelTabs().then((m) => ({ default: m.SettingsTab })));
+const AntiCheatTab = lazy(() => phase3().then((m) => ({ default: m.AntiCheatTab })));
+const ContentTab = lazy(() => phase3().then((m) => ({ default: m.ContentTab })));
+const DeploymentsCard = lazy(() => phase3().then((m) => ({ default: m.DeploymentsCard })));
+const HybridTab = lazy(() => phase3().then((m) => ({ default: m.HybridTab })));
+const ScheduleTab = lazy(() => phase3().then((m) => ({ default: m.ScheduleTab })));
+const VanillaPluginsTab = lazy(() => phase3().then((m) => ({ default: m.VanillaPluginsTab })));
+const VersionCard = lazy(() => phase3().then((m) => ({ default: m.VersionCard })));
+import { SERVER_TYPE_INFO } from '../shared/types';
+import { call, errorText, fmtBytes, fmtDate, on } from './api';
+import { statusLabel, type Notify, type NotifyError } from './App';
+
+export function ProgressBar({ ratio }: { ratio: number | null }) {
+  return (
+    <div className={`progress ${ratio === null ? 'indet' : ''}`}>
+      <div style={{ width: `${Math.round((ratio ?? 0) * 100)}%` }} />
+    </div>
+  );
+}
+
+function Confirm(props: { title: string; children: ReactNode; confirmLabel: string; danger?: boolean; disabled?: boolean; onConfirm: () => void; onCancel: () => void }) {
+  return (
+    <div className="overlay">
+      <div className="modal">
+        <h2 style={{ marginBottom: 12 }}>{props.title}</h2>
+        {props.children}
+        <div className="actions">
+          <button className="ghost" onClick={props.onCancel}>
+            Annuler
+          </button>
+          <button className={props.danger ? 'danger' : 'primary'} disabled={props.disabled} onClick={props.onConfirm}>
+            {props.confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+type Tab = 'overview' | 'console' | 'players' | 'content' | 'plugins' | 'anticheat' | 'world' | 'files' | 'settings' | 'schedule' | 'manage';
+
+interface Props {
+  server: ServerView;
+  info: AppInfo | null;
+  playit: PlayitView | null;
+  metrics: MetricsSample[];
+  logs: LogLine[];
+  progress: ProgressEvent | undefined;
+  notify: Notify;
+  notifyError: NotifyError;
+  onSelect: (id: string) => void;
+}
+
+export function ServerPanel(props: Props) {
+  const { server: s } = props;
+  const [tab, setTab] = useState<Tab>('overview');
+  const [ramConfirm, setRamConfirm] = useState<string | null>(null);
+  const running = s.status === 'running' || s.status === 'starting';
+  const busy = ['installing', 'starting', 'stopping', 'backing-up', 'restoring'].includes(s.status);
+
+  async function start(force = false) {
+    try {
+      const r = await call<StartResult>('server:start', { id: s.id, force });
+      if (!r.ok && r.confirm) setRamConfirm(r.confirm);
+    } catch (e) {
+      props.notifyError(e);
+    }
+  }
+  const act = (channel: 'server:stop' | 'server:restart' | 'server:killOrphan') => () => void call(channel, { id: s.id }).catch(props.notifyError);
+
+  return (
+    <>
+      <div className="header">
+        <div className="grow" style={{ minWidth: 0 }}>
+          <div className="row">
+            <h2 style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.name}</h2>
+            <span className={`badge ${s.status === 'running' ? 'on' : s.status === 'crashed' ? 'warn' : ''}`}>{statusLabel(s.status)}</span>
+          </div>
+          <div className="meta">
+            {SERVER_TYPE_INFO[s.type].label} {s.mcVersion}
+            {s.loaderVersion ? ` (${s.loaderVersion})` : ''}, Java {s.javaMajor}, {s.ramMb / 1024} Go de RAM, port {s.port}, {NETWORK_LABEL[s.network]}.
+            {s.status === 'running' ? (s.players.length ? ` Connectés : ${s.players.join(', ')}.` : ' Personne de connecté.') : ''}
+          </div>
+        </div>
+        <button className="primary" disabled={running || busy || !!s.orphanPid} onClick={() => void start()}>
+          Démarrer
+        </button>
+        <button disabled={!running || s.status === 'stopping'} onClick={act('server:stop')}>
+          Arrêter
+        </button>
+        <button disabled={s.status !== 'running'} onClick={act('server:restart')}>
+          Redémarrer
+        </button>
+      </div>
+
+      {(s.securityAlerts ?? []).map((a) => (
+        <div key={a.id} className="alert error" style={{ margin: '12px 20px 0' }}>
+          <b>Alerte de sécurité</b> ({fmtDate(a.at)}) : {a.message}
+          {a.detail.length > 0 && <div className="hint">{a.detail.slice(0, 8).join(', ')}</div>}
+          <div className="hint">
+            {a.kind === 'new-op' && 'Un opérateur peut tout faire sur le serveur. Si tu ne l\'as pas ajouté toi-même, retire-le.'}
+            {a.kind === 'content-changed' && 'Si tu n\'as pas ajouté ou modifié ces fichiers toi-même, restaure un backup (onglet Monde) : un mod ou plugin malveillant peut en modifier d\'autres.'}
+            {a.kind === 'tampered' && 'Réinstalle la version depuis l\'onglet Gestion, ou restaure un backup. N\'accepte que si tu as remplacé ce fichier toi-même.'}
+          </div>
+          <div className="row" style={{ marginTop: 8 }}>
+            {a.kind === 'new-op' && (
+              <button className="danger" onClick={() => void call('security:resolve', { id: s.id, alertId: a.id, decision: 'revert' }).then(() => props.notify({ kind: 'info', message: 'Opérateur retiré.' }), props.notifyError)}>
+                Retirer cet opérateur
+              </button>
+            )}
+            <button onClick={() => void call('security:resolve', { id: s.id, alertId: a.id, decision: 'trust' }).catch(props.notifyError)}>{a.kind === 'new-op' ? 'C\'est moi, c\'est normal' : 'C\'est moi : accepter'}</button>
+          </div>
+        </div>
+      ))}
+      {s.orphanPid && (
+        <div className="alert warn" style={{ margin: '12px 20px 0' }}>
+          Ce serveur tourne encore en arrière-plan depuis une session précédente de l'application (elle s'est peut-être fermée brutalement).
+          <div className="hint">Tu peux forcer son arrêt : les modifications du monde depuis la dernière sauvegarde automatique (≈ 5 min) peuvent être perdues.</div>
+          <button className="danger" style={{ marginTop: 8 }} onClick={act('server:killOrphan')}>
+            Forcer l'arrêt
+          </button>
+        </div>
+      )}
+      {props.progress && busy && (
+        <div style={{ padding: '10px 20px 0' }}>
+          <div className="small muted">{props.progress.step}</div>
+          <ProgressBar ratio={props.progress.ratio} />
+        </div>
+      )}
+
+      <div className="tabs">
+        {(
+          [
+            ['overview', 'Aperçu'],
+            ['console', 'Console'],
+            ['players', 'Joueurs'],
+            ['content', s.type === 'fabric' || s.type === 'forge' || s.type === 'neoforge' ? 'Mods' : 'Plugins'],
+            ...(s.type === 'fabric' || s.type === 'forge' || s.type === 'neoforge' ? [['plugins', 'Plugins'] as [Tab, string]] : []),
+            ['anticheat', 'Anti-cheat'],
+            ['world', 'Monde'],
+            ['files', 'Fichiers'],
+            ['settings', 'Réglages'],
+            ['schedule', 'Planning'],
+            ['manage', 'Gestion'],
+          ] as [Tab, string][]
+        ).map(([k, label]) => (
+          <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div className="content">
+        <Suspense fallback={<div className="muted">Chargement…</div>}>
+        {tab === 'overview' && <OverviewTab {...props} />}
+        {tab === 'console' && <ConsoleTab {...props} />}
+        {tab === 'players' && <PlayersTab {...props} />}
+        {tab === 'content' && (s.type === 'vanilla' ? <VanillaPluginsTab {...props} /> : <ContentTab {...props} />)}
+        {tab === 'plugins' && <HybridTab {...props} />}
+        {tab === 'anticheat' && <AntiCheatTab {...props} />}
+        {tab === 'world' && (
+          <>
+            <DeploymentsCard {...props} />
+            <BackupsTab {...props} />
+          </>
+        )}
+        {tab === 'schedule' && <ScheduleTab key={JSON.stringify(s.schedule ?? [])} {...props} />}
+        {tab === 'files' && <FilesTab {...props} />}
+        {tab === 'settings' && <SettingsTab {...props} />}
+
+        {tab === 'manage' && <ManageTab {...props} />}
+        </Suspense>
+      </div>
+
+      {ramConfirm && (
+        <Confirm
+          title="Mémoire insuffisante"
+          confirmLabel="Démarrer quand même"
+          danger
+          onCancel={() => setRamConfirm(null)}
+          onConfirm={() => {
+            setRamConfirm(null);
+            void start(true);
+          }}
+        >
+          <p>{ramConfirm}</p>
+        </Confirm>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+const NETWORK_LABEL: Record<NetworkMode, string> = {
+  localhost: 'ce PC uniquement',
+  lan: 'Wi-Fi local',
+  playit: 'playit.gg',
+  p2p: 'LocalChunk P2P (code)',
+};
+
+function OverviewTab({ server: s, info, playit, metrics, notify, notifyError }: Props) {
+  const [net, setNet] = useState<NetworkInfo | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [confirmOff, setConfirmOff] = useState(false);
+  useEffect(() => {
+    void call<NetworkInfo>('network:info').then(setNet, () => undefined);
+  }, [s.network]);
+
+  const points = metrics.map((m) => ({ t: m.t, cpu: m.servers[s.id]?.cpu ?? null, ram: m.servers[s.id] ? m.servers[s.id]!.ramMb / 1024 : null }));
+  const addrs: { label: string; value: string }[] = [];
+  if (s.network === 'localhost') addrs.push({ label: 'Depuis ce PC', value: `localhost:${s.port}` });
+  else if (s.network === 'p2p') addrs.push({ label: 'Pour toi, sur ce PC', value: `127.0.0.1:${s.port}` });
+  else {
+    for (const ip of net?.privateIps.slice(0, 2) ?? []) addrs.push({ label: 'Depuis ton Wi-Fi', value: `${ip}:${s.port}` });
+    addrs.push({ label: 'Depuis ce PC', value: `localhost:${s.port}` });
+  }
+  const publicNet = s.network === 'lan' && net && net.categories.length > 0 && !net.categories.some((c) => c !== 'Public');
+
+  async function run(fn: () => Promise<unknown>, ok?: string) {
+    setBusy(true);
+    try {
+      await fn();
+      if (ok) notify({ kind: 'info', message: ok });
+    } catch (e) {
+      notifyError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const running = s.status === 'running' || s.status === 'starting';
+
+  return (
+    <>
+      <div className="grid2">
+        <div className="card">
+          <h3>Connexion</h3>
+          <label style={{ marginTop: 0 }}>Qui peut rejoindre ?</label>
+          <select
+            value={s.network}
+            disabled={busy}
+            onChange={(e) => void run(() => call('servers:setNetwork', { id: s.id, mode: e.target.value }), running ? 'Mode de connexion changé : il s\'applique au prochain redémarrage.' : 'Mode de connexion changé.')}
+          >
+            <option value="p2p">LocalChunk P2P : amis n'importe où (avec un code, sans serveur tiers)</option>
+            <option value="lan">Local : appareils de mon Wi-Fi (IP privée)</option>
+            <option value="localhost">Ce PC uniquement</option>
+            {info?.platform === 'win32' && <option value="playit" disabled={!info?.settings.playitEnabled}>
+              Local + playit.gg (amis hors de mon Wi-Fi){info?.settings.playitEnabled ? '' : ' (à activer dans les Paramètres)'}
+            </option>}
+          </select>
+          <label>Adresse à donner aux joueurs</label>
+          {addrs.map((a) => (
+            <div key={a.value} className="row" style={{ marginBottom: 6 }}>
+              <span className="addr grow">{a.value}</span>
+              <span className="muted small" style={{ width: 110 }}>
+                {a.label}
+              </span>
+              <button onClick={() => void call('app:copy', { text: a.value }).then(() => notify({ kind: 'info', message: `Adresse copiée : ${a.value}` }), notifyError)}>Copier</button>
+            </div>
+          ))}
+          {s.network === 'playit' && <PlayitBlock server={s} playit={playit} notify={notify} notifyError={notifyError} />}
+          {s.network === 'p2p' && <P2PBlock server={s} notify={notify} notifyError={notifyError} />}
+          {s.network === 'lan' && net && net.privateIps.length === 0 && <div className="alert warn">Aucune connexion Wi-Fi ou Ethernet détectée.</div>}
+          {publicNet && (
+            <div className="alert warn" style={{ marginTop: 8 }}>
+              Ton réseau Windows est réglé sur « Public » : les autres appareils ne pourront pas se connecter.
+              <div className="hint">Si tu es chez toi, passe ce réseau en « Privé » (Paramètres Windows › Réseau et Internet › Wi-Fi › ton réseau). Ne le fais pas sur un Wi-Fi public.</div>
+            </div>
+          )}
+          <div className="small" style={{ marginTop: 8 }}>
+            <b>Pour rejoindre :</b> {s.network === 'p2p' ? <>tes amis ouvrent LocalChunk Client, entrent le code, puis rejoignent l'adresse affichée par le client dans Minecraft Java {s.mcVersion}.</> : <>dans Minecraft Java {s.mcVersion}, Multijoueur › Ajouter un serveur › colle l'adresse ci-dessus.</>}{s.whitelist ? ' Le joueur doit d\'abord être dans la whitelist (onglet Joueurs).' : ''}
+            {(s.type === 'fabric' || s.type === 'forge' || s.type === 'neoforge') && ' Serveur moddé : les joueurs doivent avoir le même loader et les mods marqués « à installer aussi chez les joueurs ».'}
+          </div>
+          {s.network === 'lan' && (
+            <div className="muted small" style={{ marginTop: 6 }}>
+              {info?.platform === 'win32' ? 'Au premier démarrage, Windows te demande l\'autorisation (administrateur) de créer une règle de pare-feu limitée à ce serveur, ce port et aux réseaux privés.' : `Si un pare-feu est actif sur ce PC (ufw, firewalld), autorise le port TCP ${s.port} pour ton réseau local uniquement. Le mode LocalChunk P2P n'en a pas besoin.`}
+            </div>
+          )}
+        </div>
+
+        <div className="card">
+          <h3>Accès</h3>
+          <label className="switch">
+            <input
+              type="checkbox"
+              checked={s.whitelist}
+              disabled={busy || (s.network === 'playit' && s.whitelist)}
+              onChange={(e) => (e.target.checked ? void run(() => call('servers:setWhitelist', { id: s.id, enabled: true }), 'Whitelist activée.') : setConfirmOff(true))}
+            />
+            Whitelist (liste des joueurs autorisés)
+          </label>
+          <div className="muted small" style={{ margin: '6px 0 12px' }}>
+            {s.network === 'playit' && s.whitelist ? 'Obligatoire en mode playit (serveur ouvert sur Internet). Ajoute les joueurs dans l\'onglet Joueurs.' : s.whitelist ? 'Seuls les joueurs ajoutés peuvent entrer. Ajoute-les dans l\'onglet Joueurs (même serveur éteint).' : 'Désactivée : n\'importe quel joueur qui connaît l\'adresse peut entrer.'}
+          </div>
+          <div>
+            <b>{s.status === 'running' ? s.players.length : 0}</b> joueur(s) connecté(s){s.status === 'running' && s.players.length > 0 ? ` : ${s.players.join(', ')}` : ''}
+          </div>
+          {(s.pendingWhitelist ?? []).length > 0 && <div className="muted small" style={{ marginTop: 6 }}>Ajoutés à la whitelist au prochain démarrage : {s.pendingWhitelist!.join(', ')}</div>}
+          <BackupAge server={s} notify={notify} notifyError={notifyError} />
+        </div>
+      </div>
+      {s.extraPorts.length > 0 && (
+        <div className="alert warn">
+          <b>Ce serveur ouvre d'autres ports que celui de Minecraft :</b>{' '}
+          {s.extraPorts.map((p) => `${p.proto} ${p.port}${p.address === '127.0.0.1' || p.address === '::1' ? ' (ce PC uniquement)' : ''}`).join(', ')}.
+          <div className="hint">C'est souvent un plugin ou un mod (carte web, chat vocal, statistiques). Ces ports ne sont PAS ouverts dans le pare-feu ni dans playit : personne d'autre ne peut les joindre tant que tu ne le décides pas. Vérifie que tu sais quel plugin les ouvre.</div>
+        </div>
+      )}
+
+      <div className="grid2">
+        <div className="card">
+          <LineChart label="CPU utilisé par ce serveur (% du PC)" unit="%" max={100} color="#6fb3a0" points={points.map((p) => ({ t: p.t, v: p.cpu }))} />
+        </div>
+        <div className="card">
+          <LineChart label={`RAM utilisée par ce serveur (sur ${s.ramMb / 1024} Go attribués)`} unit="Go" max={Math.max(1, Math.ceil((s.ramMb / 1024) * 1.15))} color="#d8b25a" points={points.map((p) => ({ t: p.t, v: p.ram }))} valueText={points.length && points[points.length - 1]!.ram !== null ? `${points[points.length - 1]!.ram!.toFixed(1)} Go` : '—'} />
+        </div>
+      </div>
+
+      {confirmOff && (
+        <Confirm
+          title="Désactiver la whitelist ?"
+          confirmLabel="Désactiver"
+          danger
+          onCancel={() => setConfirmOff(false)}
+          onConfirm={() => {
+            setConfirmOff(false);
+            void run(() => call('servers:setWhitelist', { id: s.id, enabled: false }), 'Whitelist désactivée.');
+          }}
+        >
+          <p>Tout joueur qui connaît l'adresse du serveur pourra entrer et modifier ton monde.</p>
+          <p className="muted">
+            {s.network === 'localhost' ? 'Le serveur est accessible uniquement depuis ce PC : le risque est très faible.' : 'Le serveur est accessible depuis ton Wi-Fi : le risque reste limité aux appareils de ton réseau.'}
+          </p>
+        </Confirm>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// LocalChunk P2P — code et invités connectés.
+function P2PBlock({ server: s, notify, notifyError }: { server: ServerView; notify: Notify; notifyError: NotifyError }) {
+  const [p, setP] = useState<P2PInfo | null>(null);
+  const [confirmNew, setConfirmNew] = useState(false);
+  const load = () => call<P2PInfo>('p2p:info', { id: s.id }).then(setP, notifyError);
+  useEffect(() => {
+    void load();
+    return on<string>('p2p:changed', (id) => id === s.id && void load());
+  }, [s.id, s.status]);
+  if (!p) return null;
+  const copy = (text: string, what: string) => void call('app:copy', { text }).then(() => notify({ kind: 'info', message: `${what} copié.` }), notifyError);
+  const act = (fn: () => Promise<unknown>, ok?: string) => void fn().then(() => (ok ? notify({ kind: 'info', message: ok }) : undefined), notifyError).then(load);
+  return (
+    <div className="p2p">
+      <div className="row" style={{ marginTop: 10 }}>
+        <span className={`badge ${p.online ? 'on' : p.starting ? 'warn' : ''}`}>{p.online ? (p.accepting ? 'En ligne' : 'Fermé aux nouveaux') : p.starting ? 'Connexion au réseau…' : 'Hors ligne (démarre le serveur)'}</span>
+        <span className="muted small grow">Identité du serveur : {p.keyShort}</span>
+      </div>
+      <label>Code à donner à tes amis</label>
+      <div className="row">
+        <span className="code-big grow">{p.code}</span>
+        <button onClick={() => copy(p.code, 'Code')}>Copier</button>
+      </div>
+      <div className="row" style={{ marginTop: 8 }}>
+        <button onClick={() => setConfirmNew(true)}>Nouveau code…</button>
+        {p.online && (
+          <label className="switch">
+            <input type="checkbox" checked={p.accepting} onChange={(e) => act(() => call('p2p:accepting', { id: s.id, on: e.target.checked }))} />
+            Accepter de nouveaux joueurs
+          </label>
+        )}
+      </div>
+      {p.warning && <div className="alert warn small">{p.warning}</div>}
+      {p.peers.length > 0 && (
+        <>
+          <label>Appareils connectés en P2P</label>
+          {p.peers.map((x) => (
+            <div key={x.key} className="row small">
+              <span className="grow">
+                {x.name ?? 'Sans nom'} <span className="muted">({x.short})</span>
+              </span>
+              <button onClick={() => act(() => call('p2p:kick', { id: s.id, key: x.key }), 'Appareil déconnecté.')}>Déconnecter</button>
+              <button className="danger" onClick={() => act(() => call('p2p:ban', { id: s.id, key: x.key, on: true }), 'Appareil banni.')}>Bannir</button>
+            </div>
+          ))}
+        </>
+      )}
+      {p.banned.length > 0 && (
+        <div className="small muted" style={{ marginTop: 6 }}>
+          Appareils bannis :{' '}
+          {p.banned.map((b) => (
+            <button key={b.key} className="link" onClick={() => act(() => call('p2p:ban', { id: s.id, key: b.key, on: false }), 'Appareil débanni.')}>
+              {b.short} ✕
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="muted small" style={{ marginTop: 6 }}>
+        Tes amis installent <b>LocalChunk Client</b>, collent le code, puis ajoutent l'adresse affichée dans Minecraft. Connexion directe et chiffrée entre vos PC ; le réseau P2P public sert seulement à vous mettre en relation.
+      </div>
+      {confirmNew && (
+        <Confirm title="Générer un nouveau code ?" confirmLabel="Nouveau code" onCancel={() => setConfirmNew(false)} onConfirm={() => { setConfirmNew(false); act(() => call('p2p:regenerate', { id: s.id }), 'Nouveau code créé : l\'ancien ne marche plus.'); }}>
+          L'ancien code ne fonctionnera plus, et les joueurs connectés en P2P seront déconnectés.
+        </Confirm>
+      )}
+    </div>
+  );
+}
+
+function PlayitBlock({ server: s, playit: p, notify, notifyError }: { server: ServerView; playit: PlayitView | null; notify: Notify; notifyError: NotifyError }) {
+  if (!p) return null;
+  const tunnel = p.tunnels.find((t) => t.port === s.port && !t.disabled);
+  const disabled = p.tunnels.find((t) => t.port === s.port && t.disabled);
+  if (!p.linked) return <div className="alert warn">Aucun compte playit lié. Va dans Paramètres › playit.gg pour le lier.</div>;
+  if (p.phase !== 'running') {
+    return (
+      <div className={`alert ${['blocked', 'error', 'invalid-secret', 'over-limit'].includes(p.phase) ? 'warn' : 'info'}`}>
+        Tunnel playit : {p.message ?? (s.status === 'running' ? 'connexion…' : 'il s\'ouvrira au démarrage du serveur.')}
+      </div>
+    );
+  }
+  if (tunnel) {
+    return (
+      <div className="row" style={{ marginBottom: 6 }}>
+        <span className="addr grow">{tunnel.address}</span>
+        <span className="muted small" style={{ width: 110 }}>
+          Depuis Internet
+        </span>
+        <button onClick={() => void call('app:copy', { text: tunnel.address }).then(() => notify({ kind: 'info', message: `Adresse copiée : ${tunnel.address}` }), notifyError)}>Copier</button>
+      </div>
+    );
+  }
+  return (
+    <div className="alert info">
+      {disabled ? <>Le tunnel de ce serveur est désactivé par playit{disabled.reason ? ` (${disabled.reason})` : ''}.</> : <>Aucun tunnel playit ne pointe encore vers ce serveur. Crée-le sur playit.gg (une seule fois) :</>}
+      {!disabled && (
+        <ol className="small" style={{ margin: '6px 0', paddingLeft: 18 }}>
+          <li>ouvre tes tunnels sur playit.gg (bouton ci-dessous) ;</li>
+          <li>ajoute un tunnel de type <b>Minecraft Java</b>, sur l'agent <b>LocalChunk</b> ;</li>
+          <li>
+            adresse locale <b>127.0.0.1</b>, port local <b>{s.port}</b> ;
+          </li>
+          <li>reviens ici : l'adresse publique s'affiche toute seule.</li>
+        </ol>
+      )}
+      <button style={{ marginTop: 6 }} onClick={() => void call('playit:openAccount').catch(notifyError)}>
+        Ouvrir playit.gg
+      </button>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+function ConsoleTab({ server: s, logs: liveLogs, notifyError }: Props) {
+  const [history, setHistory] = useState<LogLine[]>([]);
+  const [cmd, setCmd] = useState('');
+  const past = useRef<string[]>([]);
+  const pastIdx = useRef(-1);
+  const out = useRef<HTMLDivElement>(null);
+  const stick = useRef(true);
+
+  useEffect(() => {
+    void call<LogLine[]>('server:logs', { id: s.id }).then(setHistory, notifyError);
+  }, [s.id, notifyError]);
+
+  // Historique chargé à l'ouverture + lignes reçues en direct (sans doublons).
+  const lastHist = history.length ? history[history.length - 1]!.t : 0;
+  const lines = [...history, ...liveLogs.filter((l) => l.t > lastHist)];
+
+  useEffect(() => {
+    const el = out.current;
+    if (el && stick.current) el.scrollTop = el.scrollHeight;
+  }, [lines.length]);
+
+  async function send(e: React.FormEvent) {
+    e.preventDefault();
+    if (!cmd.trim()) return;
+    try {
+      await call('server:command', { id: s.id, command: cmd });
+      past.current = [cmd, ...past.current.filter((c) => c !== cmd)].slice(0, 50);
+      pastIdx.current = -1;
+      setCmd('');
+    } catch (err) {
+      notifyError(err);
+    }
+  }
+
+  return (
+    <div className="console">
+      <div
+        className="out"
+        ref={out}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+        }}
+      >
+        {lines.length === 0 && <span className="muted">La console est vide. Démarre le serveur pour voir ses messages ici.</span>}
+        {lines.map((l, i) => (
+          <div key={i} className={l.stream === 'app' ? 'app' : l.stream === 'err' || /\bERROR\b|Exception/.test(l.text) ? 'err' : /\bWARN\b/.test(l.text) ? 'warnl' : ''}>
+            {l.text}
+          </div>
+        ))}
+      </div>
+      <form onSubmit={(e) => void send(e)}>
+        <input
+          value={cmd}
+          maxLength={1000}
+          onChange={(e) => setCmd(e.target.value)}
+          onKeyDown={(e) => {
+            // ↑ / ↓ : commandes précédentes
+            if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+            e.preventDefault();
+            const n = Math.max(-1, Math.min(past.current.length - 1, pastIdx.current + (e.key === 'ArrowUp' ? 1 : -1)));
+            pastIdx.current = n;
+            setCmd(n === -1 ? '' : past.current[n]!);
+          }}
+          placeholder={s.status === 'running' ? 'Commande (ex : list, whitelist add Pseudo, say Bonjour) (↑ et ↓ : commandes précédentes)' : 'Le serveur est éteint'}
+          disabled={s.status !== 'running' && s.status !== 'starting'}
+        />
+        <button className="primary" disabled={s.status !== 'running' && s.status !== 'starting'}>
+          Envoyer
+        </button>
+      </form>
+      <div className="muted small" style={{ marginTop: 6 }}>
+        Rappel : la whitelist est active. Pour te connecter, tape <code>whitelist add TonPseudo</code>.
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+const KIND_LABEL: Record<BackupMeta['kind'], string> = {
+  manual: 'Manuel',
+  'before-delete': 'Avant suppression',
+  'before-restore': 'Avant restauration',
+  'before-import': 'Avant import',
+  scheduled: 'Programmé',
+  deployment: 'Déploiement',
+};
+
+function BackupsTab({ server: s, notify, notifyError }: Props) {
+  const [list, setList] = useState<BackupMeta[] | null>(null);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [restoreTarget, setRestoreTarget] = useState<BackupMeta | null>(null);
+  const [parts, setParts] = useState<{ world: boolean; mods: boolean; configs: boolean }>({ world: true, mods: true, configs: true });
+  const [deleteTarget, setDeleteTarget] = useState<BackupMeta | null>(null);
+  const [checks, setChecks] = useState<Record<string, BackupVerifyResult | 'running'>>({});
+  const [loadError, setLoadError] = useState<{ message: string; hint: string } | null>(null);
+
+  const load = () =>
+    call<BackupMeta[]>('backups:list', { id: s.id }).then(
+      (l) => {
+        setList(l);
+        setLoadError(null);
+      },
+      (e) => setLoadError(errorText(e)),
+    );
+  useEffect(() => {
+    void load();
+  }, [s.id, s.status]);
+
+  async function run(fn: () => Promise<unknown>, ok?: string) {
+    setBusy(true);
+    try {
+      await fn();
+      if (ok) notify({ kind: 'info', message: ok });
+    } catch (e) {
+      notifyError(e);
+    } finally {
+      setBusy(false);
+      void load();
+    }
+  }
+
+  async function verify(b: BackupMeta) {
+    setChecks((c) => ({ ...c, [b.id]: 'running' }));
+    try {
+      const r = await call<BackupVerifyResult>('backups:verify', { id: s.id, backupId: b.id });
+      setChecks((c) => ({ ...c, [b.id]: r }));
+    } catch (e) {
+      setChecks((c) => ({ ...c, [b.id]: { ok: false, message: errorText(e).message } }));
+    }
+  }
+
+  const stopped = s.status === 'stopped' || s.status === 'crashed';
+
+  return (
+    <>
+      <div className="card">
+        <h3>Nouveau backup</h3>
+        <div className="row">
+          <input className="grow" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="Note personnelle (facultatif)" />
+          <button className="primary" disabled={busy || !['stopped', 'crashed', 'running'].includes(s.status)} onClick={() => void run(() => call('backups:create', { id: s.id, note }).then(() => setNote('')), 'Backup créé et vérifié.')}>
+            Faire un backup maintenant
+          </button>
+        </div>
+        <div className="muted small" style={{ marginTop: 6 }}>
+          Serveur allumé : le monde est sauvegardé proprement (save-off, save-all, copie, save-on) sans arrêter le jeu. Contenu : mondes, configs, whitelist, ops, bans, mods/plugins et version du serveur. Jamais de secret.
+        </div>
+      </div>
+
+      {loadError && (
+        <div className="alert error">
+          {loadError.message}
+          <div className="hint">{loadError.hint}</div>
+        </div>
+      )}
+
+      <div className="card">
+        <div className="row" style={{ marginBottom: 8 }}>
+          <h3 className="grow" style={{ margin: 0 }}>
+            Historique
+          </h3>
+          <button className="ghost small" onClick={() => void call('backups:openFolder').catch(notifyError)}>
+            Ouvrir le dossier des backups
+          </button>
+        </div>
+        {list && list.length === 0 && <div className="muted">Aucun backup pour l'instant.</div>}
+        {list && list.length > 0 && (
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Type</th>
+                <th>Taille</th>
+                <th>Note</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((b) => {
+                const c = checks[b.id];
+                return (
+                  <tr key={b.id}>
+                    <td>
+                      {fmtDate(b.createdAt)} {b.pinned && <span className="badge" title="Jamais supprimé automatiquement">épinglé</span>}
+                      <div className="muted small">
+                        {b.server.mcVersion}
+                        {b.hot ? ', à chaud' : ''}
+                      </div>
+                    </td>
+                    <td>{KIND_LABEL[b.kind]}</td>
+                    <td>{fmtBytes(b.sizeBytes)}</td>
+                    <td style={{ maxWidth: 220 }}>
+                      {b.note || <span className="muted">—</span>}
+                      {c && c !== 'running' && <div className="small" style={{ color: c.ok ? 'var(--accent)' : 'var(--danger)' }}>{c.message}</div>}
+                    </td>
+                    <td className="act">
+                      <div className="row">
+                        <button disabled={c === 'running'} onClick={() => void verify(b)}>
+                          {c === 'running' ? 'Vérification…' : 'Vérifier'}
+                        </button>
+                        <button onClick={() => void run(() => call('backups:update', { id: s.id, backupId: b.id, note: b.note, pinned: !b.pinned }))}>{b.pinned ? 'Désépingler' : 'Épingler'}</button>
+                        <button disabled={!stopped || busy} title={stopped ? '' : 'Arrête le serveur pour restaurer'} onClick={() => { setParts((b.scope ?? 'full') === 'configs' ? { world: false, mods: false, configs: true } : { world: true, mods: true, configs: true }); setRestoreTarget(b); }}>
+                          Restaurer
+                        </button>
+                        <button className="danger" disabled={b.pinned || busy} title={b.pinned ? 'Désépingle-le d\'abord' : ''} onClick={() => setDeleteTarget(b)}>
+                          Supprimer
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {restoreTarget && (
+        <Confirm
+          title="Restaurer ce backup ?"
+          confirmLabel="Restaurer"
+          disabled={(restoreTarget.scope ?? 'full') === 'full' && !parts.world && !parts.mods && !parts.configs}
+          onCancel={() => setRestoreTarget(null)}
+          onConfirm={() => {
+            const b = restoreTarget;
+            setRestoreTarget(null);
+            const all = parts.world && parts.mods && parts.configs && (b.scope ?? 'full') === 'full';
+            const chosen = (Object.keys(parts) as ('world' | 'mods' | 'configs')[]).filter((k) => parts[k]);
+            void run(
+              () => (all ? call('backups:restore', { id: s.id, backupId: b.id }) : call('backups:restorePartial', { id: s.id, backupId: b.id, parts: chosen })),
+              all ? 'Backup restauré. L\'état précédent a été sauvegardé (« Avant restauration »).' : 'Restauration partielle effectuée.',
+            );
+          }}
+        >
+          <p>
+            Le serveur va revenir à l'état du <b>{fmtDate(restoreTarget.createdAt)}</b> (Minecraft {restoreTarget.server.mcVersion}).
+          </p>
+          <label style={{ marginTop: 0 }}>Que restaurer ?</label>
+          {(restoreTarget.scope ?? 'full') === 'configs' ? (
+            <p className="small">Ce backup ne contient que les fichiers de configuration.</p>
+          ) : (
+            <div className="row" style={{ flexWrap: 'wrap', gap: 16 }}>
+              {(
+                [
+                  ['world', 'Monde (Overworld, Nether, End)'],
+                  ['mods', 'Mods / plugins et leurs données'],
+                  ['configs', 'Configurations (whitelist, ops, bans…)'],
+                ] as const
+              ).map(([k, label]) => (
+                <label key={k} className="switch small">
+                  <input type="checkbox" checked={parts[k]} onChange={(e) => setParts({ ...parts, [k]: e.target.checked })} />
+                  {label}
+                </label>
+              ))}
+            </div>
+          )}
+          <p className="muted">Avant de restaurer, un backup de l'état actuel est fait automatiquement : tu pourras revenir en arrière. L'archive est vérifiée fichier par fichier avant de remplacer quoi que ce soit.</p>
+        </Confirm>
+      )}
+      {deleteTarget && (
+        <Confirm
+          title="Supprimer ce backup ?"
+          confirmLabel="Supprimer définitivement"
+          danger
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={() => {
+            const b = deleteTarget;
+            setDeleteTarget(null);
+            void run(() => call('backups:delete', { id: s.id, backupId: b.id }), 'Backup supprimé.');
+          }}
+        >
+          <p>
+            Le backup du <b>{fmtDate(deleteTarget.createdAt)}</b> ({fmtBytes(deleteTarget.sizeBytes)}) sera supprimé définitivement. Cette action est irréversible.
+          </p>
+        </Confirm>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+function ManageTab({ server: s, info, notify, notifyError, onSelect }: Props) {
+  const [name, setName] = useState(s.name);
+  const [ramGb, setRamGb] = useState(s.ramMb / 1024);
+  const [dupName, setDupName] = useState(`${s.name} (copie)`.slice(0, 40));
+  const [deleting, setDeleting] = useState(false);
+  const [confirmName, setConfirmName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [packWarn, setPackWarn] = useState(false);
+  const stopped = s.status === 'stopped' || s.status === 'crashed';
+  const maxRam = info ? Math.max(1, Math.floor((info.totalRamMb - info.reservedRamMb) / 1024)) : 8;
+
+  async function run(fn: () => Promise<unknown>, ok: string) {
+    setBusy(true);
+    try {
+      await fn();
+      notify({ kind: 'info', message: ok });
+    } catch (e) {
+      // « cancel » = fenêtre de choix de fichier fermée sans rien choisir : pas une erreur.
+      if (!(e instanceof Error && e.message === 'cancel')) notifyError(e);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <div className="card">
+        <h3>Renommer</h3>
+        <div className="row">
+          <input className="grow" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
+          <button disabled={busy || name.trim() === s.name || !name.trim()} onClick={() => void run(() => call('servers:rename', { id: s.id, name: name.trim() }), 'Serveur renommé.')}>
+            Renommer
+          </button>
+        </div>
+      </div>
+
+      <div className="card">
+        <h3>Mémoire (RAM)</h3>
+        <div className="row">
+          <input className="grow" type="range" min={1} max={maxRam} value={ramGb} onChange={(e) => setRamGb(Number(e.target.value))} />
+          <b style={{ width: 60 }}>{ramGb} Go</b>
+          <button disabled={busy || ramGb * 1024 === s.ramMb} onClick={() => void run(() => call('servers:setRam', { id: s.id, ramMb: ramGb * 1024 }), 'RAM modifiée. Elle s\'applique au prochain démarrage.')}>
+            Appliquer
+          </button>
+        </div>
+      </div>
+
+      <div className="card">
+        <h3>Dupliquer</h3>
+        <div className="row">
+          <input className="grow" value={dupName} maxLength={40} onChange={(e) => setDupName(e.target.value)} />
+          <button
+            disabled={busy || !stopped || !dupName.trim()}
+            title={stopped ? '' : 'Arrête le serveur pour le dupliquer'}
+            onClick={() =>
+              void run(async () => {
+                const c = await call<ServerView>('servers:duplicate', { id: s.id, name: dupName.trim() });
+                onSelect(c.id);
+              }, 'Serveur dupliqué (avec son monde, sur un nouveau port).')
+            }
+          >
+            Dupliquer
+          </button>
+        </div>
+      </div>
+
+      <VersionCard server={s} notify={notify} notifyError={notifyError} />
+
+      <div className="card">
+        <h3>Importer</h3>
+        <div className="muted small" style={{ marginBottom: 8 }}>
+          Serveur arrêté. Un backup complet est fait juste avant ; si l'import se passe mal, restaure « Avant import » dans l'onglet Backups. Les archives sont vérifiées (zip slip, zip bomb, liens) avant toute copie.
+        </div>
+        <div className="row" style={{ flexWrap: 'wrap' }}>
+          <button disabled={busy || !stopped} onClick={() => void run(async () => {
+            const level = await call<string | null>('import:map', { id: s.id });
+            if (!level) throw new Error('cancel');
+          }, 'Map importée.')}>
+            Importer une map (.zip)…
+          </button>
+          <button disabled={busy || !stopped} onClick={() => setPackWarn(true)}>
+            Importer un server pack (.zip)…
+          </button>
+        </div>
+      </div>
+
+      <div className="card">
+        <h3>Dossier</h3>
+        <div className="row">
+          <code className="grow small muted" style={{ wordBreak: 'break-all' }}>
+            {s.dir}
+          </code>
+          <button onClick={() => void call('server:openFolder', { id: s.id }).catch(notifyError)}>Ouvrir le dossier</button>
+        </div>
+      </div>
+
+      <div className="card" style={{ borderColor: '#5a2420' }}>
+        <h3>Supprimer le serveur</h3>
+        <p className="muted small">Un backup complet est fait juste avant (et épinglé), puis le dossier part dans la corbeille de Windows. Les backups existants sont conservés.</p>
+        <button className="danger" disabled={busy || !stopped} title={stopped ? '' : 'Arrête le serveur pour le supprimer'} onClick={() => setDeleting(true)}>
+          Supprimer…
+        </button>
+      </div>
+
+      {packWarn && (
+        <Confirm
+          title="Importer un server pack ?"
+          confirmLabel="Choisir le fichier…"
+          danger
+          onCancel={() => setPackWarn(false)}
+          onConfirm={() => {
+            setPackWarn(false);
+            void run(async () => {
+              const r = await call<{ copied: number; skipped: string[] } | null>('import:pack', { id: s.id });
+              if (!r) throw new Error('cancel');
+            }, 'Server pack importé. Regarde la console pour le détail.');
+          }}
+        >
+          <p>
+            <b>Un server pack contient des mods ou plugins : c'est du code qui s'exécutera sur ton PC avec tes droits.</b> Importe uniquement un pack venant d'une source de confiance (par exemple la page officielle du modpack sur CurseForge ou Modrinth).
+          </p>
+          <p className="muted small">
+            Ce qui est copié : mods, config, plugins, kubejs, defaultconfigs, resourcepacks, scripts… Jamais copiés : scripts de lancement (.bat, .sh), exécutables, jars du serveur, server.properties, eula. Le pack doit correspondre au type et à la version de ce serveur ({SERVER_TYPE_INFO[s.type].label} {s.mcVersion}).
+          </p>
+        </Confirm>
+      )}
+      {deleting && (
+        <Confirm
+          title={`Supprimer « ${s.name} » ?`}
+          confirmLabel="Faire le backup puis supprimer"
+          danger
+          disabled={confirmName !== s.name || busy}
+          onCancel={() => {
+            setDeleting(false);
+            setConfirmName('');
+          }}
+          onConfirm={() => {
+            setDeleting(false);
+            void run(() => call('servers:delete', { id: s.id, confirmName }), 'Serveur supprimé. Son dernier état est gardé dans les backups (épinglé).');
+          }}
+        >
+          <p>Pour confirmer, recopie le nom du serveur :</p>
+          <input value={confirmName} onChange={(e) => setConfirmName(e.target.value)} placeholder={s.name} />
+        </Confirm>
+      )}
+    </>
+  );
+}
+
+/** Ancienneté du dernier backup complet, avec rappel s'il date de plus de 7 jours. */
+function BackupAge({ server: s, notify, notifyError }: { server: ServerView; notify: Notify; notifyError: NotifyError }) {
+  const [busy, setBusy] = useState(false);
+  const days = s.lastBackupAt ? (Date.now() - Date.parse(s.lastBackupAt)) / 86_400_000 : null;
+  const label = days === null ? 'jamais' : days < 1 ? "aujourd'hui" : `il y a ${Math.floor(days)} jour(s)`;
+  const old = days === null || days > 7;
+  return (
+    <div className="small" style={{ marginTop: 10, color: old ? 'var(--warn)' : undefined }}>
+      Dernier backup : <b>{label}</b>
+      {old && (
+        <button
+          style={{ marginLeft: 8 }}
+          disabled={busy || !['stopped', 'crashed', 'running'].includes(s.status)}
+          onClick={() => {
+            setBusy(true);
+            void call('backups:create', { id: s.id, note: '' })
+              .then(() => notify({ kind: 'info', message: 'Backup créé et vérifié.' }), notifyError)
+              .finally(() => setBusy(false));
+          }}
+        >
+          {busy ? 'Backup…' : 'Faire un backup'}
+        </button>
+      )}
+    </div>
+  );
+}

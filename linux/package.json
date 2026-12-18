@@ -1,0 +1,169 @@
+{
+  "name": "localchunk",
+  "productName": "LocalChunk Serveur",
+  "version": "1.0.0",
+  "description": "LocalChunk : héberger gratuitement des serveurs Minecraft Java sur Windows et les rejoindre en P2P, sans serveur tiers. Logiciel libre (GPL-3.0).",
+  "private": true,
+  "main": "dist/main/main.js",
+  "license": "GPL-3.0-or-later",
+  "scripts": {
+    "build:main": "tsc -p tsconfig.main.json",
+    "build:renderer": "vite build && vite build -c vite.client.config.mjs",
+    "build": "npm run notices && npm run build:main && npm run build:renderer",
+    "start": "npm run build && electron .",
+    "test": "npm run build:main && node --test --test-concurrency=1 \"dist/main/tests/*.test.js\"",
+    "typecheck": "tsc -p tsconfig.main.json --noEmit && tsc -p tsconfig.renderer.json --noEmit",
+    "dist": "npm run build && electron-builder --win && electron-builder --win -c electron-builder.client.json",
+    "start:client": "npm run build && electron dist/client/main.js",
+    "notices": "node scripts/notices.mjs",
+    "release": "node scripts/release.mjs",
+    "dist:linux": "npm run build && electron-builder --linux && electron-builder --linux -c electron-builder.client.json"
+  },
+  "dependencies": {
+    "hyperdht": "6.37.0",
+    "yaml": "2.9.1",
+    "yauzl": "3.4.0",
+    "yazl": "3.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@types/yauzl": "3.4.0",
+    "@types/yazl": "3.3.1",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "7.0.2",
+    "vite": "8.4.4"
+  },
+  "build": {
+    "appId": "local.localchunk.serveur",
+    "productName": "LocalChunk Serveur",
+    "directories": {
+      "output": "release/serveur"
+    },
+    "files": [
+      "package.json",
+      "dist/main/**/*.js",
+      "!dist/main/tests/**",
+      "!dist/main/integration/**",
+      "dist/preload/**/*.js",
+      "dist/shared/**/*.js",
+      "dist/renderer/**",
+      "!**/node_modules/**/*.{md,map,d.ts,d.cts,d.mts,ts.map}",
+      "!**/node_modules/zod/src/**",
+      "!**/node_modules/zod/**/tests/**",
+      "!**/node_modules/**/{test,tests,__tests__,docs,example,examples}/**",
+      "!dist/main/devE2E.js",
+      "!dist/client/**",
+      "!dist/client-renderer/**",
+      "!dist/main/devTour.js",
+      "!**/node_modules/*/prebuilds/{darwin,android,ios}*/**",
+      "!**/node_modules/*/prebuilds/win32-{ia32,arm64}/**",
+      "!**/node_modules/*/prebuilds/linux-{arm,arm64,ia32}/**"
+    ],
+    "asar": true,
+    "npmRebuild": false,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "signAndEditExecutable": true,
+      "icon": "build/icon.png"
+    },
+    "portable": {
+      "artifactName": "LocalChunk-Serveur-${version}-portable.exe"
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "loadBrowserProcessSpecificV8Snapshot": false,
+      "grantFileProtocolExtraPrivileges": true
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "LocalChunk Serveur",
+      "installerLanguages": [
+        "fr_FR"
+      ],
+      "language": "1036",
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "LocalChunk-Serveur-Setup-${version}.exe",
+      "license": "LICENSE",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
+    },
+    "electronLanguages": [
+      "fr",
+      "en-US"
+    ],
+    "extraResources": [
+      {
+        "from": "THIRD_PARTY_NOTICES.txt",
+        "to": "THIRD_PARTY_NOTICES.txt"
+      },
+      {
+        "from": "LICENSE",
+        "to": "LICENSE.txt"
+      }
+    ],
+    "copyright": "Copyright (C) 2026 Adrien654",
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "Game",
+      "executableName": "localchunk-serveur",
+      "maintainer": "Adrien654",
+      "synopsis": "LocalChunk Serveur — logiciel libre (GPL-3.0)",
+      "description": "LocalChunk : héberger et rejoindre des serveurs Minecraft Java, en P2P, gratuitement."
+    },
+    "appImage": {
+      "artifactName": "LocalChunk-Serveur-${version}-x86_64.AppImage"
+    },
+    "deb": {
+      "artifactName": "localchunk-serveur_${version}_amd64.deb"
+    }
+  },
+  "author": "Adrien654",
+  "homepage": "https://github.com/adrien654/localchunk",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/adrien654/localchunk.git"
+  }
+}

@@ -1,0 +1,125 @@
+<p align="center">
+  <img src="docs/images/logo.png" alt="Logo LocalChunk" width="128">
+</p>
+
+<h1 align="center">LocalChunk</h1>
+
+<p align="center"><a href="README.md">English</a> · <b>Français</b></p>
+
+<p align="center">
+  <b>Héberge gratuitement tes serveurs Minecraft Java sur ton PC, et joue avec tes amis de n'importe où avec un simple code.</b><br>
+  Sans serveur à louer, sans ouvrir de port sur ta box, sans compte. Windows et Linux.
+</p>
+
+<p align="center">
+  <a href="https://localchunk.com"><b>🌐 localchunk.com</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/adrien654/localchunk/releases/latest"><b>⬇ Télécharger la dernière version</b></a>
+</p>
+
+<p align="center">100 % gratuit &nbsp;·&nbsp; Open source (GPL-3.0) &nbsp;·&nbsp; Windows et Linux</p>
+
+> **Première visite ?** Va sur **[localchunk.com](https://localchunk.com)** : présentation, guide pas à pas, FAQ et boutons de téléchargement direct pour chaque version.
+
+<p align="center">
+  <img src="docs/images/serveur-p2p.png" alt="LocalChunk Serveur : le code à donner à ses amis" width="820">
+</p>
+
+---
+
+## Pourquoi LocalChunk ?
+
+Jouer à plusieurs sur un serveur Minecraft demande souvent de louer un serveur, ou d'ouvrir des ports sur sa box (compliqué, et risqué). LocalChunk fait tourner le serveur **sur ton propre PC** et relie tes amis **directement** à toi :
+
+- **Gratuit, pour toujours** : pas d'abonnement, pas de publicité, pas de version premium.
+- **Aucune configuration réseau** : pas de redirection de port, pas d'IP à donner.
+- **Un code suffit** : tu donnes `XXXX-XXXX` à tes amis, ils rejoignent.
+- **Open source** : tout le code est ici, vérifiable par tout le monde.
+
+## Comment ça marche
+
+```mermaid
+flowchart LR
+    A["LocalChunk Serveur"] -- "1. crée le serveur<br/>et obtient un code" --> C(("Code<br/>XXXX-XXXX"))
+    C -- "2. l'hôte partage le code" --> B["LocalChunk Client"]
+    B <== "3. connexion directe et chiffrée<br/>de PC à PC (P2P)" ==> A
+```
+
+1. **L'hôte** installe **LocalChunk Serveur**, crée son serveur en quelques clics et choisit le mode « LocalChunk P2P ». Un code `XXXX-XXXX` s'affiche.
+2. **Ses amis** installent **LocalChunk Client** et entrent ce code.
+3. Le client affiche une adresse (`127.0.0.1`) à mettre dans Minecraft › Multijoueur. C'est tout.
+
+Un réseau P2P public (HyperDHT) sert uniquement à ce que vos deux PC se trouvent. Ensuite, la connexion va **directement** de l'un à l'autre, chiffrée de bout en bout. Personne ne peut rejoindre sans le code, et l'hôte peut le changer à tout moment.
+
+## Captures d'écran
+
+| Créer un serveur | Mods et plugins (Modrinth) |
+|---|---|
+| ![Assistant de création de serveur](docs/images/serveur-creation.png) | ![Recherche de mods Modrinth](docs/images/serveur-mods.png) |
+| **Protections anti-triche** | **LocalChunk Client : rejoindre avec un code** |
+| ![Protections anti-triche](docs/images/serveur-protections.png) | ![Client LocalChunk](docs/images/client-rejoindre.png) |
+
+## Fonctionnalités
+
+**LocalChunk Serveur** (pour l'hôte)
+- Vanilla, Paper, Purpur, Fabric, Forge, NeoForge, et serveurs hybrides (Arclight, Youer).
+- Java installé automatiquement, dans la bonne version.
+- Console en direct, joueurs, whitelist, op, bannissements, fichiers et réglages du serveur.
+- Mods et plugins depuis Modrinth, avec dépendances, mises à jour et diagnostic en cas de crash.
+- Sauvegardes à chaud vérifiées, restauration complète ou partielle, déploiements avec retour arrière en un clic, planning de redémarrages et de sauvegardes.
+- Protections décochables : anti-xray, anti-AFK, anti-vol, chat signé, limiteur de paquets, masquage des objets, anti-seed-cracking, GrimAC, CoreProtect.
+- Modes de connexion : ce PC, Wi-Fi local, LocalChunk P2P (et playit.gg sous Windows).
+
+**LocalChunk Client** (pour les amis)
+- Rejoindre avec le code, serveurs mémorisés, test automatique « serveur joignable » qui affiche la version à lancer.
+
+**Les deux**
+- Installeur ou version portable, mises à jour automatiques et signées, démarrage rapide.
+
+## Installation
+
+Le plus simple : **[localchunk.com](https://localchunk.com)** propose un bouton de téléchargement direct pour chaque version. Tu peux aussi passer par la [page des versions](https://github.com/adrien654/localchunk/releases/latest).
+
+| | Windows 10/11 (x64) | Linux (x64) |
+|---|---|---|
+| **Héberger** : LocalChunk Serveur | `LocalChunk-Serveur-Setup-X.Y.Z.exe` (installeur) ou `…-portable.exe` | `localchunk-serveur_X.Y.Z_amd64.deb` ou `…x86_64.AppImage` |
+| **Rejoindre** : LocalChunk Client | `LocalChunk-Client-Setup-X.Y.Z.exe` ou `…-portable.exe` | `localchunk-client_X.Y.Z_amd64.deb` ou `…x86_64.AppImage` |
+
+- **Windows** : les exécutables ne sont pas encore signés. Si SmartScreen affiche « Windows a protégé votre ordinateur », clique sur « Informations complémentaires » › « Exécuter quand même ». Les empreintes SHA-256 sont indiquées dans chaque version.
+- **Linux** : `sudo apt install ./localchunk-serveur_X.Y.Z_amd64.deb`, ou rends l'AppImage exécutable (`chmod +x`) puis lance-la. Si elle ne démarre pas : `sudo apt install libfuse2t64`.
+- Il te faut Minecraft Java Edition (compte officiel) pour jouer.
+
+## Questions fréquentes
+
+**C'est vraiment gratuit ?** Oui. Pas de compte, pas d'abonnement, pas de publicité. Le serveur tourne sur ton PC.
+
+**Mon ami doit-il ouvrir quelque chose sur sa box ?** Non, ni lui ni toi. Si vous êtes **tous les deux** sur une connexion mobile (4G/5G), la connexion directe peut échouer à cause de l'opérateur.
+
+**Le serveur reste-t-il en ligne si j'éteins mon PC ?** Non : il tourne sur ton PC. LocalChunk l'arrête proprement (monde sauvegardé) quand tu fermes l'app.
+
+**Les mods sont-ils sûrs ?** Un mod ou un plugin est du code qui s'exécute sur ton PC. LocalChunk vérifie leur empreinte et prévient s'ils sont modifiés, mais installe uniquement ce en quoi tu as confiance.
+
+**Mon ami ne peut pas entrer ?** Si la whitelist est active, ajoute son pseudo Minecraft dans l'onglet Joueurs. Il doit aussi utiliser la même version de Minecraft (et les mêmes mods pour un serveur moddé), affichée dans son client.
+
+## Sécurité
+
+Interface isolée, aucun accès administrateur, fichiers téléchargés vérifiés par empreinte (SHA-1/256/512 officiels), fichiers du serveur revérifiés à chaque démarrage, connexions P2P chiffrées et authentifiées par le code, mises à jour signées (Ed25519). Détails : [rapport de sécurité](windows/RAPPORT-SECURITE.md). Pour signaler une faille, voir [SECURITY.md](SECURITY.md).
+
+## Code source
+
+- [`windows/`](windows) : code utilisé pour les versions Windows.
+- [`linux/`](linux) : code utilisé pour les versions Linux (il compile aussi pour Windows).
+
+Chaque dossier contient un README qui explique comment compiler (Node.js 24, `npm ci`, `npm test`, `npm run dist`). Les contributions sont les bienvenues : ouvre une issue ou une pull request.
+
+## Liens
+
+- 🌐 Site officiel : **[localchunk.com](https://localchunk.com)**
+- ⬇ Téléchargements : [GitHub Releases](https://github.com/adrien654/localchunk/releases/latest)
+- 🔒 Sécurité : [SECURITY.md](SECURITY.md)
+
+## Licence
+
+Copyright (C) 2026 Adrien654. LocalChunk est un logiciel libre sous licence [GPL-3.0-or-later](LICENSE) : tu peux l'utiliser, l'étudier, le modifier et le redistribuer, à condition que les versions redistribuées restent libres.
+
+> LocalChunk n'est pas un produit officiel Minecraft. Il n'est ni approuvé par Mojang ou Microsoft, ni associé à eux.

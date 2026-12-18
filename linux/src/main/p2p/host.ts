@@ -1,0 +1,200 @@
+import { EventEmitter } from 'node:events';
+import * as net from 'node:net';
+import type DHT from 'hyperdht';
+import type { DhtServer, KeyPair, NoiseStream } from 'hyperdht';
+import { cleanName, deriveFromCode, proof, proofOk, PROTOCOL_VERSION, readLine, sendLine, shortKey, type Derived } from './protocol';
+
+export interface HostPeer {
+  key: string;
+  short: string;
+  name: string | null;
+  since: string;
+  streams: number;
+}
+
+export interface HostOptions {
+  dht: DHT;
+  keyPair: KeyPair;
+  code: string;
+  /** Port Minecraft local (le serveur écoute sur 127.0.0.1). */
+  mcPort: number;
+  serverName: string;
+  banned: Set<string>;
+  log: (m: string) => void;
+}
+
+const HELLO_TIMEOUT = 15_000;
+/** Connexion authentifiée en réserve côté invité : fermée si inutilisée. */
+const OPEN_TIMEOUT = 5 * 60_000;
+const MAX_STREAMS_PER_PEER = 8;
+const MAX_STREAMS = 64;
+/** Connexions pas encore authentifiées (chacune vit 15 s max). */
+const MAX_PENDING = 16;
+/** Au-delà de N échecs d'authentification par minute (tous invités confondus) : accueil suspendu 60 s. */
+const MAX_FAILS_PER_MIN = 20;
+const ANNOUNCE_EVERY = 8 * 60_000;
+
+/**
+ * Hôte P2P d'UN serveur Minecraft. Chaque connexion entrante doit prouver le code ; elle est ensuite
+ * reliée à 127.0.0.1:<port>. Événements : 'peers' (liste), 'warn' (message pour l'interface).
+ */
+export class P2PHost extends EventEmitter {
+  private server: DhtServer | null = null;
+  private derived: Derived | null = null;
+  private announceTimer: NodeJS.Timeout | null = null;
+  private readonly streams = new Map<string, Set<NoiseStream>>();
+  private readonly names = new Map<string, { name: string | null; since: string }>();
+  private fails: number[] = [];
+  private pending = 0;
+  private readonly lastLogged = new Map<string, number>();
+  private pausedUntil = 0;
+  private closed = false;
+  accepting = true;
+
+  constructor(private readonly o: HostOptions) {
+    super();
+  }
+
+  get publicKeyHex(): string {
+    return this.o.keyPair.publicKey.toString('hex');
+  }
+
+  async start(): Promise<void> {
+    this.derived = await deriveFromCode(this.o.code);
+    this.server = this.o.dht.createServer(
+      {
+        // Refus AVANT le chiffrement : bannis, accueil fermé, ou trop d'échecs récents.
+        firewall: (remote) => {
+          const k = remote.toString('hex');
+          return this.closed || !this.accepting || this.o.banned.has(k) || Date.now() < this.pausedUntil;
+        },
+      },
+      (s) => void this.onConnection(s),
+    );
+    await this.server.listen(this.o.keyPair);
+    await this.announce();
+    this.announceTimer = setInterval(() => void this.announce(), ANNOUNCE_EVERY);
+    this.o.log(`p2p: hôte prêt (${shortKey(this.publicKeyHex)}) -> 127.0.0.1:${this.o.mcPort}`);
+  }
+
+  private async announce(): Promise<void> {
+    if (this.closed || !this.derived) return;
+    try {
+      await this.o.dht.announce(this.derived.topic, this.o.keyPair).finished();
+    } catch (e) {
+      this.o.log(`p2p: annonce impossible (${(e as Error).message})`);
+    }
+  }
+
+  private failed(remote: string, why: string): void {
+    const now = Date.now();
+    this.fails = this.fails.filter((t) => now - t < 60_000);
+    this.fails.push(now);
+    this.o.log(`p2p: connexion refusée ${shortKey(remote)} (${why})`);
+    if (this.fails.length >= MAX_FAILS_PER_MIN && now >= this.pausedUntil) {
+      this.pausedUntil = now + 60_000;
+      this.emit('warn', 'Beaucoup de tentatives avec un mauvais code : nouvelles connexions suspendues 1 minute. Si ça se répète, régénère le code.');
+    }
+  }
+
+  private count(): number {
+    let n = 0;
+    for (const s of this.streams.values()) n += s.size;
+    return n;
+  }
+
+  private async onConnection(s: NoiseStream): Promise<void> {
+    const remote = s.remotePublicKey.toString('hex');
+    s.on('error', () => undefined);
+    if (this.pending >= MAX_PENDING || this.count() >= MAX_STREAMS || (this.streams.get(remote)?.size ?? 0) >= MAX_STREAMS_PER_PEER) {
+      s.destroy();
+      return;
+    }
+    const d = this.derived!;
+    try {
+      this.pending++;
+      const { msg } = await readLine(s, HELLO_TIMEOUT).finally(() => this.pending--);
+      if (msg.t !== 'hello' || msg.v !== PROTOCOL_VERSION) {
+        sendLine(s, { t: 'deny', reason: 'version' });
+        s.end();
+        return this.failed(remote, 'version');
+      }
+      if (!proofOk(proof(d.authKey, 'client', this.o.keyPair.publicKey, s.remotePublicKey), msg.proof)) {
+        sendLine(s, { t: 'deny', reason: 'code' });
+        s.end();
+        return this.failed(remote, 'mauvais code');
+      }
+      if (this.o.banned.has(remote)) return void s.destroy();
+      this.track(remote, s, cleanName(msg.name));
+      sendLine(s, { t: 'welcome', v: PROTOCOL_VERSION, proof: proof(d.authKey, 'server', this.o.keyPair.publicKey, s.remotePublicKey), name: this.o.serverName });
+
+      // Connexion en réserve : on attend « open » (l'invité l'utilise quand Minecraft se connecte).
+      const { msg: open, rest } = await readLine(s, OPEN_TIMEOUT);
+      if (open.t !== 'open') return void s.destroy();
+      const mc = net.connect({ host: '127.0.0.1', port: this.o.mcPort });
+      mc.setNoDelay(true);
+      const kill = () => {
+        mc.destroy();
+        s.destroy();
+      };
+      mc.on('error', kill);
+      mc.on('close', kill);
+      s.on('close', kill);
+      if (rest.length) mc.write(rest);
+      s.pipe(mc);
+      mc.pipe(s as unknown as NodeJS.WritableStream);
+      s.resume();
+    } catch {
+      s.destroy();
+    }
+  }
+
+  private track(remote: string, s: NoiseStream, name: string | null): void {
+    let set = this.streams.get(remote);
+    if (!set) {
+      set = new Set();
+      this.streams.set(remote, set);
+      this.names.set(remote, { name, since: new Date().toISOString() });
+      const last = this.lastLogged.get(remote) ?? 0;
+      if (Date.now() - last > 10 * 60_000) this.o.log(`p2p: invité connecté ${shortKey(remote)}${name ? ` (${name})` : ''}`);
+      this.lastLogged.set(remote, Date.now());
+      if (this.lastLogged.size > 500) this.lastLogged.delete(this.lastLogged.keys().next().value!);
+    }
+    set.add(s);
+    this.emit('peers', this.peers());
+    s.on('close', () => {
+      set.delete(s);
+      if (set.size === 0 && this.streams.get(remote) === set) {
+        this.streams.delete(remote);
+        this.names.delete(remote);
+      }
+      this.emit('peers', this.peers());
+    });
+  }
+
+  peers(): HostPeer[] {
+    return [...this.streams.entries()].map(([key, set]) => ({ key, short: shortKey(key), name: this.names.get(key)?.name ?? null, since: this.names.get(key)?.since ?? '', streams: set.size }));
+  }
+
+  setBanned(key: string, on: boolean): void {
+    if (on) {
+      this.o.banned.add(key);
+      this.kick(key);
+    } else this.o.banned.delete(key);
+  }
+
+  kick(key: string): void {
+    for (const s of this.streams.get(key) ?? []) s.destroy();
+  }
+
+  async stop(): Promise<void> {
+    if (this.closed) return;
+    this.closed = true;
+    if (this.announceTimer) clearInterval(this.announceTimer);
+    for (const set of this.streams.values()) for (const s of set) s.destroy();
+    this.streams.clear();
+    if (this.derived) await this.o.dht.unannounce(this.derived.topic, this.o.keyPair).catch(() => undefined);
+    await this.server?.close().catch(() => undefined);
+    this.emit('peers', []);
+  }
+}
