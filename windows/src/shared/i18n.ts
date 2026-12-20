@@ -4,7 +4,7 @@
 // Ce module n'importe rien d'autre (il est utilisé par le processus principal comme par l'interface).
 import { DICT } from './i18n-dict';
 
-export const LANGS = ['fr', 'en', 'es', 'zh', 'hi', 'ar'] as const;
+export const LANGS = ['fr', 'en', 'es', 'de', 'it', 'pl', 'ru', 'tr', 'zh', 'ja', 'ko', 'hi', 'ar'] as const;
 export type Lang = (typeof LANGS)[number];
 
 /** Nom de chaque langue, écrit dans cette langue. */
@@ -12,7 +12,14 @@ export const LANG_NAMES: Record<Lang, string> = {
   fr: 'Français',
   en: 'English',
   es: 'Español',
+  de: 'Deutsch',
+  it: 'Italiano',
+  pl: 'Polski',
+  ru: 'Русский',
+  tr: 'Türkçe',
   zh: '中文（简体）',
+  ja: '日本語',
+  ko: '한국어',
   hi: 'हिन्दी',
   ar: 'العربية',
 };
@@ -21,7 +28,14 @@ const LOCALES: Record<Lang, string> = {
   fr: 'fr-FR',
   en: 'en-US',
   es: 'es-ES',
+  de: 'de-DE',
+  it: 'it-IT',
+  pl: 'pl-PL',
+  ru: 'ru-RU',
+  tr: 'tr-TR',
   zh: 'zh-CN',
+  ja: 'ja-JP',
+  ko: 'ko-KR',
   hi: 'hi-IN-u-nu-latn',
   ar: 'ar-u-nu-latn',
 };

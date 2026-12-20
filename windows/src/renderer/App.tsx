@@ -6,6 +6,7 @@ import { lazy, Suspense } from 'react';
 const Wizard = lazy(() => import('./Wizard').then((m) => ({ default: m.Wizard })));
 import { ServerPanel } from './ServerPanel';
 import { Home } from './Home';
+import { LanguagePicker } from './LanguagePicker';
 import { t } from '../shared/i18n';
 const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })));
 
@@ -132,6 +133,9 @@ export function App() {
           ))}
         </div>
         <div className="foot">
+          <div style={{ marginBottom: 8 }}>
+            <LanguagePicker compact invoke={(c, p) => call(c, p)} onError={notifyError} />
+          </div>
           <div className={`item nav ${selected === SETTINGS ? 'active' : ''}`} onClick={() => setSelected(SETTINGS)} style={{ marginBottom: 8 }} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLElement).click()}>
             <div className="grow">{t('Paramètres')}</div>
           </div>

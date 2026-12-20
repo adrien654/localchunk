@@ -25,7 +25,7 @@
   <img src="docs/images/serveur-p2p.png" alt="LocalChunk Serveur: the code to give to your friends" width="820">
 </p>
 
-> The apps are available in 6 languages: English, Français, Español, 中文（简体）, हिन्दी and العربية. The system language is picked on first launch; change it in Settings (Server) or at the bottom of the sidebar (Client).
+> The apps are available in 13 languages: English, Français, Español, Deutsch, Italiano, Polski, Русский, Türkçe, 中文（简体）, 日本語, 한국어, हिन्दी and العربية. The system language is picked on first launch; change it from the 🌐 menu at the bottom of the sidebar (Server and Client).
 
 ---
 
