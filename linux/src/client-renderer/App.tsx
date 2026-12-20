@@ -175,6 +175,23 @@ export function App() {
             <button className="link" style={{ paddingLeft: st.hasProject ? 4 : 0 }} onClick={() => void call('app:openNotices')}>{t('Composants tiers')}</button>
           </div>
           {upd && upd.status !== 'disabled' && (
+            <button
+              className={upd.status === 'ready' ? 'primary' : ''}
+              style={{ width: '100%', marginTop: 8 }}
+              disabled={upd.status === 'checking' || upd.status === 'downloading'}
+              onClick={() => void (upd.status === 'ready' ? call('update:install') : call<UpdateView>('update:check').then(setUpd, () => undefined))}
+            >
+              {upd.status === 'ready'
+                ? t('Mettre à jour (v{0})', upd.available ?? '')
+                : upd.status === 'checking'
+                  ? t('Recherche de mise à jour…')
+                  : upd.status === 'downloading'
+                    ? t('Téléchargement… {0} %', Math.round((upd.progress ?? 0) * 100))
+                    : t('Rechercher une mise à jour')}
+            </button>
+          )}
+          {upd?.status === 'error' && <div style={{ fontSize: 12, color: 'var(--bad, #d36b5f)', marginTop: 4 }}>{t('Vérification impossible pour le moment.')}</div>}
+          {upd && upd.status !== 'disabled' && (
             <label className="check" style={{ fontSize: 12, color: 'var(--ash)', margin: '6px 0 0' }}>
               <input type="checkbox" checked={upd.auto} onChange={(e) => void call('update:setAuto', { on: e.target.checked }).then(() => setUpd({ ...upd, auto: e.target.checked }))} />
               <span>{t('Mises à jour automatiques')}</span>

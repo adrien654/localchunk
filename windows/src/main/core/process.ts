@@ -25,6 +25,14 @@ export interface ProcExit {
  * - commandes envoyées par l'entrée standard (pas de RCON) ;
  * - arrêt propre par la commande « stop », arrêt forcé seulement après délai.
  */
+/**
+ * Arrivées et départs de joueurs dans la console. Vanilla/Paper : « ]: Sam joined the game ».
+ * Forge/NeoForge : « ]: System chat: Sam joined the game ». Ancré en fin de ligne : un message de chat
+ * (« <Sam> Bob joined the game ») ne peut pas se faire passer pour une arrivée.
+ */
+export const PLAYER_JOINED = /\]: (?:System chat: )?([A-Za-z0-9_]{3,16}) joined the game\s*$/;
+export const PLAYER_LEFT = /\]: (?:System chat: )?([A-Za-z0-9_]{3,16}) left the game\s*$/;
+
 export class ServerProcess extends EventEmitter {
   private child: ChildProcessWithoutNullStreams | null = null;
   private logs: LogLine[] = [];
@@ -96,12 +104,12 @@ export class ServerProcess extends EventEmitter {
       this.state = 'running';
       this.emit('ready');
     }
-    const joined = /\]: ([A-Za-z0-9_]{3,16}) joined the game/.exec(text);
+    const joined = PLAYER_JOINED.exec(text);
     if (joined) {
       this.players.add(joined[1]!);
       this.emit('players', { kind: 'join', name: joined[1]! });
     }
-    const left = /\]: ([A-Za-z0-9_]{3,16}) left the game/.exec(text);
+    const left = PLAYER_LEFT.exec(text);
     if (left) {
       this.players.delete(left[1]!);
       this.emit('players', { kind: 'leave', name: left[1]! });

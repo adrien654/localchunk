@@ -44,3 +44,13 @@ test('webhook : test renvoie une erreur claire si le webhook a été supprimé',
   const n = new DiscordNotifier(() => undefined, async () => 404, 0);
   await assert.rejects(() => n.test(GOOD, 'x'), /webhook/i);
 });
+
+test('console : arrivées et départs reconnus (Vanilla, Paper, Forge, NeoForge), pas le chat', async () => {
+  const { PLAYER_JOINED, PLAYER_LEFT } = await import('../core/process');
+  assert.equal(PLAYER_JOINED.exec('[22:57:33] [Server thread/INFO]: Sam joined the game')?.[1], 'Sam');
+  assert.equal(PLAYER_JOINED.exec('[20déc.2026 22:57:33.540] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: System chat: Adrien654 joined the game')?.[1], 'Adrien654');
+  assert.equal(PLAYER_LEFT.exec('[20déc.2026 22:58:21.842] [Server thread/INFO] [net.minecraft.server.MinecraftServer/]: System chat: Adrien654 left the game')?.[1], 'Adrien654');
+  assert.equal(PLAYER_LEFT.exec('[22:58:21] [Server thread/INFO]: Noa left the game')?.[1], 'Noa');
+  assert.equal(PLAYER_JOINED.exec('[22:59:00] [Server thread/INFO]: <Sam> Bob joined the game'), null);
+  assert.equal(PLAYER_JOINED.exec('[22:59:00] [Server thread/INFO]: [Not Secure] <Sam> Bob joined the game'), null);
+});

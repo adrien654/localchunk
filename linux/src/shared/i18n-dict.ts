@@ -1309,7 +1309,11 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Discord a refusé le message ({0}).": "Discord refused the message ({0}).",
   "Réessaie dans une minute.": "Try again in a minute.",
   "Webhook Discord (facultatif)": "Discord webhook (optional)",
-  "Ce serveur enverra ses notifications (joueurs connectés, serveur allumé ou arrêté) dans ce salon. Modifiable plus tard dans l'onglet Aperçu.": "This server will send its notifications (players online, server started or stopped) to this channel. You can change it later in the Overview tab."
+  "Ce serveur enverra ses notifications (joueurs connectés, serveur allumé ou arrêté) dans ce salon. Modifiable plus tard dans l'onglet Aperçu.": "This server will send its notifications (players online, server started or stopped) to this channel. You can change it later in the Overview tab.",
+  "Mettre à jour (v{0})": "Update (v{0})",
+  "Téléchargement… {0} %": "Downloading… {0}%",
+  "Rechercher une mise à jour": "Check for updates",
+  "Vérification impossible pour le moment.": "Unable to check right now."
  },
  "es": {
   "LocalChunk Client": "LocalChunk Client",
@@ -2619,7 +2623,11 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Discord a refusé le message ({0}).": "Discord rechazó el mensaje ({0}).",
   "Réessaie dans une minute.": "Vuelve a intentarlo en un minuto.",
   "Webhook Discord (facultatif)": "Webhook de Discord (opcional)",
-  "Ce serveur enverra ses notifications (joueurs connectés, serveur allumé ou arrêté) dans ce salon. Modifiable plus tard dans l'onglet Aperçu.": "Este servidor enviará sus notificaciones (jugadores conectados, servidor encendido o detenido) a este canal. Se puede cambiar después en la pestaña Resumen."
+  "Ce serveur enverra ses notifications (joueurs connectés, serveur allumé ou arrêté) dans ce salon. Modifiable plus tard dans l'onglet Aperçu.": "Este servidor enviará sus notificaciones (jugadores conectados, servidor encendido o detenido) a este canal. Se puede cambiar después en la pestaña Resumen.",
+  "Mettre à jour (v{0})": "Actualizar (v{0})",
+  "Téléchargement… {0} %": "Descargando… {0} %",
+  "Rechercher une mise à jour": "Buscar actualizaciones",
+  "Vérification impossible pour le moment.": "No se puede comprobar en este momento."
  },
  "de": {
   "LocalChunk Client": "LocalChunk Client",
@@ -3929,7 +3937,11 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Discord a refusé le message ({0}).": "Discord hat die Nachricht abgelehnt ({0}).",
   "Réessaie dans une minute.": "Versuche es in einer Minute erneut.",
   "Webhook Discord (facultatif)": "Discord-Webhook (optional)",
-  "Ce serveur enverra ses notifications (joueurs connectés, serveur allumé ou arrêté) dans ce salon. Modifiable plus tard dans l'onglet Aperçu.": "Dieser Server sendet seine Benachrichtigungen (Übersicht online, Server gestartet oder gestoppt) in diesen Kanal. Später im Tab „Übersicht“ änderbar."
+  "Ce serveur enverra ses notifications (joueurs connectés, serveur allumé ou arrêté) dans ce salon. Modifiable plus tard dans l'onglet Aperçu.": "Dieser Server sendet seine Benachrichtigungen (Übersicht online, Server gestartet oder gestoppt) in diesen Kanal. Später im Tab „Übersicht“ änderbar.",
+  "Mettre à jour (v{0})": "Aktualisieren (v{0})",
+  "Téléchargement… {0} %": "Wird heruntergeladen… {0} %",
+  "Rechercher une mise à jour": "Nach Updates suchen",
+  "Vérification impossible pour le moment.": "Prüfung gerade nicht möglich."
  },
  "it": {
   "LocalChunk Client": "LocalChunk Client",
@@ -5239,7 +5251,11 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Discord a refusé le message ({0}).": "Discord ha rifiutato il messaggio ({0}).",
   "Réessaie dans une minute.": "Riprova tra un minuto.",
   "Webhook Discord (facultatif)": "Webhook Discord (facoltativo)",
-  "Ce serveur enverra ses notifications (joueurs connectés, serveur allumé ou arrêté) dans ce salon. Modifiable plus tard dans l'onglet Aperçu.": "Questo server invierà le sue notifiche (giocatori connessi, server avviato o fermato) in questo canale. Modificabile in seguito nella scheda Panoramica."
+  "Ce serveur enverra ses notifications (joueurs connectés, serveur allumé ou arrêté) dans ce salon. Modifiable plus tard dans l'onglet Aperçu.": "Questo server invierà le sue notifiche (giocatori connessi, server avviato o fermato) in questo canale. Modificabile in seguito nella scheda Panoramica.",
+  "Mettre à jour (v{0})": "Aggiorna (v{0})",
+  "Téléchargement… {0} %": "Download… {0}%",
+  "Rechercher une mise à jour": "Cerca aggiornamenti",
+  "Vérification impossible pour le moment.": "Impossibile verificare al momento."
  },
  "pl": {
   "LocalChunk Client": "LocalChunk Client",
@@ -6549,7 +6565,11 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Discord a refusé le message ({0}).": "Discord odrzucił wiadomość ({0}).",
   "Réessaie dans une minute.": "Spróbuj ponownie za minutę.",
   "Webhook Discord (facultatif)": "Webhook Discord (opcjonalnie)",
-  "Ce serveur enverra ses notifications (joueurs connectés, serveur allumé ou arrêté) dans ce salon. Modifiable plus tard dans l'onglet Aperçu.": "Ten serwer będzie wysyłał powiadomienia (gracze online, serwer uruchomiony lub zatrzymany) na ten kanał. Można to później zmienić w karcie Przegląd."
+  "Ce serveur enverra ses notifications (joueurs connectés, serveur allumé ou arrêté) dans ce salon. Modifiable plus tard dans l'onglet Aperçu.": "Ten serwer będzie wysyłał powiadomienia (gracze online, serwer uruchomiony lub zatrzymany) na ten kanał. Można to później zmienić w karcie Przegląd.",
+  "Mettre à jour (v{0})": "Aktualizuj (v{0})",
+  "Téléchargement… {0} %": "Pobieranie… {0}%",
+  "Rechercher une mise à jour": "Sprawdź aktualizacje",
+  "Vérification impossible pour le moment.": "Nie można teraz sprawdzić."
  },
  "ru": {
   "LocalChunk Client": "LocalChunk Client",
@@ -7859,7 +7879,11 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Discord a refusé le message ({0}).": "Discord отклонил сообщение ({0}).",
   "Réessaie dans une minute.": "Попробуй снова через минуту.",
   "Webhook Discord (facultatif)": "Вебхук Discord (необязательно)",
-  "Ce serveur enverra ses notifications (joueurs connectés, serveur allumé ou arrêté) dans ce salon. Modifiable plus tard dans l'onglet Aperçu.": "Этот сервер будет отправлять уведомления (игроки онлайн, сервер запущен или остановлен) в этот канал. Можно изменить позже на вкладке «Обзор»."
+  "Ce serveur enverra ses notifications (joueurs connectés, serveur allumé ou arrêté) dans ce salon. Modifiable plus tard dans l'onglet Aperçu.": "Этот сервер будет отправлять уведомления (игроки онлайн, сервер запущен или остановлен) в этот канал. Можно изменить позже на вкладке «Обзор».",
+  "Mettre à jour (v{0})": "Обновить (v{0})",
+  "Téléchargement… {0} %": "Загрузка… {0} %",
+  "Rechercher une mise à jour": "Проверить обновления",
+  "Vérification impossible pour le moment.": "Сейчас проверить невозможно."
  },
  "tr": {
   "LocalChunk Client": "LocalChunk Client",
@@ -9169,7 +9193,11 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Discord a refusé le message ({0}).": "Discord mesajı reddetti ({0}).",
   "Réessaie dans une minute.": "Bir dakika sonra tekrar dene.",
   "Webhook Discord (facultatif)": "Discord webhook (isteğe bağlı)",
-  "Ce serveur enverra ses notifications (joueurs connectés, serveur allumé ou arrêté) dans ce salon. Modifiable plus tard dans l'onglet Aperçu.": "Bu sunucu bildirimlerini (çevrimiçi oyuncular, sunucu başladı veya durdu) bu kanala gönderecek. Daha sonra Genel bakış sekmesinden değiştirilebilir."
+  "Ce serveur enverra ses notifications (joueurs connectés, serveur allumé ou arrêté) dans ce salon. Modifiable plus tard dans l'onglet Aperçu.": "Bu sunucu bildirimlerini (çevrimiçi oyuncular, sunucu başladı veya durdu) bu kanala gönderecek. Daha sonra Genel bakış sekmesinden değiştirilebilir.",
+  "Mettre à jour (v{0})": "Güncelle (v{0})",
+  "Téléchargement… {0} %": "İndiriliyor… %{0}",
+  "Rechercher une mise à jour": "Güncellemeleri denetle",
+  "Vérification impossible pour le moment.": "Şu anda denetlenemiyor."
  },
  "zh": {
   "LocalChunk Client": "LocalChunk 客户端",
@@ -10479,7 +10507,11 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Discord a refusé le message ({0}).": "Discord 拒绝了消息（{0}）。",
   "Réessaie dans une minute.": "请一分钟后重试。",
   "Webhook Discord (facultatif)": "Discord Webhook（可选）",
-  "Ce serveur enverra ses notifications (joueurs connectés, serveur allumé ou arrêté) dans ce salon. Modifiable plus tard dans l'onglet Aperçu.": "此服务器会将通知（在线玩家、服务器启动或停止）发送到该频道。之后可在“概览”标签页中修改。"
+  "Ce serveur enverra ses notifications (joueurs connectés, serveur allumé ou arrêté) dans ce salon. Modifiable plus tard dans l'onglet Aperçu.": "此服务器会将通知（在线玩家、服务器启动或停止）发送到该频道。之后可在“概览”标签页中修改。",
+  "Mettre à jour (v{0})": "更新 (v{0})",
+  "Téléchargement… {0} %": "正在下载… {0}%",
+  "Rechercher une mise à jour": "检查更新",
+  "Vérification impossible pour le moment.": "暂时无法检查。"
  },
  "ja": {
   "LocalChunk Client": "LocalChunk Client",
@@ -11789,7 +11821,11 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Discord a refusé le message ({0}).": "Discord がメッセージを拒否しました（{0}）。",
   "Réessaie dans une minute.": "1 分後にもう一度お試しください。",
   "Webhook Discord (facultatif)": "Discord ウェブフック（任意）",
-  "Ce serveur enverra ses notifications (joueurs connectés, serveur allumé ou arrêté) dans ce salon. Modifiable plus tard dans l'onglet Aperçu.": "このサーバーの通知（オンラインのプレイヤー、サーバーの起動・停止）がこのチャンネルに送られます。後から「概要」タブで変更できます。"
+  "Ce serveur enverra ses notifications (joueurs connectés, serveur allumé ou arrêté) dans ce salon. Modifiable plus tard dans l'onglet Aperçu.": "このサーバーの通知（オンラインのプレイヤー、サーバーの起動・停止）がこのチャンネルに送られます。後から「概要」タブで変更できます。",
+  "Mettre à jour (v{0})": "更新 (v{0})",
+  "Téléchargement… {0} %": "ダウンロード中… {0}%",
+  "Rechercher une mise à jour": "アップデートを確認",
+  "Vérification impossible pour le moment.": "現在確認できません。"
  },
  "ko": {
   "LocalChunk Client": "LocalChunk Client",
@@ -13099,7 +13135,11 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Discord a refusé le message ({0}).": "Discord가 메시지를 거부했습니다({0}).",
   "Réessaie dans une minute.": "1분 후에 다시 시도하세요.",
   "Webhook Discord (facultatif)": "Discord 웹후크(선택)",
-  "Ce serveur enverra ses notifications (joueurs connectés, serveur allumé ou arrêté) dans ce salon. Modifiable plus tard dans l'onglet Aperçu.": "이 서버의 알림(접속 중인 플레이어, 서버 시작 또는 중지)이 이 채널로 전송됩니다. 나중에 개요 탭에서 변경할 수 있습니다."
+  "Ce serveur enverra ses notifications (joueurs connectés, serveur allumé ou arrêté) dans ce salon. Modifiable plus tard dans l'onglet Aperçu.": "이 서버의 알림(접속 중인 플레이어, 서버 시작 또는 중지)이 이 채널로 전송됩니다. 나중에 개요 탭에서 변경할 수 있습니다.",
+  "Mettre à jour (v{0})": "업데이트 (v{0})",
+  "Téléchargement… {0} %": "다운로드 중… {0}%",
+  "Rechercher une mise à jour": "업데이트 확인",
+  "Vérification impossible pour le moment.": "지금은 확인할 수 없습니다."
  },
  "hi": {
   "LocalChunk Client": "LocalChunk Client",
@@ -14409,7 +14449,11 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Discord a refusé le message ({0}).": "Discord ने संदेश अस्वीकार कर दिया ({0})।",
   "Réessaie dans une minute.": "एक मिनट बाद फिर से कोशिश करें।",
   "Webhook Discord (facultatif)": "Discord वेबहुक (वैकल्पिक)",
-  "Ce serveur enverra ses notifications (joueurs connectés, serveur allumé ou arrêté) dans ce salon. Modifiable plus tard dans l'onglet Aperçu.": "यह सर्वर अपनी सूचनाएँ (ऑनलाइन अवलोकन, सर्वर शुरू या बंद) इस चैनल में भेजेगा। बाद में अवलोकन टैब में बदला जा सकता है।"
+  "Ce serveur enverra ses notifications (joueurs connectés, serveur allumé ou arrêté) dans ce salon. Modifiable plus tard dans l'onglet Aperçu.": "यह सर्वर अपनी सूचनाएँ (ऑनलाइन अवलोकन, सर्वर शुरू या बंद) इस चैनल में भेजेगा। बाद में अवलोकन टैब में बदला जा सकता है।",
+  "Mettre à jour (v{0})": "अपडेट करें (v{0})",
+  "Téléchargement… {0} %": "डाउनलोड हो रहा है… {0}%",
+  "Rechercher une mise à jour": "अपडेट जाँचें",
+  "Vérification impossible pour le moment.": "अभी जाँच नहीं हो सकती।"
  },
  "ar": {
   "LocalChunk Client": "LocalChunk Client",
@@ -15719,6 +15763,10 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Discord a refusé le message ({0}).": "رفض Discord الرسالة ({0}).",
   "Réessaie dans une minute.": "أعد المحاولة بعد دقيقة.",
   "Webhook Discord (facultatif)": "Webhook ‏Discord (اختياري)",
-  "Ce serveur enverra ses notifications (joueurs connectés, serveur allumé ou arrêté) dans ce salon. Modifiable plus tard dans l'onglet Aperçu.": "سيرسل هذا الخادم إشعاراته (اللاعبون المتصلون، تشغيل الخادم أو إيقافه) إلى هذه القناة. يمكن تغييره لاحقًا من تبويب نظرة عامة."
+  "Ce serveur enverra ses notifications (joueurs connectés, serveur allumé ou arrêté) dans ce salon. Modifiable plus tard dans l'onglet Aperçu.": "سيرسل هذا الخادم إشعاراته (اللاعبون المتصلون، تشغيل الخادم أو إيقافه) إلى هذه القناة. يمكن تغييره لاحقًا من تبويب نظرة عامة.",
+  "Mettre à jour (v{0})": "تحديث (v{0})",
+  "Téléchargement… {0} %": "جارٍ التنزيل… {0}٪",
+  "Rechercher une mise à jour": "البحث عن تحديثات",
+  "Vérification impossible pour le moment.": "تعذر التحقق حاليًا."
  }
 };
