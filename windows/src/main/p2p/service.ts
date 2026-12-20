@@ -8,6 +8,7 @@ import { UserError } from '../core/errors';
 import { writeFileAtomic } from '../core/fsSafe';
 import { P2PHost } from './host';
 import { generateCode, KEY_RE, makeLink, normalizeCode, shortKey } from './protocol';
+import { t } from '../../shared/i18n';
 
 /** Chiffrement Windows (DPAPI via safeStorage) : la graine d'identité et le code ne sont jamais en clair sur le disque. */
 export interface Crypter {
@@ -38,7 +39,7 @@ export class P2PService extends EventEmitter {
   }
 
   private file(id: string, ext: string): string {
-    if (!ID_RE.test(id)) throw new UserError('Identifiant de serveur invalide.', '');
+    if (!ID_RE.test(id)) throw new UserError(t('Identifiant de serveur invalide.'), '');
     return path.join(this.dir, `${id}.${ext}`);
   }
 
@@ -156,12 +157,12 @@ export class P2PService extends EventEmitter {
   }
 
   kick(id: string, key: string): void {
-    if (!KEY_RE.test(key)) throw new UserError('Invité inconnu.', '');
+    if (!KEY_RE.test(key)) throw new UserError(t('Invité inconnu.'), '');
     this.hosts.get(id)?.kick(key);
   }
 
   async ban(id: string, key: string, on: boolean): Promise<void> {
-    if (!KEY_RE.test(key)) throw new UserError('Invité inconnu.', '');
+    if (!KEY_RE.test(key)) throw new UserError(t('Invité inconnu.'), '');
     const set = await this.banned(id);
     if (on) set.add(key);
     else set.delete(key);

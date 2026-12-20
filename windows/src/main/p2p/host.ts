@@ -3,6 +3,7 @@ import * as net from 'node:net';
 import type DHT from 'hyperdht';
 import type { DhtServer, KeyPair, NoiseStream } from 'hyperdht';
 import { cleanName, deriveFromCode, proof, proofOk, PROTOCOL_VERSION, readLine, sendLine, shortKey, type Derived } from './protocol';
+import { t } from '../../shared/i18n';
 
 export interface HostPeer {
   key: string;
@@ -122,7 +123,7 @@ export class P2PHost extends EventEmitter {
       if (!proofOk(proof(d.authKey, 'client', this.o.keyPair.publicKey, s.remotePublicKey), msg.proof)) {
         sendLine(s, { t: 'deny', reason: 'code' });
         s.end();
-        return this.failed(remote, 'mauvais code');
+        return this.failed(remote, t('mauvais code'));
       }
       if (this.o.banned.has(remote)) return void s.destroy();
       this.track(remote, s, cleanName(msg.name));

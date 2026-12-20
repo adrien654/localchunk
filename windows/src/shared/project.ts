@@ -1,3 +1,4 @@
+import { t } from './i18n';
 /**
  * Informations publiques du projet. SEUL fichier à modifier avant la première publication :
  * renseigne GITHUB_REPO (« propriétaire/dépôt »). Tant qu'il est vide, les mises à jour automatiques
@@ -15,4 +16,4 @@ export const LICENSE_NAME = 'GPL-3.0-or-later';
 export const COPYRIGHT = 'Copyright (C) 2026 Adrien654';
 
 /** Mention exigée par les règles d'usage de la marque Minecraft. */
-export const MOJANG_DISCLAIMER = 'LocalChunk n\'est pas un produit officiel Minecraft. Il n\'est ni approuvé par Mojang ou Microsoft, ni associé à eux.';
+export const MOJANG_DISCLAIMER = t('LocalChunk n\'est pas un produit officiel Minecraft. Il n\'est ni approuvé par Mojang ou Microsoft, ni associé à eux.');

@@ -1,3 +1,4 @@
+import { t } from './i18n';
 // Types partagés entre le processus principal et l'interface.
 // Uniquement des types : rien ici n'est exécuté.
 
@@ -173,37 +174,37 @@ export interface ProgressEvent {
 export const SERVER_TYPE_INFO: Record<ServerType, { label: string; description: string; plugins: boolean; mods: boolean }> = {
   vanilla: {
     label: 'Vanilla',
-    description: 'Le serveur officiel de Mojang, sans aucune modification. Le plus fidèle au jeu, mais sans plugins ni mods.',
+    description: t('Le serveur officiel de Mojang, sans aucune modification. Le plus fidèle au jeu, mais sans plugins ni mods.'),
     plugins: false,
     mods: false,
   },
   paper: {
     label: 'Paper',
-    description: 'Serveur optimisé et très populaire, compatible avec les plugins Bukkit/Spigot/Paper. Le meilleur choix pour la plupart des serveurs entre amis.',
+    description: t('Serveur optimisé et très populaire, compatible avec les plugins Bukkit/Spigot/Paper. Le meilleur choix pour la plupart des serveurs entre amis.'),
     plugins: true,
     mods: false,
   },
   purpur: {
     label: 'Purpur',
-    description: 'Basé sur Paper, avec beaucoup d\'options de gameplay en plus. Compatible avec les plugins Paper. Builds parfois marqués expérimentaux.',
+    description: t('Basé sur Paper, avec beaucoup d\'options de gameplay en plus. Compatible avec les plugins Paper. Builds parfois marqués expérimentaux.'),
     plugins: true,
     mods: false,
   },
   fabric: {
     label: 'Fabric',
-    description: 'Chargeur de mods léger et rapide à suivre les nouvelles versions. Les joueurs doivent souvent installer les mêmes mods.',
+    description: t('Chargeur de mods léger et rapide à suivre les nouvelles versions. Les joueurs doivent souvent installer les mêmes mods.'),
     plugins: false,
     mods: true,
   },
   forge: {
     label: 'Forge',
-    description: 'Le chargeur de mods historique, avec un très grand catalogue de mods (surtout sur les anciennes versions).',
+    description: t('Le chargeur de mods historique, avec un très grand catalogue de mods (surtout sur les anciennes versions).'),
     plugins: false,
     mods: true,
   },
   neoforge: {
     label: 'NeoForge',
-    description: 'Le successeur moderne de Forge, utilisé par la plupart des gros mods récents.',
+    description: t('Le successeur moderne de Forge, utilisé par la plupart des gros mods récents.'),
     plugins: false,
     mods: true,
   },

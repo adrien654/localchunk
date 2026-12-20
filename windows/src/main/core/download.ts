@@ -8,6 +8,7 @@ import { Transform } from 'node:stream';
 import { UserError } from './errors';
 import { renameWithRetry } from './fsSafe';
 import { PROJECT_URL } from '../../shared/project';
+import { t } from '../../shared/i18n';
 
 /**
  * Domaines officiels autorisés. Toute URL (y compris après redirection) doit être en HTTPS
@@ -72,13 +73,13 @@ export function checkUrl(raw: string): URL {
   try {
     u = new URL(raw);
   } catch {
-    throw new UserError('Adresse de téléchargement invalide.', 'Réessaie plus tard ; si le problème persiste, la source officielle a peut-être changé.');
+    throw new UserError(t('Adresse de téléchargement invalide.'), t('Réessaie plus tard ; si le problème persiste, la source officielle a peut-être changé.'));
   }
   if (u.protocol !== 'https:') {
-    throw new UserError('Téléchargement refusé : la source n\'utilise pas HTTPS.', 'Seules les sources officielles en HTTPS sont autorisées.');
+    throw new UserError(t('Téléchargement refusé : la source n\'utilise pas HTTPS.'), t('Seules les sources officielles en HTTPS sont autorisées.'));
   }
   if (!ALLOWED_HOSTS.has(u.hostname.toLowerCase()) || u.username || u.password || (u.port && u.port !== '443')) {
-    throw new UserError(`Téléchargement refusé : « ${u.hostname} » n'est pas une source officielle autorisée.`, 'Seules les sources officielles connues sont autorisées.');
+    throw new UserError(t('Téléchargement refusé : « {0} » n\'est pas une source officielle autorisée.', u.hostname), t('Seules les sources officielles connues sont autorisées.'));
   }
   return u;
 }
@@ -97,7 +98,7 @@ export class IdleTimeout {
   }
   touch(): void {
     if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.controller.abort(new DOMException('Aucune donnée reçue', 'TimeoutError')), this.ms);
+    this.timer = setTimeout(() => this.controller.abort(new DOMException(t('Aucune donnée reçue'), 'TimeoutError')), this.ms);
   }
   clear(): void {
     if (this.timer) clearTimeout(this.timer);
@@ -117,19 +118,19 @@ async function fetchFollow(raw: string, idle: IdleTimeout): Promise<Response> {
     if (res.status >= 300 && res.status < 400) {
       const loc = res.headers.get('location');
       await res.body?.cancel();
-      if (!loc) throw new UserError('Le serveur de téléchargement a répondu de façon inattendue.', 'Réessaie plus tard.');
+      if (!loc) throw new UserError(t('Le serveur de téléchargement a répondu de façon inattendue.'), t('Réessaie plus tard.'));
       url = checkUrl(new URL(loc, url).toString()); // la redirection doit aussi être autorisée
       continue;
     }
     if (!res.ok) {
       await res.body?.cancel();
-      if (res.status === 404) throw new UserError('Fichier introuvable sur la source officielle.', 'Cette version n\'existe peut-être plus ; choisis-en une autre.');
-      if (res.status === 429) throw new UserError('Trop de requêtes envoyées à la source officielle.', 'Attends une minute puis réessaie.');
-      throw new UserError(`La source officielle a répondu avec une erreur (${res.status}).`, 'Réessaie dans quelques minutes.');
+      if (res.status === 404) throw new UserError(t('Fichier introuvable sur la source officielle.'), t('Cette version n\'existe peut-être plus ; choisis-en une autre.'));
+      if (res.status === 429) throw new UserError(t('Trop de requêtes envoyées à la source officielle.'), t('Attends une minute puis réessaie.'));
+      throw new UserError(t('La source officielle a répondu avec une erreur ({0}).', res.status), t('Réessaie dans quelques minutes.'));
     }
     return res;
   }
-  throw new UserError('Trop de redirections lors du téléchargement.', 'Réessaie plus tard.');
+  throw new UserError(t('Trop de redirections lors du téléchargement.'), t('Réessaie plus tard.'));
 }
 
 export async function getJson<T>(url: string, maxBytes = 20 * 1024 * 1024): Promise<T> {
@@ -137,7 +138,7 @@ export async function getJson<T>(url: string, maxBytes = 20 * 1024 * 1024): Prom
   try {
     return JSON.parse(text) as T;
   } catch {
-    throw new UserError('Réponse illisible de la source officielle.', 'Réessaie plus tard.');
+    throw new UserError(t('Réponse illisible de la source officielle.'), t('Réessaie plus tard.'));
   }
 }
 
@@ -171,7 +172,7 @@ async function getTextOnce(url: string, maxBytes: number): Promise<string> {
 
 async function readText(res: Response, idle: IdleTimeout, maxBytes: number): Promise<string> {
   const len = Number(res.headers.get('content-length') ?? '0');
-  if (len > maxBytes) throw new UserError('Réponse trop volumineuse.', 'Réessaie plus tard.');
+  if (len > maxBytes) throw new UserError(t('Réponse trop volumineuse.'), t('Réessaie plus tard.'));
   const reader = res.body!.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -182,7 +183,7 @@ async function readText(res: Response, idle: IdleTimeout, maxBytes: number): Pro
     total += value.byteLength;
     if (total > maxBytes) {
       await reader.cancel();
-      throw new UserError('Réponse trop volumineuse.', 'Réessaie plus tard.');
+      throw new UserError(t('Réponse trop volumineuse.'), t('Réessaie plus tard.'));
     }
     chunks.push(value);
   }
@@ -221,7 +222,7 @@ async function downloadFileOnce(opts: DownloadOptions): Promise<DownloadResult> 
 async function downloadWith(opts: DownloadOptions, idle: IdleTimeout, tmp: string, maxBytes: number): Promise<DownloadResult> {
   const res = await fetchFollow(opts.url, idle);
   const total = Number(res.headers.get('content-length') ?? '0') || opts.expectedSize || 0;
-  if (total > maxBytes) throw new UserError('Fichier trop volumineux.', 'Le fichier dépasse la taille maximale autorisée.');
+  if (total > maxBytes) throw new UserError(t('Fichier trop volumineux.'), t('Le fichier dépasse la taille maximale autorisée.'));
 
   const h256 = crypto.createHash('sha256');
   const hExp = opts.expected && opts.expected.algo !== 'sha256' ? crypto.createHash(opts.expected.algo) : null;
@@ -232,7 +233,7 @@ async function downloadWith(opts: DownloadOptions, idle: IdleTimeout, tmp: strin
       received += chunk.length;
       idle.touch();
       if (received > maxBytes) {
-        cb(new UserError('Fichier trop volumineux.', 'Le fichier dépasse la taille maximale autorisée.'));
+        cb(new UserError(t('Fichier trop volumineux.'), t('Le fichier dépasse la taille maximale autorisée.')));
         return;
       }
       h256.update(chunk);
@@ -258,15 +259,15 @@ async function downloadWith(opts: DownloadOptions, idle: IdleTimeout, tmp: strin
     if (actual.toLowerCase() !== opts.expected.value.toLowerCase()) {
       await fsp.rm(tmp, { force: true });
       throw new UserError(
-        'Le fichier téléchargé ne correspond pas à l\'empreinte officielle : il a été supprimé par sécurité.',
-        'Le téléchargement a peut-être été corrompu. Réessaie ; si ça recommence, n\'utilise pas cette version.',
+        t('Le fichier téléchargé ne correspond pas à l\'empreinte officielle : il a été supprimé par sécurité.'),
+        t('Le téléchargement a peut-être été corrompu. Réessaie ; si ça recommence, n\'utilise pas cette version.'),
       );
     }
     verification = opts.expected.algo === 'sha256' || opts.expected.algo === 'sha512' ? 'strong' : 'weak';
   }
   if (opts.expectedSize && received !== opts.expectedSize) {
     await fsp.rm(tmp, { force: true });
-    throw new UserError('Le fichier téléchargé est incomplet.', 'Réessaie le téléchargement.');
+    throw new UserError(t('Le fichier téléchargé est incomplet.'), t('Réessaie le téléchargement.'));
   }
   await renameWithRetry(tmp, opts.dest);
   opts.onProgress?.(1);
@@ -286,12 +287,12 @@ export async function postJson<T>(url: string, body: unknown): Promise<T> {
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(20_000),
   });
-  if (res.status === 429) throw new UserError('Trop de requêtes envoyées à playit.gg.', 'Attends une minute puis réessaie.');
+  if (res.status === 429) throw new UserError(t('Trop de requêtes envoyées à playit.gg.'), t('Attends une minute puis réessaie.'));
   const text = await res.text();
-  if (text.length > 1024 * 1024) throw new UserError('Réponse trop volumineuse.', 'Réessaie plus tard.');
+  if (text.length > 1024 * 1024) throw new UserError(t('Réponse trop volumineuse.'), t('Réessaie plus tard.'));
   try {
     return JSON.parse(text) as T;
   } catch {
-    throw new UserError(`Réponse illisible de playit.gg (${res.status}).`, 'Réessaie plus tard.');
+    throw new UserError(t('Réponse illisible de playit.gg ({0}).', res.status), t('Réessaie plus tard.'));
   }
 }

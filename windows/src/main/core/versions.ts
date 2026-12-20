@@ -1,6 +1,7 @@
 import type { ServerType, VersionOption } from '../../shared/types';
 import { UserError } from './errors';
 import { getJson, getText, type ExpectedHash } from './download';
+import { t } from '../../shared/i18n';
 
 // ---------------------------------------------------------------------------
 // Endpoints officiels (vérifiés le 16/12/2026, voir PLAN.md §1)
@@ -44,7 +45,7 @@ interface FabricProfile { mainClass: string; arguments?: { jvm?: string[] }; lib
 export function mavenPath(coord: string): string {
   const p = coord.split(':');
   if (p.length < 3 || p.length > 4 || !p.every((x) => /^[A-Za-z0-9_+-][A-Za-z0-9_.+-]{0,100}$/.test(x) && !x.includes('..'))) {
-    throw new UserError('Nom de bibliothèque Fabric invalide : installation refusée.', 'Réessaie plus tard.');
+    throw new UserError(t('Nom de bibliothèque Fabric invalide : installation refusée.'), t('Réessaie plus tard.'));
   }
   const [g, a, v, c] = p as [string, string, string, string?];
   return `${g.replace(/\./g, '/')}/${a}/${v}/${a}-${v}${c ? `-${c}` : ''}.jar`;
@@ -58,7 +59,7 @@ async function fabricHash(lib: FabricLib, url: string): Promise<ExpectedHash> {
     const h = (await getText(`${url}.${algo}`, 1024).catch(() => '')).trim().split(/\s+/)[0] ?? '';
     if (h.length === len && /^[a-f0-9]+$/i.test(h)) return { algo, value: h };
   }
-  throw new UserError(`Aucune empreinte officielle pour ${lib.name} : installation refusée.`, 'Réessaie plus tard ou choisis une autre version de Fabric.');
+  throw new UserError(t('Aucune empreinte officielle pour {0} : installation refusée.', lib.name), t('Réessaie plus tard ou choisis une autre version de Fabric.'));
 }
 
 // ---------------------------------------------------------------------------
@@ -90,7 +91,7 @@ export function mcAtLeast(mc: string, min: string): boolean {
 
 const VERSION_RE = /^[0-9A-Za-z][0-9A-Za-z.+\-_]{0,63}$/;
 export function assertVersionString(v: string): void {
-  if (!VERSION_RE.test(v)) throw new UserError('Version invalide.', 'Choisis une version dans la liste.');
+  if (!VERSION_RE.test(v)) throw new UserError(t('Version invalide.'), t('Choisis une version dans la liste.'));
 }
 
 // ---------------------------------------------------------------------------
@@ -110,7 +111,7 @@ let manifestCache: { at: number; data: MojangManifest } | null = null;
 async function mojangManifest(): Promise<MojangManifest> {
   if (manifestCache && Date.now() - manifestCache.at < 10 * 60_000) return manifestCache.data;
   const data = await getJson<MojangManifest>(MOJANG_MANIFEST);
-  if (!Array.isArray(data.versions)) throw new UserError('Liste des versions Mojang illisible.', 'Réessaie plus tard.');
+  if (!Array.isArray(data.versions)) throw new UserError(t('Liste des versions Mojang illisible.'), t('Réessaie plus tard.'));
   manifestCache = { at: Date.now(), data };
   return data;
 }
@@ -122,12 +123,12 @@ export async function mojangVersion(mc: string): Promise<MojangVersionJson> {
   if (cached) return cached;
   const m = await mojangManifest();
   const entry = m.versions.find((v) => v.id === mc);
-  if (!entry) throw new UserError(`La version Minecraft ${mc} n'existe pas chez Mojang.`, 'Choisis une version dans la liste.');
+  if (!entry) throw new UserError(t('La version Minecraft {0} n\'existe pas chez Mojang.', mc), t('Choisis une version dans la liste.'));
   // Le JSON de version est lui-même vérifié avec le SHA-1 donné par le manifeste.
   const text = await getText(entry.url);
   const { createHash } = await import('node:crypto');
   if (createHash('sha1').update(text, 'utf8').digest('hex') !== entry.sha1) {
-    throw new UserError('Les informations de version Mojang sont corrompues.', 'Réessaie plus tard.');
+    throw new UserError(t('Les informations de version Mojang sont corrompues.'), t('Réessaie plus tard.'));
   }
   const json = JSON.parse(text) as MojangVersionJson;
   versionJsonCache.set(mc, json);
@@ -142,7 +143,7 @@ export async function javaForMc(mc: string): Promise<number> {
 export async function mojangServerArtifact(mc: string, file = 'server.jar'): Promise<Artifact> {
   const v = await mojangVersion(mc);
   const s = v.downloads?.server;
-  if (!s) throw new UserError(`Mojang ne fournit pas de serveur pour la version ${mc}.`, 'Choisis une version plus récente.');
+  if (!s) throw new UserError(t('Mojang ne fournit pas de serveur pour la version {0}.', mc), t('Choisis une version plus récente.'));
   return { url: s.url, file, expected: { algo: 'sha1', value: s.sha1 }, size: s.size };
 }
 
@@ -165,7 +166,7 @@ export async function listMcVersions(type: ServerType): Promise<VersionOption[]>
       const list = [...p.versions].sort((a, b) => compareVersions(b, a));
       const latest = m?.latest.release;
       // Purpur suit Paper avec du retard : on le signale au lieu de laisser croire à une panne.
-      return list.map((id, i) => ({ id, stable: true, note: i === 0 && latest && compareVersions(latest, id) > 0 ? `Purpur n'est pas encore sorti pour ${latest}` : undefined }));
+      return list.map((id, i) => ({ id, stable: true, note: i === 0 && latest && compareVersions(latest, id) > 0 ? t('Purpur n\'est pas encore sorti pour {0}', latest) : undefined }));
     }
     case 'fabric': {
       const g = await getJson<{ version: string; stable: boolean }[]>(`${FABRIC_META}/versions/game`);
@@ -192,7 +193,7 @@ export async function listMcVersions(type: ServerType): Promise<VersionOption[]>
       }
       return [...mcs.entries()]
         .sort((a, b) => compareVersions(b[0], a[0]))
-        .map(([id, stable]) => ({ id, stable, note: stable ? undefined : 'NeoForge en bêta uniquement' }));
+        .map(([id, stable]) => ({ id, stable, note: stable ? undefined : t('NeoForge en bêta uniquement') }));
     }
   }
 }
@@ -225,14 +226,14 @@ export async function listLoaderVersions(type: ServerType, mc: string): Promise<
         .filter((v) => v.startsWith(`${mc}-`))
         .map((v) => v.slice(mc.length + 1))
         .sort((a, b) => compareVersions(b, a));
-      return out.map((id) => ({ id, stable: id === rec, note: id === rec ? 'recommandée' : undefined }));
+      return out.map((id) => ({ id, stable: id === rec, note: id === rec ? t('recommandée') : undefined }));
     }
     case 'neoforge': {
       const versions = await neoforgeVersions();
       return versions
         .filter((v) => neoforgeToMc(v) === mc)
         .sort((a, b) => compareVersions(b, a))
-        .map((id) => ({ id, stable: !id.includes('-'), note: id.includes('-') ? 'bêta' : undefined }));
+        .map((id) => ({ id, stable: !id.includes('-'), note: id.includes('-') ? t('bêta') : undefined }));
     }
   }
 }
@@ -291,10 +292,10 @@ export async function resolveInstall(type: ServerType, mc: string, loader: strin
         `${PAPER}/versions/${encodeURIComponent(mc)}/builds`,
       );
       const build = loader ? builds.find((b) => String(b.id) === loader) : builds.find((b) => b.channel === 'STABLE') ?? builds[0];
-      if (!build) throw new UserError(`Aucun build Paper disponible pour ${mc}.`, 'Choisis une autre version.');
+      if (!build) throw new UserError(t('Aucun build Paper disponible pour {0}.', mc), t('Choisis une autre version.'));
       const d = build.downloads['server:default'];
-      if (!d?.checksums?.sha256) throw new UserError('Le build Paper n\'a pas d\'empreinte officielle.', 'Choisis un autre build.');
-      const warnings = build.channel === 'STABLE' ? [] : [`Ce build Paper est sur le canal « ${build.channel} » (pas stable).`];
+      if (!d?.checksums?.sha256) throw new UserError(t('Le build Paper n\'a pas d\'empreinte officielle.'), t('Choisis un autre build.'));
+      const warnings = build.channel === 'STABLE' ? [] : [t('Ce build Paper est sur le canal « {0} » (pas stable).', build.channel)];
       return {
         type,
         mcVersion: mc,
@@ -311,9 +312,9 @@ export async function resolveInstall(type: ServerType, mc: string, loader: strin
       const buildId = loader ?? v.builds.latest;
       assertVersionString(buildId);
       const b = await getJson<{ result: string; md5?: string; metadata?: { type?: string } }>(`${PURPUR}/${encodeURIComponent(mc)}/${encodeURIComponent(buildId)}`);
-      if (b.result !== 'SUCCESS') throw new UserError('Ce build Purpur a échoué à la compilation.', 'Choisis un autre build.');
-      const warnings = ['Purpur ne publie qu\'une empreinte MD5 : la vérification protège contre un fichier abîmé, mais c\'est une vérification faible.'];
-      if (b.metadata?.type === 'experimental') warnings.push('Ce build Purpur est marqué « expérimental » par ses auteurs.');
+      if (b.result !== 'SUCCESS') throw new UserError(t('Ce build Purpur a échoué à la compilation.'), t('Choisis un autre build.'));
+      const warnings = [t('Purpur ne publie qu\'une empreinte MD5 : la vérification protège contre un fichier abîmé, mais c\'est une vérification faible.')];
+      if (b.metadata?.type === 'experimental') warnings.push(t('Ce build Purpur est marqué « expérimental » par ses auteurs.'));
       return {
         type,
         mcVersion: mc,
@@ -328,12 +329,12 @@ export async function resolveInstall(type: ServerType, mc: string, loader: strin
     case 'fabric': {
       const loaders = await listLoaderVersions('fabric', mc);
       const loaderV = loader ?? loaders.find((l) => l.stable)?.id ?? loaders[0]?.id;
-      if (!loaderV || !loaders.some((l) => l.id === loaderV)) throw new UserError(`Fabric n'est pas disponible pour ${mc}.`, 'Choisis une autre version.');
+      if (!loaderV || !loaders.some((l) => l.id === loaderV)) throw new UserError(t('Fabric n\'est pas disponible pour {0}.', mc), t('Choisis une autre version.'));
       // plus de « lanceur » Fabric généré (invérifiable). On lit le profil officiel et on télécharge
       // chaque bibliothèque avec son empreinte (profil Fabric, sinon .sha512/.sha256 du dépôt Maven officiel).
       const prof = await getJson<FabricProfile>(`${FABRIC_META}/versions/loader/${encodeURIComponent(mc)}/${encodeURIComponent(loaderV)}/server/json`);
       if (prof.mainClass !== FABRIC_MAIN || !Array.isArray(prof.libraries) || prof.libraries.length > 200) {
-        throw new UserError('Profil Fabric inattendu : installation refusée par sécurité.', 'Réessaie plus tard ou choisis une autre version.');
+        throw new UserError(t('Profil Fabric inattendu : installation refusée par sécurité.'), t('Réessaie plus tard ou choisis une autre version.'));
       }
       const libs = await Promise.all(
         prof.libraries.map(async (lib): Promise<Artifact> => {
@@ -359,11 +360,11 @@ export async function resolveInstall(type: ServerType, mc: string, loader: strin
     case 'forge': {
       const loaders = await listLoaderVersions('forge', mc);
       const fv = loader ?? loaders.find((l) => l.stable)?.id ?? loaders[0]?.id;
-      if (!fv || !loaders.some((l) => l.id === fv)) throw new UserError(`Forge n'est pas disponible pour ${mc}.`, 'Choisis une autre version.');
+      if (!fv || !loaders.some((l) => l.id === fv)) throw new UserError(t('Forge n\'est pas disponible pour {0}.', mc), t('Choisis une autre version.'));
       const full = `${mc}-${fv}`;
       const base = `${FORGE_MAVEN}/${full}/forge-${full}-installer.jar`;
       const sha = (await getText(`${base}.sha256`, 1024)).trim().split(/\s+/)[0]!;
-      if (!/^[a-f0-9]{64}$/i.test(sha)) throw new UserError('Empreinte Forge illisible.', 'Réessaie plus tard ou choisis une autre version.');
+      if (!/^[a-f0-9]{64}$/i.test(sha)) throw new UserError(t('Empreinte Forge illisible.'), t('Réessaie plus tard ou choisis une autre version.'));
       return {
         type,
         mcVersion: mc,
@@ -371,19 +372,19 @@ export async function resolveInstall(type: ServerType, mc: string, loader: strin
         javaMajor,
         mode: 'installer',
         artifacts: [{ url: base, file: 'forge-installer.jar', expected: { algo: 'sha256', value: sha } }],
-        warnings: ['L\'installeur officiel de Forge va s\'exécuter et télécharger ses bibliothèques depuis les dépôts de Forge et de Mojang.'],
+        warnings: [t('L\'installeur officiel de Forge va s\'exécuter et télécharger ses bibliothèques depuis les dépôts de Forge et de Mojang.')],
       };
     }
 
     case 'neoforge': {
       const loaders = await listLoaderVersions('neoforge', mc);
       const nv = loader ?? loaders.find((l) => l.stable)?.id ?? loaders[0]?.id;
-      if (!nv || !loaders.some((l) => l.id === nv)) throw new UserError(`NeoForge n'est pas disponible pour ${mc}.`, 'Choisis une autre version.');
+      if (!nv || !loaders.some((l) => l.id === nv)) throw new UserError(t('NeoForge n\'est pas disponible pour {0}.', mc), t('Choisis une autre version.'));
       const base = `${NEOFORGE_MAVEN}/${nv}/neoforge-${nv}-installer.jar`;
       const sha = (await getText(`${base}.sha256`, 1024)).trim().split(/\s+/)[0]!;
-      if (!/^[a-f0-9]{64}$/i.test(sha)) throw new UserError('Empreinte NeoForge illisible.', 'Réessaie plus tard ou choisis une autre version.');
-      const warnings = ['L\'installeur officiel de NeoForge va s\'exécuter et télécharger ses bibliothèques depuis les dépôts de NeoForge et de Mojang.'];
-      if (nv.includes('-')) warnings.push('Cette version de NeoForge est une bêta.');
+      if (!/^[a-f0-9]{64}$/i.test(sha)) throw new UserError(t('Empreinte NeoForge illisible.'), t('Réessaie plus tard ou choisis une autre version.'));
+      const warnings = [t('L\'installeur officiel de NeoForge va s\'exécuter et télécharger ses bibliothèques depuis les dépôts de NeoForge et de Mojang.')];
+      if (nv.includes('-')) warnings.push(t('Cette version de NeoForge est une bêta.'));
       return {
         type,
         mcVersion: mc,

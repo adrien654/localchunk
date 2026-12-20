@@ -8,6 +8,7 @@ import { UserError } from './errors';
 import { copyDir, pathExists, readJson, renameWithRetry, rmrf, sha256File, walkFiles, writeJsonAtomic, type WalkEntry } from './fsSafe';
 import { createZip, extractZipSafe } from './zip';
 import type { ServerProcess } from './process';
+import { t } from '../../shared/i18n';
 
 export const MANIFEST_PATH = '__backup__/manifest.json';
 const FORMAT = 1;
@@ -89,7 +90,7 @@ export class BackupStore {
   }
 
   private dirFor(serverId: string): string {
-    if (!/^[a-z0-9-]{6,40}$/.test(serverId)) throw new Error('serverId invalide');
+    if (!/^[a-z0-9-]{6,40}$/.test(serverId)) throw new Error(t('serverId invalide'));
     return path.join(this.backupsRoot, serverId);
   }
 
@@ -97,14 +98,14 @@ export class BackupStore {
     try {
       await fsp.mkdir(this.backupsRoot, { recursive: true });
     } catch {
-      throw new UserError('Le dossier de backup est introuvable ou inaccessible.', 'Si c\'est un disque externe, vérifie qu\'il est bien branché, puis réessaie.');
+      throw new UserError(t('Le dossier de backup est introuvable ou inaccessible.'), t('Si c\'est un disque externe, vérifie qu\'il est bien branché, puis réessaie.'));
     }
     const st = await fsp.statfs(this.backupsRoot);
     const free = st.bavail * st.bsize;
     if (free < estimatedBytes * 1.1 + 200 * 1024 * 1024) {
       throw new UserError(
-        `Pas assez de place dans le dossier de backup (${fmt(free)} libres, environ ${fmt(estimatedBytes)} nécessaires).`,
-        'Libère de la place, supprime d\'anciens backups non épinglés ou choisis un autre dossier de backup.',
+        t('Pas assez de place dans le dossier de backup ({0} libres, environ {1} nécessaires).', fmt(free), fmt(estimatedBytes)),
+        t('Libère de la place, supprime d\'anciens backups non épinglés ou choisis un autre dossier de backup.'),
       );
     }
   }
@@ -122,9 +123,9 @@ export class BackupStore {
   }
 
   async get(serverId: string, backupId: string): Promise<BackupMeta> {
-    if (!/^[0-9TZ-]{15,30}-[a-f0-9]{6}$/.test(backupId)) throw new UserError('Backup introuvable.', 'Actualise la liste des backups.');
+    if (!/^[0-9TZ-]{15,30}-[a-f0-9]{6}$/.test(backupId)) throw new UserError(t('Backup introuvable.'), t('Actualise la liste des backups.'));
     const m = await readJson<BackupMeta | null>(path.join(this.dirFor(serverId), `${backupId}.json`), null);
-    if (!m) throw new UserError('Backup introuvable.', 'Actualise la liste des backups ; le disque de backup est peut-être débranché.');
+    if (!m) throw new UserError(t('Backup introuvable.'), t('Actualise la liste des backups ; le disque de backup est peut-être débranché.'));
     return m;
   }
 
@@ -133,7 +134,7 @@ export class BackupStore {
   }
 
   async remove(meta: BackupMeta): Promise<void> {
-    if (meta.pinned) throw new UserError('Ce backup est épinglé.', 'Désépingle-le d\'abord si tu veux vraiment le supprimer.');
+    if (meta.pinned) throw new UserError(t('Ce backup est épinglé.'), t('Désépingle-le d\'abord si tu veux vraiment le supprimer.'));
     const dir = this.dirFor(meta.serverId);
     await fsp.rm(path.join(dir, meta.file), { force: true });
     await fsp.rm(path.join(dir, `${meta.id}.json`), { force: true });
@@ -164,13 +165,13 @@ export class BackupStore {
     if (hot) {
       const proc = opts.proc!;
       staging = path.join(this.stagingRoot, `backup-${id}`);
-      opts.onProgress?.('Sauvegarde du monde en cours (save-all)', null);
+      opts.onProgress?.(t('Sauvegarde du monde en cours (save-all)'), null);
       try {
         proc.send('save-off');
         const saved = proc.waitForLine(/Saved the game|Sauvegarde terminée/i, 180_000);
         proc.send('save-all flush');
-        if (!(await saved)) throw new UserError('Le serveur n\'a pas confirmé la sauvegarde du monde.', 'Réessaie le backup ; si ça recommence, arrête le serveur et fais un backup serveur éteint.');
-        opts.onProgress?.('Copie des fichiers', null);
+        if (!(await saved)) throw new UserError(t('Le serveur n\'a pas confirmé la sauvegarde du monde.'), t('Réessaie le backup ; si ça recommence, arrête le serveur et fais un backup serveur éteint.'));
+        opts.onProgress?.(t('Copie des fichiers'), null);
         await copyDir(cfg.dir, staging, isExcluded);
       } catch (e) {
         if (staging) await rmrf(staging);
@@ -190,12 +191,12 @@ export class BackupStore {
     const partPath = `${zipPath}.part`;
     try {
       const files = await walkFiles(sourceDir, exclude);
-      opts.onProgress?.('Calcul des empreintes', 0);
+      opts.onProgress?.(t('Calcul des empreintes'), 0);
       const manifestFiles: Manifest['files'] = [];
       let i = 0;
       for (const f of files) {
         manifestFiles.push({ p: f.rel, size: f.size, sha256: await sha256File(f.abs) });
-        if (++i % 100 === 0) opts.onProgress?.('Calcul des empreintes', i / files.length);
+        if (++i % 100 === 0) opts.onProgress?.(t('Calcul des empreintes'), i / files.length);
       }
       const { dir: _omit, ...config } = cfg;
       const manifest: Manifest = {
@@ -205,10 +206,10 @@ export class BackupStore {
         config,
         files: manifestFiles,
       };
-      opts.onProgress?.('Compression', 0);
-      await createZip(files, [{ rel: MANIFEST_PATH, data: Buffer.from(JSON.stringify(manifest)) }], partPath, (r) => opts.onProgress?.('Compression', r));
+      opts.onProgress?.(t('Compression'), 0);
+      await createZip(files, [{ rel: MANIFEST_PATH, data: Buffer.from(JSON.stringify(manifest)) }], partPath, (r) => opts.onProgress?.(t('Compression'), r));
       await renameWithRetry(partPath, zipPath);
-      opts.onProgress?.('Vérification', null);
+      opts.onProgress?.(t('Vérification'), null);
       const sha256 = await sha256File(zipPath);
       const size = (await fsp.stat(zipPath)).size;
       const meta: BackupMeta = {
@@ -243,9 +244,9 @@ export class BackupStore {
   /** Vérifie l'empreinte de l'archive, puis celle de chaque fichier à l'intérieur. */
   async verify(meta: BackupMeta): Promise<BackupVerifyResult> {
     const zipPath = path.join(this.dirFor(meta.serverId), meta.file);
-    if (!(await pathExists(zipPath))) return { ok: false, message: 'Fichier de backup introuvable (disque débranché ou fichier supprimé).' };
+    if (!(await pathExists(zipPath))) return { ok: false, message: t('Fichier de backup introuvable (disque débranché ou fichier supprimé).') };
     const sha = await sha256File(zipPath);
-    if (sha !== meta.sha256) return { ok: false, message: 'L\'archive a été modifiée ou abîmée depuis sa création (empreinte différente).' };
+    if (sha !== meta.sha256) return { ok: false, message: t('L\'archive a été modifiée ou abîmée depuis sa création (empreinte différente).') };
     try {
       const manifest = await readManifest(zipPath);
       const expected = new Map(manifest.files.map((f) => [f.p, f.sha256]));
@@ -257,13 +258,13 @@ export class BackupStore {
         }
         const h = crypto.createHash('sha256');
         for await (const chunk of stream) h.update(chunk as Buffer);
-        if (expected.get(name) !== h.digest('hex')) throw new Error(`fichier altéré : ${name}`);
+        if (expected.get(name) !== h.digest('hex')) throw new Error(t('fichier altéré : {0}', name));
         seen.add(name);
       });
-      if (seen.size !== expected.size) return { ok: false, message: 'Des fichiers manquent dans l\'archive.' };
-      return { ok: true, message: `Backup intact : ${seen.size} fichiers vérifiés.` };
+      if (seen.size !== expected.size) return { ok: false, message: t('Des fichiers manquent dans l\'archive.') };
+      return { ok: true, message: t('Backup intact : {0} fichiers vérifiés.', seen.size) };
     } catch (e) {
-      return { ok: false, message: `Backup abîmé : ${(e as Error).message}` };
+      return { ok: false, message: t('Backup abîmé : {0}', (e as Error).message) };
     }
   }
 
@@ -274,32 +275,32 @@ export class BackupStore {
    */
   async restore(meta: BackupMeta, targetDir: string, onProgress?: (step: string, r: number | null) => void): Promise<Omit<ServerConfig, 'dir'>> {
     const zipPath = path.join(this.dirFor(meta.serverId), meta.file);
-    if (!(await pathExists(zipPath))) throw new UserError('Fichier de backup introuvable.', 'Si le backup est sur un disque externe, branche-le puis réessaie.');
-    onProgress?.('Vérification de l\'archive', null);
+    if (!(await pathExists(zipPath))) throw new UserError(t('Fichier de backup introuvable.'), t('Si le backup est sur un disque externe, branche-le puis réessaie.'));
+    onProgress?.(t('Vérification de l\'archive'), null);
     if ((await sha256File(zipPath)) !== meta.sha256) {
-      throw new UserError('Restauration annulée : l\'archive est abîmée ou a été modifiée.', 'Choisis un autre backup. Ton serveur actuel n\'a pas été touché.');
+      throw new UserError(t('Restauration annulée : l\'archive est abîmée ou a été modifiée.'), t('Choisis un autre backup. Ton serveur actuel n\'a pas été touché.'));
     }
     const manifest = await readManifest(zipPath);
     if (manifest.format !== FORMAT || manifest.server.id !== meta.serverId) {
-      throw new UserError('Ce backup ne correspond pas à ce serveur.', 'Choisis un backup de ce serveur.');
+      throw new UserError(t('Ce backup ne correspond pas à ce serveur.'), t('Choisis un backup de ce serveur.'));
     }
     const work = path.join(this.stagingRoot, `restore-${meta.id}`);
     await rmrf(work);
     await fsp.mkdir(this.stagingRoot, { recursive: true });
     try {
-      onProgress?.('Extraction', 0);
-      await extractZipSafe(zipPath, work, undefined, (r) => onProgress?.('Extraction', r));
+      onProgress?.(t('Extraction'), 0);
+      await extractZipSafe(zipPath, work, undefined, (r) => onProgress?.(t('Extraction'), r));
       await fsp.rm(path.join(work, '__backup__'), { recursive: true, force: true });
-      onProgress?.('Vérification des fichiers', null);
+      onProgress?.(t('Vérification des fichiers'), null);
       const files = await walkFiles(work, () => false);
       const expected = new Map(manifest.files.map((f) => [f.p, f.sha256]));
-      if (files.length !== expected.size) throw new UserError('Restauration annulée : le contenu du backup est incomplet.', 'Choisis un autre backup. Ton serveur actuel n\'a pas été touché.');
+      if (files.length !== expected.size) throw new UserError(t('Restauration annulée : le contenu du backup est incomplet.'), t('Choisis un autre backup. Ton serveur actuel n\'a pas été touché.'));
       for (const f of files) {
         if (expected.get(f.rel) !== (await sha256File(f.abs))) {
-          throw new UserError('Restauration annulée : un fichier du backup est abîmé.', 'Choisis un autre backup. Ton serveur actuel n\'a pas été touché.');
+          throw new UserError(t('Restauration annulée : un fichier du backup est abîmé.'), t('Choisis un autre backup. Ton serveur actuel n\'a pas été touché.'));
         }
       }
-      onProgress?.('Remplacement des fichiers', null);
+      onProgress?.(t('Remplacement des fichiers'), null);
       const old = `${targetDir}.avant-restauration-${crypto.randomBytes(3).toString('hex')}`;
       const hadTarget = await pathExists(targetDir);
       if (hadTarget) await renameWithRetry(targetDir, old);
@@ -323,28 +324,28 @@ export class BackupStore {
  */
 export async function restorePartialFrom(store: BackupStore, meta: BackupMeta, targetDir: string, partsWanted: BackupPart[], stagingRoot: string, onProgress?: (step: string, r: number | null) => void): Promise<number> {
   const zipPath = path.join(store.root, meta.serverId, meta.file);
-  if (!(await pathExists(zipPath))) throw new UserError('Fichier de backup introuvable.', 'Si le backup est sur un disque externe, branche-le puis réessaie.');
-  onProgress?.('Vérification de l\'archive', null);
-  if ((await sha256File(zipPath)) !== meta.sha256) throw new UserError('Restauration annulée : l\'archive est abîmée ou a été modifiée.', 'Choisis un autre backup. Ton serveur n\'a pas été touché.');
+  if (!(await pathExists(zipPath))) throw new UserError(t('Fichier de backup introuvable.'), t('Si le backup est sur un disque externe, branche-le puis réessaie.'));
+  onProgress?.(t('Vérification de l\'archive'), null);
+  if ((await sha256File(zipPath)) !== meta.sha256) throw new UserError(t('Restauration annulée : l\'archive est abîmée ou a été modifiée.'), t('Choisis un autre backup. Ton serveur n\'a pas été touché.'));
   const manifest = await readManifest(zipPath);
-  if (manifest.server.id !== meta.serverId) throw new UserError('Ce backup ne correspond pas à ce serveur.', 'Choisis un backup de ce serveur.');
+  if (manifest.server.id !== meta.serverId) throw new UserError(t('Ce backup ne correspond pas à ce serveur.'), t('Choisis un backup de ce serveur.'));
   const work = path.join(stagingRoot, `partial-${meta.id}`);
   await rmrf(work);
   await fsp.mkdir(stagingRoot, { recursive: true });
   try {
-    onProgress?.('Extraction', 0);
-    await extractZipSafe(zipPath, work, undefined, (r) => onProgress?.('Extraction', r));
+    onProgress?.(t('Extraction'), 0);
+    await extractZipSafe(zipPath, work, undefined, (r) => onProgress?.(t('Extraction'), r));
     await fsp.rm(path.join(work, '__backup__'), { recursive: true, force: true });
     const files = await walkFiles(work, () => false);
     const expected = new Map(manifest.files.map((f) => [f.p, f.sha256]));
     for (const f of files) {
-      if (expected.get(f.rel) !== (await sha256File(f.abs))) throw new UserError('Restauration annulée : un fichier du backup est abîmé.', 'Choisis un autre backup. Ton serveur n\'a pas été touché.');
+      if (expected.get(f.rel) !== (await sha256File(f.abs))) throw new UserError(t('Restauration annulée : un fichier du backup est abîmé.'), t('Choisis un autre backup. Ton serveur n\'a pas été touché.'));
     }
     const backupWorlds = worldTops(files.map((f) => f.rel));
     const current = await walkFiles(targetDir, isExcluded);
     const currentWorlds = worldTops(current.map((f) => f.rel));
     const wanted = new Set<string>(partsWanted);
-    onProgress?.('Remplacement des fichiers', null);
+    onProgress?.(t('Remplacement des fichiers'), null);
     // 1) retirer l'état actuel des catégories choisies
     for (const f of current) {
       const cat = categorize(f.rel, new Set([...currentWorlds, ...backupWorlds]));
@@ -376,12 +377,12 @@ async function readManifest(zipPath: string): Promise<Manifest> {
     let total = 0;
     for await (const c of stream) {
       total += (c as Buffer).length;
-      if (total > 100 * 1024 * 1024) throw new Error('manifeste trop gros');
+      if (total > 100 * 1024 * 1024) throw new Error(t('manifeste trop gros'));
       chunks.push(c as Buffer);
     }
     found = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Manifest;
   });
-  if (!found) throw new UserError('Ce backup n\'a pas de manifeste : il n\'a pas été créé par cette application.', 'Choisis un autre backup.');
+  if (!found) throw new UserError(t('Ce backup n\'a pas de manifeste : il n\'a pas été créé par cette application.'), t('Choisis un autre backup.'));
   return found;
 }
 

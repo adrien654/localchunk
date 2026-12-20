@@ -5,6 +5,7 @@ import type { Protections, ServerType } from '../../shared/types';
 import { UserError } from './errors';
 import { pathExists, writeFileAtomic } from './fsSafe';
 import { applyProperties, readProperties } from './properties';
+import { t } from '../../shared/i18n';
 
 /**
  * Protections anti-triche « à cocher ». Chaque option écrit UNE clé officielle (server.properties,
@@ -17,7 +18,7 @@ export const paperLike = (t: ServerType) => t === 'paper' || t === 'purpur';
 
 async function editYaml(file: string, fn: (doc: ReturnType<typeof parseDocument>) => void): Promise<void> {
   const doc = parseDocument(await fsp.readFile(file, 'utf8'));
-  if (doc.errors.length) throw new UserError(`Le fichier ${path.basename(file)} n'est pas un YAML valide.`, 'Corrige-le dans l\'onglet Fichiers ou restaure un backup.');
+  if (doc.errors.length) throw new UserError(t('Le fichier {0} n\'est pas un YAML valide.', path.basename(file)), t('Corrige-le dans l\'onglet Fichiers ou restaure un backup.'));
   fn(doc);
   await writeFileAtomic(file, doc.toString());
 }
@@ -62,7 +63,7 @@ export async function readProtections(dir: string, type: ServerType): Promise<Pr
 export async function applyProtections(dir: string, type: ServerType, want: Protections): Promise<string[]> {
   const minutes = Math.round(want.antiAfk.minutes);
   if (want.antiAfk.enabled && (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440)) {
-    throw new UserError('Délai anti-AFK invalide.', 'Choisis entre 1 et 1440 minutes.');
+    throw new UserError(t('Délai anti-AFK invalide.'), t('Choisis entre 1 et 1440 minutes.'));
   }
   const changes: string[] = [];
   await applyProperties(dir, {
@@ -71,14 +72,14 @@ export async function applyProtections(dir: string, type: ServerType, want: Prot
     'enforce-secure-profile': want.secureChat ? 'true' : 'false',
     'hide-online-players': want.hideOnlinePlayers ? 'true' : 'false',
   });
-  changes.push(`server.properties : anti-AFK ${want.antiAfk.enabled ? `${minutes} min` : 'désactivé'}, anti-vol ${want.antiFly ? 'activé' : 'désactivé'}, chat signé ${want.secureChat ? 'obligatoire' : 'facultatif'}, liste des joueurs ${want.hideOnlinePlayers ? 'cachée' : 'visible'}`);
+  changes.push(t('server.properties : anti-AFK {0}, anti-vol {1}, chat signé {2}, liste des joueurs {3}', want.antiAfk.enabled ? `${minutes} min` : t('désactivé'), want.antiFly ? t('activé') : t('désactivé'), want.secureChat ? 'obligatoire' : 'facultatif', want.hideOnlinePlayers ? t('cachée') : 'visible'));
 
   if (type === 'purpur') {
     // Purpur : un joueur inactif est seulement marqué « AFK » si kick-if-idle=false. On aligne sur le choix.
     const purpur = path.join(dir, 'purpur.yml');
     if (await pathExists(purpur)) {
       await editYaml(purpur, (d) => d.setIn(['world-settings', 'default', 'gameplay-mechanics', 'player', 'idle-timeout', 'kick-if-idle'], want.antiAfk.enabled));
-      changes.push(`purpur.yml : expulsion des joueurs AFK ${want.antiAfk.enabled ? 'activée' : 'désactivée'}`);
+      changes.push(t('purpur.yml : expulsion des joueurs AFK {0}', want.antiAfk.enabled ? t('activée') : t('désactivée')));
     }
   }
 
@@ -88,7 +89,7 @@ export async function applyProtections(dir: string, type: ServerType, want: Prot
   const ready = (await pathExists(g)) && (await pathExists(w));
   const paperWanted = want.itemObfuscation !== null || want.packetLimiter !== null || want.antiSeedCracking !== null;
   if (!ready) {
-    if (paperWanted) changes.push('Options Paper non appliquées : démarre le serveur une première fois pour créer ses fichiers de configuration.');
+    if (paperWanted) changes.push(t('Options Paper non appliquées : démarre le serveur une première fois pour créer ses fichiers de configuration.'));
     return changes;
   }
   await editYaml(g, (d) => {
@@ -106,7 +107,7 @@ export async function applyProtections(dir: string, type: ServerType, want: Prot
       d.setIn(['structure-seeds', 'generate-random-seeds-for-all'], want.antiSeedCracking);
     });
   }
-  changes.push(`configs Paper : masquage des objets ${want.itemObfuscation ? 'activé' : 'désactivé'}, limiteur de paquets ${want.packetLimiter ? 'activé' : 'désactivé'}, anti-seed-cracking ${want.antiSeedCracking ? 'activé' : 'désactivé'}`);
+  changes.push(t('configs Paper : masquage des objets {0}, limiteur de paquets {1}, anti-seed-cracking {2}', want.itemObfuscation ? t('activé') : t('désactivé'), want.packetLimiter ? t('activé') : t('désactivé'), want.antiSeedCracking ? t('activé') : t('désactivé')));
   return changes;
 }
 

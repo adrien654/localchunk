@@ -13,6 +13,7 @@ import { PROJECT_URL } from '../shared/project';
 import * as fsSync from 'node:fs';
 import * as pathMod from 'node:path';
 import { listLoaderVersions, listMcVersions } from './core/versions';
+import { LANGS, t, type Lang } from '../shared/i18n';
 
 // Schémas stricts : toute propriété inconnue ou mal typée est refusée.
 const id = z.string().regex(/^[a-f0-9-]{36}$/);
@@ -25,6 +26,7 @@ const contentKindSchema = z.enum(['mod', 'plugin']).optional();
 
 const schemas = {
   'app:info': z.undefined(),
+  'app:setLang': z.strictObject({ lang: z.enum(LANGS) }),
   'app:openEula': z.undefined(),
   'versions:mc': z.strictObject({ type: serverType }),
   'versions:loaders': z.strictObject({ type: serverType, mc: version }),
@@ -144,20 +146,20 @@ type Payload<C extends InvokeChannel> = z.infer<(typeof schemas)[C]>;
 
 export function registerIpc(
   manager: ServerManager,
-  opts: { isTrustedSender: (e: IpcMainInvokeEvent) => boolean; appInfo: () => Promise<AppInfo>; log: (m: string) => void; metrics: () => unknown; window: () => BrowserWindow | null; playit: PlayitService; p2p: P2PService; ready: Promise<void>; updater: Updater; installUpdate: () => Promise<boolean> },
+  opts: { isTrustedSender: (e: IpcMainInvokeEvent) => boolean; appInfo: () => Promise<AppInfo>; log: (m: string) => void; metrics: () => unknown; window: () => BrowserWindow | null; playit: PlayitService; p2p: P2PService; ready: Promise<void>; updater: Updater; installUpdate: () => Promise<boolean>; setLang: (l: Lang) => void },
 ): void {
   function handle<C extends InvokeChannel>(channel: C, fn: (p: Payload<C>) => Promise<unknown> | unknown): void {
     ipcMain.handle(channel, async (event, raw): Promise<IpcResult<unknown>> => {
       if (!opts.isTrustedSender(event)) {
         opts.log(`IPC refusé (expéditeur non fiable) sur ${channel}`);
-        return { ok: false, error: { message: 'Requête refusée.', hint: '' } };
+        return { ok: false, error: { message: t('Requête refusée.'), hint: '' } };
       }
       // démarrage rapide -> la fenêtre s'affiche pendant l'initialisation ; les requêtes attendent qu'elle soit finie.
       await opts.ready;
       const parsed = schemas[channel].safeParse(raw);
       if (!parsed.success) {
         opts.log(`IPC refusé (entrée invalide) sur ${channel}`);
-        return { ok: false, error: { message: 'Données invalides.', hint: 'Vérifie les champs saisis.' } };
+        return { ok: false, error: { message: t('Données invalides.'), hint: t('Vérifie les champs saisis.') } };
       }
       try {
         return { ok: true, data: await fn(parsed.data as Payload<C>) };
@@ -169,6 +171,7 @@ export function registerIpc(
   }
 
   handle('app:info', () => opts.appInfo());
+  handle('app:setLang', (p) => opts.setLang(p.lang));
   // Seule URL externe que l'interface peut ouvrir : l'EULA officielle de Minecraft.
   handle('app:openEula', () => shell.openExternal('https://aka.ms/MinecraftEULA'));
   handle('versions:mc', (p) => listMcVersions(p.type as never));
@@ -183,7 +186,7 @@ export function registerIpc(
   handle('servers:setRam', (p) => manager.setRam(p.id, p.ramMb));
   handle('servers:duplicate', (p) => manager.duplicate(p.id, p.name));
   handle('servers:delete', (p) => {
-    if (p.confirmName !== manager.get(p.id).name) throw new UserError('Le nom saisi ne correspond pas.', 'Recopie exactement le nom du serveur pour confirmer la suppression.');
+    if (p.confirmName !== manager.get(p.id).name) throw new UserError(t('Le nom saisi ne correspond pas.'), t('Recopie exactement le nom du serveur pour confirmer la suppression.'));
     return manager.remove(p.id);
   });
   handle('server:start', (p) => manager.start(p.id, p.force));
@@ -194,7 +197,7 @@ export function registerIpc(
   handle('server:logs', (p) => manager.getLogs(p.id));
   handle('server:openFolder', async (p) => {
     const err = await shell.openPath(path.resolve(manager.get(p.id).dir));
-    if (err) throw new UserError('Impossible d\'ouvrir le dossier.', err);
+    if (err) throw new UserError(t('Impossible d\'ouvrir le dossier.'), err);
   });
   handle('backups:list', (p) => {
     manager.get(p.id);
@@ -207,7 +210,7 @@ export function registerIpc(
   handle('backups:restore', (p) => manager.restore(p.id, p.backupId));
   handle('backups:openFolder', async () => {
     const err = await shell.openPath(path.resolve(manager.settings.backupsRoot));
-    if (err) throw new UserError('Impossible d\'ouvrir le dossier des backups.', 'Si c\'est un disque externe, vérifie qu\'il est branché.');
+    if (err) throw new UserError(t('Impossible d\'ouvrir le dossier des backups.'), t('Si c\'est un disque externe, vérifie qu\'il est branché.'));
   });
 
   handle('metrics:history', () => opts.metrics());
@@ -220,8 +223,8 @@ export function registerIpc(
   handle('settings:chooseBackupsRoot', async () => {
     const win = opts.window();
     const r = win
-      ? await dialog.showOpenDialog(win, { title: 'Dossier des backups', properties: ['openDirectory', 'createDirectory'] })
-      : await dialog.showOpenDialog({ title: 'Dossier des backups', properties: ['openDirectory', 'createDirectory'] });
+      ? await dialog.showOpenDialog(win, { title: t('Dossier des backups'), properties: ['openDirectory', 'createDirectory'] })
+      : await dialog.showOpenDialog({ title: t('Dossier des backups'), properties: ['openDirectory', 'createDirectory'] });
     if (r.canceled || !r.filePaths[0]) return null;
     await manager.setBackupsRoot(r.filePaths[0]);
     return manager.settings.backupsRoot;
@@ -229,10 +232,10 @@ export function registerIpc(
 
   handle('playit:state', () => opts.playit.getView());
   handle('playit:link', async () => {
-    if (!manager.settings.playitEnabled) throw new UserError('playit.gg est désactivé.', 'Active-le d\'abord.');
+    if (!manager.settings.playitEnabled) throw new UserError(t('playit.gg est désactivé.'), t('Active-le d\'abord.'));
     const url = await opts.playit.startLink();
     // Seule adresse ouverte : la page officielle de liaison, avec un code hexadécimal généré par l'app.
-    if (!/^https:\/\/playit\.gg\/claim\/[0-9a-f]{10}$/.test(url)) throw new Error('url de liaison inattendue');
+    if (!/^https:\/\/playit\.gg\/claim\/[0-9a-f]{10}$/.test(url)) throw new Error(t('url de liaison inattendue'));
     await shell.openExternal(url);
     return url;
   });
@@ -258,10 +261,10 @@ export function registerIpc(
   handle('servers:setPort', (p) => manager.setPort(p.id, p.port));
   handle('servers:chooseIcon', async (p) => {
     manager.get(p.id);
-    const file = await pick('Icône du serveur', [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg'] }]);
+    const file = await pick(t('Icône du serveur'), [{ name: t('Images'), extensions: ['png', 'jpg', 'jpeg'] }]);
     if (!file) return false;
     const img = nativeImage.createFromPath(file);
-    if (img.isEmpty()) throw new UserError('Image illisible.', 'Choisis une image PNG ou JPEG.');
+    if (img.isEmpty()) throw new UserError(t('Image illisible.'), t('Choisis une image PNG ou JPEG.'));
     // Minecraft exige une image PNG de 64 × 64 pixels : on la convertit.
     await manager.setIcon(p.id, img.resize({ width: 64, height: 64, quality: 'best' }).toPNG());
     return true;
@@ -269,12 +272,12 @@ export function registerIpc(
   handle('settings:setRetention', (p) => manager.setRetention(p.count));
   handle('import:map', async (p) => {
     manager.get(p.id);
-    const file = await pick('Map à importer (.zip)', [{ name: 'Archive zip', extensions: ['zip'] }]);
+    const file = await pick(t('Map à importer (.zip)'), [{ name: t('Archive zip'), extensions: ['zip'] }]);
     return file ? manager.importMap(p.id, file) : null;
   });
   handle('import:pack', async (p) => {
     manager.get(p.id);
-    const file = await pick('Server pack à importer (.zip)', [{ name: 'Archive zip', extensions: ['zip'] }]);
+    const file = await pick(t('Server pack à importer (.zip)'), [{ name: t('Archive zip'), extensions: ['zip'] }]);
     return file ? manager.importPack(p.id, file) : null;
   });
 

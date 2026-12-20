@@ -25,6 +25,8 @@
   <img src="docs/images/serveur-p2p.png" alt="LocalChunk Serveur : le code à donner à ses amis" width="820">
 </p>
 
+> Les applications sont disponibles en 6 langues : français, English, Español, 中文（简体）, हिन्दी et العربية. La langue du système est choisie au premier lancement ; elle se change dans les Paramètres (Serveur) ou en bas de la barre latérale (Client).
+
 ---
 
 ## Pourquoi LocalChunk ?

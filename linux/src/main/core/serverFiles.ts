@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import type { FileEntry, PlayerLists, PropsField } from '../../shared/types';
 import { UserError } from './errors';
 import { resolveConfined, writeFileAtomic } from './fsSafe';
+import { t } from '../../shared/i18n';
 
 // ---------------------------------------------------------------------------
 // Explorateur de fichiers confiné au dossier du serveur
@@ -16,7 +17,7 @@ const MAX_EDIT_BYTES = 1024 * 1024;
 export async function listDir(root: string, rel: string): Promise<FileEntry[]> {
   const dir = await resolveConfined(root, rel);
   const st = await fsp.lstat(dir).catch(() => null);
-  if (!st || !st.isDirectory()) throw new UserError('Dossier introuvable.', 'Reviens au dossier parent.');
+  if (!st || !st.isDirectory()) throw new UserError(t('Dossier introuvable.'), t('Reviens au dossier parent.'));
   const out: FileEntry[] = [];
   for (const e of await fsp.readdir(dir, { withFileTypes: true })) {
     if (HIDDEN.has(e.name) || e.isSymbolicLink()) continue;
@@ -39,29 +40,29 @@ export async function listDir(root: string, rel: string): Promise<FileEntry[]> {
 export async function readTextFile(root: string, rel: string): Promise<string> {
   const file = await resolveConfined(root, rel);
   const ext = path.extname(file).toLowerCase();
-  if (!EDITABLE.has(ext) && !READONLY_TEXT.has(ext)) throw new UserError('Ce type de fichier ne peut pas être ouvert ici.', 'Seuls les fichiers de configuration et les journaux s\'ouvrent dans l\'éditeur.');
+  if (!EDITABLE.has(ext) && !READONLY_TEXT.has(ext)) throw new UserError(t('Ce type de fichier ne peut pas être ouvert ici.'), t('Seuls les fichiers de configuration et les journaux s\'ouvrent dans l\'éditeur.'));
   const st = await fsp.lstat(file).catch(() => null);
-  if (!st || !st.isFile()) throw new UserError('Fichier introuvable.', 'Actualise la liste.');
-  if (st.size > MAX_EDIT_BYTES) throw new UserError('Fichier trop gros pour l\'éditeur (plus de 1 Mo).', 'Ouvre le dossier du serveur pour le consulter.');
+  if (!st || !st.isFile()) throw new UserError(t('Fichier introuvable.'), t('Actualise la liste.'));
+  if (st.size > MAX_EDIT_BYTES) throw new UserError(t('Fichier trop gros pour l\'éditeur (plus de 1 Mo).'), t('Ouvre le dossier du serveur pour le consulter.'));
   const buf = await fsp.readFile(file);
-  if (buf.includes(0)) throw new UserError('Ce fichier n\'est pas du texte.', 'Il ne peut pas être ouvert dans l\'éditeur.');
+  if (buf.includes(0)) throw new UserError(t('Ce fichier n\'est pas du texte.'), t('Il ne peut pas être ouvert dans l\'éditeur.'));
   return buf.toString('utf8');
 }
 
 export async function writeTextFile(root: string, rel: string, content: string): Promise<void> {
   const file = await resolveConfined(root, rel);
   const ext = path.extname(file).toLowerCase();
-  if (!EDITABLE.has(ext)) throw new UserError('Ce type de fichier ne peut pas être modifié ici.', 'Seuls les fichiers de configuration sont modifiables.');
+  if (!EDITABLE.has(ext)) throw new UserError(t('Ce type de fichier ne peut pas être modifié ici.'), t('Seuls les fichiers de configuration sont modifiables.'));
   const st = await fsp.lstat(file).catch(() => null);
   // On ne crée pas de nouveaux fichiers depuis l'éditeur : seulement modifier ceux qui existent.
-  if (!st || !st.isFile()) throw new UserError('Fichier introuvable.', 'Actualise la liste.');
-  if (Buffer.byteLength(content, 'utf8') > MAX_EDIT_BYTES) throw new UserError('Contenu trop gros (plus de 1 Mo).', 'Raccourcis le fichier.');
-  if (content.includes('\0')) throw new UserError('Le contenu contient un caractère interdit.', 'Retire les caractères invisibles.');
+  if (!st || !st.isFile()) throw new UserError(t('Fichier introuvable.'), t('Actualise la liste.'));
+  if (Buffer.byteLength(content, 'utf8') > MAX_EDIT_BYTES) throw new UserError(t('Contenu trop gros (plus de 1 Mo).'), t('Raccourcis le fichier.'));
+  if (content.includes('\0')) throw new UserError(t('Le contenu contient un caractère interdit.'), t('Retire les caractères invisibles.'));
   if (ext === '.json') {
     try {
       JSON.parse(content);
     } catch {
-      throw new UserError('Ce JSON n\'est pas valide : le fichier n\'a pas été enregistré.', 'Vérifie les virgules, guillemets et accolades.');
+      throw new UserError(t('Ce JSON n\'est pas valide : le fichier n\'a pas été enregistré.'), t('Vérifie les virgules, guillemets et accolades.'));
     }
   }
   await writeFileAtomic(file, content);
@@ -100,41 +101,41 @@ export async function readPlayerLists(dir: string): Promise<Omit<PlayerLists, 'o
 // ---------------------------------------------------------------------------
 /** Champs modifiables dans le formulaire. Les réglages de sécurité n'y figurent pas (ils sont imposés). */
 export const PROPS_FIELDS: PropsField[] = [
-  { key: 'motd', label: 'Message d\'accueil (MOTD)', kind: 'text', help: 'Texte affiché dans la liste des serveurs (59 caractères max). Les codes couleur § sont acceptés.' },
-  { key: 'max-players', label: 'Joueurs maximum', kind: 'int', min: 1, max: 200 },
-  { key: 'gamemode', label: 'Mode de jeu', kind: 'enum', options: ['survival', 'creative', 'adventure', 'spectator'], labels: ['Survie', 'Créatif', 'Aventure', 'Spectateur'] },
-  { key: 'difficulty', label: 'Difficulté', kind: 'enum', options: ['peaceful', 'easy', 'normal', 'hard'], labels: ['Paisible', 'Facile', 'Normale', 'Difficile'] },
-  { key: 'hardcore', label: 'Hardcore', kind: 'bool' },
-  { key: 'pvp', label: 'Combat entre joueurs (PvP)', kind: 'bool' },
-  { key: 'allow-flight', label: 'Autoriser le vol', kind: 'bool', help: 'Désactivé : les joueurs qui volent sans mod de vol sont expulsés.' },
-  { key: 'spawn-monsters', label: 'Monstres', kind: 'bool' },
-  { key: 'view-distance', label: 'Distance d\'affichage (chunks)', kind: 'int', min: 3, max: 32, help: 'Plus haut = plus beau mais plus de RAM et de CPU. 10 est un bon compromis.' },
-  { key: 'simulation-distance', label: 'Distance de simulation (chunks)', kind: 'int', min: 3, max: 32 },
-  { key: 'spawn-protection', label: 'Protection du spawn (blocs)', kind: 'int', min: 0, max: 1000 },
-  { key: 'level-seed', label: 'Graine du monde', kind: 'text', help: 'Utilisée uniquement quand un nouveau monde est généré.' },
-  { key: 'player-idle-timeout', label: 'Expulsion des joueurs inactifs (minutes, 0 = jamais)', kind: 'int', min: 0, max: 1440 },
+  { key: 'motd', label: t('Message d\'accueil (MOTD)'), kind: 'text', help: t('Texte affiché dans la liste des serveurs (59 caractères max). Les codes couleur § sont acceptés.') },
+  { key: 'max-players', label: t('Joueurs maximum'), kind: 'int', min: 1, max: 200 },
+  { key: 'gamemode', label: t('Mode de jeu'), kind: 'enum', options: ['survival', 'creative', 'adventure', 'spectator'], labels: [t('Survie'), t('Créatif'), t('Aventure'), t('Spectateur')] },
+  { key: 'difficulty', label: t('Difficulté'), kind: 'enum', options: ['peaceful', 'easy', 'normal', 'hard'], labels: [t('Paisible'), t('Facile'), t('Normale'), t('Difficile')] },
+  { key: 'hardcore', label: t('Hardcore'), kind: 'bool' },
+  { key: 'pvp', label: t('Combat entre joueurs (PvP)'), kind: 'bool' },
+  { key: 'allow-flight', label: t('Autoriser le vol'), kind: 'bool', help: t('Désactivé : les joueurs qui volent sans mod de vol sont expulsés.') },
+  { key: 'spawn-monsters', label: t('Monstres'), kind: 'bool' },
+  { key: 'view-distance', label: t('Distance d\'affichage (chunks)'), kind: 'int', min: 3, max: 32, help: t('Plus haut = plus beau mais plus de RAM et de CPU. 10 est un bon compromis.') },
+  { key: 'simulation-distance', label: t('Distance de simulation (chunks)'), kind: 'int', min: 3, max: 32 },
+  { key: 'spawn-protection', label: t('Protection du spawn (blocs)'), kind: 'int', min: 0, max: 1000 },
+  { key: 'level-seed', label: t('Graine du monde'), kind: 'text', help: t('Utilisée uniquement quand un nouveau monde est généré.') },
+  { key: 'player-idle-timeout', label: t('Expulsion des joueurs inactifs (minutes, 0 = jamais)'), kind: 'int', min: 0, max: 1440 },
 ];
 
 /** Affichés mais non modifiables : imposés par l'application pour ta sécurité. */
 export const LOCKED_KEYS = ['online-mode', 'enable-rcon', 'enable-query', 'enable-command-block', 'server-ip', 'server-port', 'white-list', 'enforce-whitelist', 'management-server-enabled'];
 
 export function validatePropValue(field: PropsField, value: string): string {
-  if (typeof value !== 'string' || /[\r\n\0]/.test(value)) throw new UserError(`Valeur invalide pour « ${field.label} ».`, 'Une seule ligne, sans caractère spécial invisible.');
+  if (typeof value !== 'string' || /[\r\n\0]/.test(value)) throw new UserError(t('Valeur invalide pour « {0} ».', t(field.label)), t('Une seule ligne, sans caractère spécial invisible.'));
   switch (field.kind) {
     case 'bool':
-      if (value !== 'true' && value !== 'false') throw new UserError(`Valeur invalide pour « ${field.label} ».`, 'Coche ou décoche la case.');
+      if (value !== 'true' && value !== 'false') throw new UserError(t('Valeur invalide pour « {0} ».', t(field.label)), t('Coche ou décoche la case.'));
       return value;
     case 'int': {
       const n = Number(value);
-      if (!/^\d{1,6}$/.test(value) || n < field.min! || n > field.max!) throw new UserError(`« ${field.label} » doit être un nombre entre ${field.min} et ${field.max}.`, 'Corrige la valeur.');
+      if (!/^\d{1,6}$/.test(value) || n < field.min! || n > field.max!) throw new UserError(t('« {0} » doit être un nombre entre {1} et {2}.', t(field.label), field.min, field.max), t('Corrige la valeur.'));
       return String(n);
     }
     case 'enum':
-      if (!field.options!.includes(value)) throw new UserError(`Valeur invalide pour « ${field.label} ».`, 'Choisis une valeur dans la liste.');
+      if (!field.options!.includes(value)) throw new UserError(t('Valeur invalide pour « {0} ».', t(field.label)), t('Choisis une valeur dans la liste.'));
       return value;
     case 'text':
-      if (field.key === 'motd' && value.length > 59) throw new UserError('Le MOTD fait plus de 59 caractères.', 'Raccourcis-le.');
-      if (value.length > 100) throw new UserError(`« ${field.label} » est trop long.`, 'Raccourcis la valeur.');
+      if (field.key === 'motd' && value.length > 59) throw new UserError(t('Le MOTD fait plus de 59 caractères.'), t('Raccourcis-le.'));
+      if (value.length > 100) throw new UserError(t('« {0} » est trop long.', t(field.label)), t('Raccourcis la valeur.'));
       return value;
   }
 }

@@ -17,6 +17,7 @@ import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import { downloadFile, getJson, getText } from '../core/download';
 import { GITHUB_REPO, UPDATE_PUBLIC_KEY } from '../../shared/project';
+import { t } from '../../shared/i18n';
 
 export type UpdateStatus = 'disabled' | 'idle' | 'checking' | 'up-to-date' | 'downloading' | 'ready' | 'error';
 export interface UpdateView {
@@ -61,11 +62,11 @@ export function newer(a: string, b: string): boolean {
 /** Vérifie signature + forme du manifeste. Exporté pour les tests. */
 export function verifyManifest(text: string, sigB64: string, publicKey = UPDATE_PUBLIC_KEY): Manifest {
   const sig = Buffer.from(sigB64.trim(), 'base64');
-  if (sig.length !== 64 || !verify(null, Buffer.from(text, 'utf8'), publicKey, sig)) throw new Error('signature de mise à jour invalide');
+  if (sig.length !== 64 || !verify(null, Buffer.from(text, 'utf8'), publicKey, sig)) throw new Error(t('signature de mise à jour invalide'));
   const m = JSON.parse(text) as Manifest;
-  if (m.product !== 'localchunk' || !VERSION_RE.test(m.version) || !m.files || typeof m.files !== 'object') throw new Error('manifeste de mise à jour invalide');
+  if (m.product !== 'localchunk' || !VERSION_RE.test(m.version) || !m.files || typeof m.files !== 'object') throw new Error(t('manifeste de mise à jour invalide'));
   for (const f of Object.values(m.files)) {
-    if (!NAME_RE.test(f.name) || !/^[a-f0-9]{128}$/.test(f.sha512) || !Number.isInteger(f.size) || f.size <= 0 || f.size > 1024 ** 3) throw new Error('fichier de mise à jour invalide');
+    if (!NAME_RE.test(f.name) || !/^[a-f0-9]{128}$/.test(f.sha512) || !Number.isInteger(f.size) || f.size <= 0 || f.size > 1024 ** 3) throw new Error(t('fichier de mise à jour invalide'));
   }
   return m;
 }
@@ -147,7 +148,7 @@ export class Updater extends EventEmitter {
       const asset = (n: string) => rel.assets.find((a) => a.name === n);
       const mAsset = asset(MANIFEST);
       const sAsset = asset(`${MANIFEST}.sig`);
-      if (rel.draft || rel.prerelease || !mAsset || !sAsset) throw new Error('aucune mise à jour publiée');
+      if (rel.draft || rel.prerelease || !mAsset || !sAsset) throw new Error(t('aucune mise à jour publiée'));
       const manifest = verifyManifest(await getText(mAsset.browser_download_url, 256 * 1024), await getText(sAsset.browser_download_url, 1024), this.o.publicKey);
       this.set({ checkedAt: new Date().toISOString() });
       if (!newer(manifest.version, this.o.current)) {
@@ -171,7 +172,7 @@ export class Updater extends EventEmitter {
     const key = `${this.o.app}-${this.o.portableExe ? 'portable' : 'setup'}`;
     const f = m.files[key];
     const a = f && rel.assets.find((x) => x.name === f.name);
-    if (!f || !a) throw new Error(`fichier ${key} absent de la publication`);
+    if (!f || !a) throw new Error(t('fichier {0} absent de la publication', key));
     this.set({ status: 'downloading', progress: 0 });
     await fsp.mkdir(this.dir, { recursive: true });
     for (const old of await fsp.readdir(this.dir).catch(() => [] as string[])) await fsp.rm(path.join(this.dir, old), { force: true }).catch(() => undefined);

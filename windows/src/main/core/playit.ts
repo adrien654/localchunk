@@ -8,6 +8,7 @@ import { UserError, describeForLog } from './errors';
 import { downloadFile, postJson } from './download';
 import { pathExists, sha256File } from './fsSafe';
 import { sanitizedEnv } from './process';
+import { t } from '../../shared/i18n';
 
 /**
  * Agent officiel playit.gg, version figée et vérifiée (16/12/2026) :
@@ -146,11 +147,11 @@ export class PlayitService extends EventEmitter {
     const url = `https://playit.gg/claim/${code}`;
     const claim = { code, url, cancelled: false };
     this.claim = claim;
-    this.update({ claimUrl: url, message: 'En attente de ta validation sur playit.gg…' });
+    this.update({ claimUrl: url, message: t('En attente de ta validation sur playit.gg…') });
     void this.runClaim(claim).catch((e) => {
       if (this.claim === claim) {
         this.claim = null;
-        const msg = e instanceof UserError ? e.message : 'La liaison avec playit.gg a échoué.';
+        const msg = e instanceof UserError ? e.message : t('La liaison avec playit.gg a échoué.');
         this.update({ claimUrl: null, message: msg });
         this.log(`liaison playit échouée: ${describeForLog(e)}`);
       }
@@ -170,13 +171,13 @@ export class PlayitService extends EventEmitter {
     // 1) attendre que l'utilisateur ouvre la page et accepte
     for (;;) {
       if (claim.cancelled) return;
-      if (Date.now() > deadline) throw new UserError('Le délai de liaison est dépassé (15 min).', 'Recommence la liaison.');
+      if (Date.now() > deadline) throw new UserError(t('Le délai de liaison est dépassé (15 min).'), t('Recommence la liaison.'));
       const r = await postJson<ApiResult<string, string>>(`${API}/claim/setup`, { code: claim.code, agent_type: 'assignable', version: `LocalChunk playitd ${PLAYITD.version}` }).catch(() => null);
       if (r?.status === 'success') {
         if (r.data === 'UserAccepted') break;
-        if (r.data === 'UserRejected') throw new UserError('Tu as refusé la liaison sur playit.gg.', 'Recommence si c\'était une erreur.');
+        if (r.data === 'UserRejected') throw new UserError(t('Tu as refusé la liaison sur playit.gg.'), t('Recommence si c\'était une erreur.'));
       } else if (r?.status === 'fail') {
-        throw new UserError(r.data === 'CodeExpired' ? 'Le code de liaison a expiré.' : 'playit.gg a refusé le code de liaison.', 'Recommence la liaison.');
+        throw new UserError(r.data === 'CodeExpired' ? t('Le code de liaison a expiré.') : t('playit.gg a refusé le code de liaison.'), t('Recommence la liaison.'));
       }
       await sleep(2000);
     }
@@ -188,15 +189,15 @@ export class PlayitService extends EventEmitter {
         await this.box.save(r.data.secret_key);
         this.secret = r.data.secret_key;
         this.claim = null;
-        this.update({ linked: true, claimUrl: null, phase: 'off', message: 'Compte playit lié.' });
+        this.update({ linked: true, claimUrl: null, phase: 'off', message: t('Compte playit lié.') });
         this.log('compte playit lié (clé chiffrée enregistrée)');
         if (this.wanted) void this.start();
         return;
       }
-      if (r?.status === 'fail' && r.data !== 'NotAccepted') throw new UserError('playit.gg a refusé de fournir la clé de l\'agent.', 'Recommence la liaison.');
+      if (r?.status === 'fail' && r.data !== 'NotAccepted') throw new UserError(t('playit.gg a refusé de fournir la clé de l\'agent.'), t('Recommence la liaison.'));
       await sleep(2000);
     }
-    throw new UserError('playit.gg n\'a pas fourni la clé de l\'agent.', 'Recommence la liaison.');
+    throw new UserError(t('playit.gg n\'a pas fourni la clé de l\'agent.'), t('Recommence la liaison.'));
   }
 
   async unlink(): Promise<void> {
@@ -204,7 +205,7 @@ export class PlayitService extends EventEmitter {
     await this.stop();
     await this.box.clear();
     this.secret = null;
-    this.update({ linked: false, phase: 'off', tunnels: [], pending: [], notices: [], accountStatus: null, message: 'Compte délié : la clé a été effacée de ce PC.' });
+    this.update({ linked: false, phase: 'off', tunnels: [], pending: [], notices: [], accountStatus: null, message: t('Compte délié : la clé a été effacée de ce PC.') });
     this.log('compte playit délié');
   }
 
@@ -222,15 +223,15 @@ export class PlayitService extends EventEmitter {
   private async start(): Promise<void> {
     if (this.child || !this.wanted) return;
     if (!this.secret) {
-      this.update({ phase: 'off', message: 'Lie ton compte playit dans les Paramètres pour ouvrir le tunnel.' });
+      this.update({ phase: 'off', message: t('Lie ton compte playit dans les Paramètres pour ouvrir le tunnel.') });
       return;
     }
     if (this.view.phase === 'invalid-secret') return; // il faut relier le compte
     try {
       this.update({ phase: 'starting', message: null });
-      await this.ensureBinary((r) => this.update({ message: `Téléchargement de l'agent playit… ${r === null ? '' : Math.round(r * 100) + ' %'}` }));
+      await this.ensureBinary((r) => this.update({ message: t('Téléchargement de l\'agent playit… {0}', r === null ? '' : Math.round(r * 100) + ' %') }));
     } catch (e) {
-      this.update({ phase: 'error', message: e instanceof UserError ? e.message : 'Impossible de préparer l\'agent playit.' });
+      this.update({ phase: 'error', message: e instanceof UserError ? e.message : t('Impossible de préparer l\'agent playit.') });
       return;
     }
     if (!this.wanted || this.child) return;
@@ -296,12 +297,12 @@ export class PlayitService extends EventEmitter {
     const now = Date.now();
     this.restarts = this.restarts.filter((t) => now - t < 10 * 60_000);
     if (this.restarts.length >= 5) {
-      this.update({ phase: 'error', message: 'L\'agent playit plante en boucle : il a été arrêté.', tunnels: [] });
+      this.update({ phase: 'error', message: t('L\'agent playit plante en boucle : il a été arrêté.'), tunnels: [] });
       return;
     }
     this.restarts.push(now);
     const delay = [3, 10, 30, 60, 120][this.restarts.length - 1]! * 1000;
-    this.update({ phase: 'starting', message: `L'agent playit s'est arrêté : nouvelle tentative dans ${delay / 1000} s.` });
+    this.update({ phase: 'starting', message: t('L\'agent playit s\'est arrêté : nouvelle tentative dans {0} s.', delay / 1000) });
     this.restartTimer = setTimeout(() => void this.start(), delay);
   }
 
@@ -357,7 +358,7 @@ export class PlayitService extends EventEmitter {
         if (this.provisioned) {
           // Constaté en vrai (v2.1.1) : une clé refusée par playit.gg ramène l'agent ici.
           // On ne la renvoie pas en boucle : on arrête et on demande une nouvelle liaison.
-          this.update({ phase: 'invalid-secret', message: 'playit.gg a refusé la clé de cet agent (agent supprimé ou délié du compte ?). Délie puis relie ton compte.', tunnels: [] });
+          this.update({ phase: 'invalid-secret', message: t('playit.gg a refusé la clé de cet agent (agent supprimé ou délié du compte ?). Délie puis relie ton compte.'), tunnels: [] });
           void this.stop();
           break;
         }
@@ -373,14 +374,14 @@ export class PlayitService extends EventEmitter {
       case 'stopping':
         break;
       case 'has_invalid_secret':
-        this.update({ phase: 'invalid-secret', message: 'playit.gg a refusé la clé de cet agent (agent supprimé ou délié du compte ?).', tunnels: [] });
+        this.update({ phase: 'invalid-secret', message: t('playit.gg a refusé la clé de cet agent (agent supprimé ou délié du compte ?).'), tunnels: [] });
         void this.stop();
         break;
       case 'disabled_over_limit':
-        this.update({ phase: 'over-limit', message: 'Ton compte playit a atteint la limite de son offre (agents ou ports).', tunnels: [] });
+        this.update({ phase: 'over-limit', message: t('Ton compte playit a atteint la limite de son offre (agents ou ports).'), tunnels: [] });
         break;
       case 'error':
-        this.update({ phase: 'error', message: `Erreur de l'agent playit : ${String(l.data?.message ?? '').slice(0, 200)}` });
+        this.update({ phase: 'error', message: t('Erreur de l\'agent playit : {0}', String(l.data?.message ?? '').slice(0, 200)) });
         break;
       case 'running': {
         // L'agent a lu la clé : on efface le fichier qu'il a écrit.
@@ -391,7 +392,7 @@ export class PlayitService extends EventEmitter {
           this.log(`agent playit bloqué : tunnel(s) non autorisé(s) ${forbidden.join(', ')}`);
           this.update({
             phase: 'blocked',
-            message: `Agent arrêté par sécurité : ce compte a des tunnels qui ne pointent pas vers un serveur Minecraft en mode playit de cette app (${forbidden.join(' ; ')}). Supprime ou corrige ces tunnels sur playit.gg, ou utilise un compte playit dédié.`,
+            message: t('Agent arrêté par sécurité : ce compte a des tunnels qui ne pointent pas vers un serveur Minecraft en mode playit de cette app ({0}). Supprime ou corrige ces tunnels sur playit.gg, ou utilise un compte playit dédié.', forbidden.join(' ; ')),
             tunnels: [],
           });
           void this.stop();

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { FileEntry, PlayerAction, PlayerLists, PropsForm, ServerView } from '../shared/types';
 import { call, errorText, fmtBytes, fmtDate } from './api';
 import type { Notify, NotifyError } from './App';
+import { t, tj } from '../shared/i18n';
 
 interface TabProps {
   server: ServerView;
@@ -44,71 +45,57 @@ export function PlayersTab({ server: s, notify, notifyError }: TabProps) {
   const valid = NAME_RE.test(name);
   return (
     <>
-      {!running && <div className="alert info">Serveur éteint : les joueurs ajoutés à la whitelist le seront automatiquement au prochain démarrage (le serveur retrouve alors leur compte Minecraft). Pour opérer, expulser ou bannir, démarre le serveur.</div>}
+      {!running && <div className="alert info">{t('Serveur éteint : les joueurs ajoutés à la whitelist le seront automatiquement au prochain démarrage (le serveur retrouve alors leur compte Minecraft). Pour opérer, expulser ou bannir, démarre le serveur.')}</div>}
       <div className="card">
-        <h3>Action sur un joueur</h3>
+        <h3>{t('Action sur un joueur')}</h3>
         <div className="row">
-          <input className="grow" value={name} maxLength={16} onChange={(e) => setName(e.target.value.trim())} placeholder="Pseudo Minecraft (ex : Steve)" />
-          <input className="grow" value={reason} maxLength={100} onChange={(e) => setReason(e.target.value)} placeholder="Raison (kick / ban, facultatif)" />
+          <input className="grow" value={name} maxLength={16} onChange={(e) => setName(e.target.value.trim())} placeholder={t('Pseudo Minecraft (ex : Steve)')} />
+          <input className="grow" value={reason} maxLength={100} onChange={(e) => setReason(e.target.value)} placeholder={t('Raison (kick / ban, facultatif)')} />
         </div>
-        {name && !valid && <div className="small" style={{ color: 'var(--danger)', marginTop: 4 }}>Un pseudo fait 3 à 16 caractères : lettres, chiffres et « _ ».</div>}
+        {name && !valid && <div className="small" style={{ color: 'var(--danger)', marginTop: 4 }}>{t('Un pseudo fait 3 à 16 caractères : lettres, chiffres et « _ ».')}</div>}
         <div className="row" style={{ marginTop: 10, flexWrap: 'wrap' }}>
-          <button className="primary" disabled={!valid || busy} onClick={() => void act('whitelist-add', name, running ? `${name} ajouté à la whitelist.` : `${name} sera ajouté à la whitelist au prochain démarrage.`)}>
-            Ajouter à la whitelist
-          </button>
-          <button disabled={!valid || busy || !running} onClick={() => void act('kick', name, `${name} expulsé.`)}>
-            Expulser (kick)
-          </button>
-          <button className="danger" disabled={!valid || busy || !running} onClick={() => void act('ban', name, `${name} banni.`)}>
-            Bannir
-          </button>
-          <button disabled={!valid || busy || !running} onClick={() => setConfirmOp(name)}>
-            Rendre opérateur…
-          </button>
+          <button className="primary" disabled={!valid || busy} onClick={() => void act('whitelist-add', name, running ? t('{0} ajouté à la whitelist.', name) : t('{0} sera ajouté à la whitelist au prochain démarrage.', name))}>{t('Ajouter à la whitelist')}</button>
+          <button disabled={!valid || busy || !running} onClick={() => void act('kick', name, t('{0} expulsé.', name))}>{t('Expulser (kick)')}</button>
+          <button className="danger" disabled={!valid || busy || !running} onClick={() => void act('ban', name, `${name} banni.`)}>{t('Bannir')}</button>
+          <button disabled={!valid || busy || !running} onClick={() => setConfirmOp(name)}>{t('Rendre opérateur…')}</button>
         </div>
       </div>
 
       <div className="grid2">
-        <PlayerList title={`Connectés (${lists?.online.length ?? 0})`} names={lists?.online ?? []} empty={running ? 'Personne pour l\'instant.' : 'Serveur éteint.'} actions={(n) => [{ label: 'Kick', disabled: busy, run: () => void act('kick', n, `${n} expulsé.`) }]} />
-        <PlayerList title={`Whitelist (${lists?.whitelist.length ?? 0})${(s.pendingWhitelist ?? []).length ? ` + ${s.pendingWhitelist!.length} en attente` : ''}`} names={[...(lists?.whitelist ?? []), ...(s.pendingWhitelist ?? []).map((p) => `${p} (au prochain démarrage)`)]} empty={s.whitelist ? 'Vide : personne ne peut entrer.' : 'Vide (whitelist désactivée).'} actions={(n) => [{ label: 'Retirer', disabled: busy, run: () => { const p = n.replace(/ \(au prochain démarrage\)$/, ''); void act('whitelist-remove', p, `${p} retiré de la whitelist.`); } }]} />
-        <PlayerList title={`Opérateurs (${lists?.ops.length ?? 0})`} names={lists?.ops ?? []} empty="Personne (recommandé)." actions={(n) => [{ label: 'Retirer', disabled: busy, run: () => void act('deop', n, `${n} n'est plus opérateur.`) }]} />
+        <PlayerList title={`Connectés (${lists?.online.length ?? 0})`} names={lists?.online ?? []} empty={running ? 'Personne pour l\'instant.' : 'Serveur éteint.'} actions={(n) => [{ label: t('Kick'), disabled: busy, run: () => void act('kick', n, t('{0} expulsé.', n)) }]} />
+        <PlayerList title={`Whitelist (${lists?.whitelist.length ?? 0})${(s.pendingWhitelist ?? []).length ? ` + ${s.pendingWhitelist!.length} en attente` : ''}`} names={[...(lists?.whitelist ?? []), ...(s.pendingWhitelist ?? []).map((p) => t('{0} (au prochain démarrage)', p))]} empty={s.whitelist ? 'Vide : personne ne peut entrer.' : 'Vide (whitelist désactivée).'} actions={(n) => [{ label: t('Retirer'), disabled: busy, run: () => { const p = n.replace(/ \(au prochain démarrage\)$/, ''); void act('whitelist-remove', p, t('{0} retiré de la whitelist.', p)); } }]} />
+        <PlayerList title={`Opérateurs (${lists?.ops.length ?? 0})`} names={lists?.ops ?? []} empty={t('Personne (recommandé).')} actions={(n) => [{ label: t('Retirer'), disabled: busy, run: () => void act('deop', n, t('{0} n\'est plus opérateur.', n)) }]} />
         <div className="card">
-          <h3>Bannis ({lists?.banned.length ?? 0})</h3>
-          {lists && lists.banned.length === 0 && <div className="muted small">Personne.</div>}
+          <h3>{tj('Bannis ({0})', lists?.banned.length ?? 0)}</h3>
+          {lists && lists.banned.length === 0 && <div className="muted small">{t('Personne.')}</div>}
           {lists?.banned.map((b) => (
             <div key={b.name} className="row" style={{ padding: '4px 0' }}>
               <div className="grow">
                 {b.name}
                 {b.reason && <div className="muted small">{b.reason}</div>}
               </div>
-              <button disabled={busy} onClick={() => void act('pardon', b.name, `${b.name} débanni.`)}>
-                Débannir
-              </button>
+              <button disabled={busy} onClick={() => void act('pardon', b.name, t('{0} débanni.', b.name))}>{t('Débannir')}</button>
             </div>
           ))}
         </div>
       </div>
-      {s.network === 'playit' && <div className="muted small">Mode playit : les bannissements se font par compte (pseudo), pas par adresse IP, car tous les joueurs passent par la même adresse.</div>}
+      {s.network === 'playit' && <div className="muted small">{t('Mode playit : les bannissements se font par compte (pseudo), pas par adresse IP, car tous les joueurs passent par la même adresse.')}</div>}
 
       {confirmOp && (
         <div className="overlay">
           <div className="modal">
-            <h2 style={{ marginBottom: 12 }}>Rendre {confirmOp} opérateur ?</h2>
-            <p>Un opérateur peut tout faire sur le serveur : se donner des objets, changer le mode de jeu, bannir des joueurs, arrêter le serveur. Ne le donne qu'à une personne de totale confiance.</p>
+            <h2 style={{ marginBottom: 12 }}>{tj('Rendre {0} opérateur ?', confirmOp)}</h2>
+            <p>{t('Un opérateur peut tout faire sur le serveur : se donner des objets, changer le mode de jeu, bannir des joueurs, arrêter le serveur. Ne le donne qu\'à une personne de totale confiance.')}</p>
             <div className="actions">
-              <button className="ghost" onClick={() => setConfirmOp(null)}>
-                Annuler
-              </button>
+              <button className="ghost" onClick={() => setConfirmOp(null)}>{t('Annuler')}</button>
               <button
                 className="danger"
                 onClick={() => {
                   const n = confirmOp;
                   setConfirmOp(null);
-                  void act('op', n, `${n} est maintenant opérateur.`);
+                  void act('op', n, t('{0} est maintenant opérateur.', n));
                 }}
-              >
-                Rendre opérateur
-              </button>
+              >{t('Rendre opérateur')}</button>
             </div>
           </div>
         </div>
@@ -169,7 +156,7 @@ export function FilesTab({ server: s, notify, notifyError }: TabProps) {
     try {
       await call('files:write', { id: s.id, rel: open.rel, content: open.content });
       setOpen({ ...open, original: open.content });
-      notify({ kind: 'info', message: 'Fichier enregistré.', hint: s.status === 'running' ? 'La plupart des réglages ne s\'appliquent qu\'au prochain redémarrage.' : undefined });
+      notify({ kind: 'info', message: t('Fichier enregistré.'), hint: s.status === 'running' ? t('La plupart des réglages ne s\'appliquent qu\'au prochain redémarrage.') : undefined });
     } catch (err) {
       notifyError(err);
     } finally {
@@ -184,17 +171,13 @@ export function FilesTab({ server: s, notify, notifyError }: TabProps) {
         <div className="row" style={{ marginBottom: 8 }}>
           <button
             onClick={() => {
-              if (!dirty || window.confirm('Fermer sans enregistrer les modifications ?')) setOpen(null);
+              if (!dirty || window.confirm(t('Fermer sans enregistrer les modifications ?'))) setOpen(null);
             }}
-          >
-            Retour
-          </button>
+          >{t('Retour')}</button>
           <code className="grow">{open.rel}</code>
-          {!open.editable && <span className="badge">lecture seule</span>}
+          {!open.editable && <span className="badge">{t('lecture seule')}</span>}
           {open.editable && (
-            <button className="primary" disabled={!dirty || busy} onClick={() => void save()}>
-              Enregistrer
-            </button>
+            <button className="primary" disabled={!dirty || busy} onClick={() => void save()}>{t('Enregistrer')}</button>
           )}
         </div>
         <textarea className="editor" value={open.content} readOnly={!open.editable} spellCheck={false} onChange={(e) => setOpen({ ...open, content: e.target.value })} />
@@ -217,7 +200,7 @@ export function FilesTab({ server: s, notify, notifyError }: TabProps) {
           </span>
         ))}
         <span className="grow" />
-        <button onClick={() => void call('server:openFolder', { id: s.id }).catch(notifyError)}>Ouvrir dans l'explorateur Windows</button>
+        <button onClick={() => void call('server:openFolder', { id: s.id }).catch(notifyError)}>{t('Ouvrir dans l\'explorateur Windows')}</button>
       </div>
       {error && (
         <div className="alert error">
@@ -225,14 +208,14 @@ export function FilesTab({ server: s, notify, notifyError }: TabProps) {
           <div className="hint">{error.hint}</div>
         </div>
       )}
-      {!entries && !error && <div className="muted">Chargement…</div>}
+      {!entries && !error && <div className="muted">{t('Chargement…')}</div>}
       {entries && (
         <table>
           <thead>
             <tr>
-              <th>Nom</th>
-              <th>Taille</th>
-              <th>Modifié</th>
+              <th>{t('Nom')}</th>
+              <th>{t('Taille')}</th>
+              <th>{t('Modifié')}</th>
             </tr>
           </thead>
           <tbody>
@@ -264,15 +247,15 @@ export function FilesTab({ server: s, notify, notifyError }: TabProps) {
 // Réglages du serveur
 // ---------------------------------------------------------------------------
 const LOCK_LABEL: Record<string, string> = {
-  'online-mode': 'Mode en ligne (comptes officiels)',
-  'enable-rcon': 'RCON (contrôle à distance)',
-  'enable-query': 'Query',
-  'enable-command-block': 'Blocs de commande',
-  'server-ip': 'Adresse d\'écoute',
-  'server-port': 'Port',
-  'white-list': 'Whitelist',
-  'enforce-whitelist': 'Whitelist appliquée',
-  'management-server-enabled': 'Gestion à distance (1.21.9+)',
+  'online-mode': t('Mode en ligne (comptes officiels)'),
+  'enable-rcon': t('RCON (contrôle à distance)'),
+  'enable-query': t('Query'),
+  'enable-command-block': t('Blocs de commande'),
+  'server-ip': t('Adresse d\'écoute'),
+  'server-port': t('Port'),
+  'white-list': t('Whitelist'),
+  'enforce-whitelist': t('Whitelist appliquée'),
+  'management-server-enabled': t('Gestion à distance (1.21.9+)'),
 };
 
 export function SettingsTab({ server: s, notify, notifyError }: TabProps) {
@@ -303,7 +286,7 @@ export function SettingsTab({ server: s, notify, notifyError }: TabProps) {
     }
   }
 
-  if (!form) return <div className="muted">Chargement…</div>;
+  if (!form) return <div className="muted">{t('Chargement…')}</div>;
   const changed = Object.fromEntries(Object.entries(values).filter(([k, v]) => form.values[k] !== v));
   const stopped = s.status === 'stopped' || s.status === 'crashed';
 
@@ -311,14 +294,10 @@ export function SettingsTab({ server: s, notify, notifyError }: TabProps) {
     <>
       <div className="card">
         <div className="row">
-          <h3 className="grow" style={{ margin: 0 }}>
-            Jeu (server.properties)
-          </h3>
-          <button className="primary" disabled={busy || Object.keys(changed).length === 0} onClick={() => void run(() => call('props:set', { id: s.id, values: changed }), s.status === 'running' ? 'Réglages enregistrés : redémarre le serveur pour les appliquer.' : 'Réglages enregistrés.')}>
-            Enregistrer
-          </button>
+          <h3 className="grow" style={{ margin: 0 }}>{t('Jeu (server.properties)')}</h3>
+          <button className="primary" disabled={busy || Object.keys(changed).length === 0} onClick={() => void run(() => call('props:set', { id: s.id, values: changed }), s.status === 'running' ? t('Réglages enregistrés : redémarre le serveur pour les appliquer.') : t('Réglages enregistrés.'))}>{t('Enregistrer')}</button>
         </div>
-        {form.fields.length < 5 && <div className="alert info small">Démarre le serveur une première fois : Minecraft génère alors tous ses réglages, qui apparaîtront ici.</div>}
+        {form.fields.length < 5 && <div className="alert info small">{t('Démarre le serveur une première fois : Minecraft génère alors tous ses réglages, qui apparaîtront ici.')}</div>}
         <div className="grid2">
           {form.fields.map((f) => (
             <div key={f.key}>
@@ -358,45 +337,39 @@ export function SettingsTab({ server: s, notify, notifyError }: TabProps) {
 
       <div className="grid2">
         <div className="card">
-          <h3>Port</h3>
+          <h3>{t('Port')}</h3>
           <div className="row">
             <input type="number" min={1024} max={65535} value={port} onChange={(e) => setPort(e.target.value)} />
-            <button disabled={busy || !stopped || Number(port) === s.port} onClick={() => void run(() => call('servers:setPort', { id: s.id, port: Number(port) }), 'Port modifié.')}>
-              Changer
-            </button>
+            <button disabled={busy || !stopped || Number(port) === s.port} onClick={() => void run(() => call('servers:setPort', { id: s.id, port: Number(port) }), t('Port modifié.'))}>{t('Changer')}</button>
           </div>
-          <div className="muted small" style={{ marginTop: 6 }}>
-            Serveur arrêté uniquement. Si tu utilises playit, mets aussi à jour le port local de ton tunnel sur playit.gg. Avec le mode Local, Windows redemandera l'autorisation du pare-feu.
-          </div>
+          <div className="muted small" style={{ marginTop: 6 }}>{t('Serveur arrêté uniquement. Si tu utilises playit, mets aussi à jour le port local de ton tunnel sur playit.gg. Avec le mode Local, Windows redemandera l\'autorisation du pare-feu.')}</div>
         </div>
         <div className="card">
-          <h3>Icône</h3>
-          <div className="muted small" style={{ marginBottom: 8 }}>{form.hasIcon ? 'Une icône est définie.' : 'Aucune icône.'}</div>
+          <h3>{t('Icône')}</h3>
+          <div className="muted small" style={{ marginBottom: 8 }}>{form.hasIcon ? t('Une icône est définie.') : t('Aucune icône.')}</div>
           <button
             disabled={busy}
             onClick={() =>
               void call<boolean>('servers:chooseIcon', { id: s.id }).then((ok) => {
                 if (ok) {
-                  notify({ kind: 'info', message: 'Icône modifiée (visible après redémarrage).' });
+                  notify({ kind: 'info', message: t('Icône modifiée (visible après redémarrage).') });
                   void load();
                 }
               }, notifyError)
             }
-          >
-            Choisir une image…
-          </button>
+          >{t('Choisir une image…')}</button>
         </div>
       </div>
 
       <div className="card">
-        <h3>Réglages de sécurité (imposés par l'application)</h3>
+        <h3>{t('Réglages de sécurité (imposés par l\'application)')}</h3>
         <table>
           <tbody>
             {Object.entries(form.locked).map(([k, v]) => (
               <tr key={k}>
                 <td>{LOCK_LABEL[k] ?? k}</td>
                 <td>
-                  <code>{v || '(toutes les cartes réseau)'}</code>
+                  <code>{v || t('(toutes les cartes réseau)')}</code>
                 </td>
               </tr>
             ))}

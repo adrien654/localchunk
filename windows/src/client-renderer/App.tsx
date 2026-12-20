@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { locale, t, tj } from '../shared/i18n';
+import { LanguagePicker } from './LanguagePicker';
 
 // Types échangés avec le processus principal du client.
 type GuestState = 'idle' | 'searching' | 'connecting' | 'connected' | 'error';
@@ -60,10 +62,10 @@ async function call<T>(c: string, p?: unknown): Promise<T> {
 
 const STEP: Record<GuestState, string> = {
   idle: '',
-  searching: 'Recherche du serveur sur le réseau P2P…',
-  connecting: 'Connexion directe et chiffrée à l\'hôte…',
-  connected: 'Connecté',
-  error: 'Échec',
+  searching: t('Recherche du serveur sur le réseau P2P…'),
+  connecting: t('Connexion directe et chiffrée à l\'hôte…'),
+  connected: t('Connecté'),
+  error: t('Échec'),
 };
 
 export function App() {
@@ -81,7 +83,7 @@ export function App() {
   const applyInvite = (inv: Invite | null) => {
     if (!inv) return;
     setInput(inv.serverKey ? `localchunk://join?s=${inv.serverKey}&c=${inv.code}` : inv.code);
-    setLinkFrom(inv.name ?? 'un serveur LocalChunk');
+    setLinkFrom(inv.name ?? t('un serveur LocalChunk'));
   };
 
   useEffect(() => {
@@ -112,7 +114,7 @@ export function App() {
     try {
       return await fn();
     } catch (e) {
-      setErr(e instanceof ApiError ? e.e : { message: 'Erreur inattendue.', hint: 'Réessaie.' });
+      setErr(e instanceof ApiError ? e.e : { message: t('Erreur inattendue.'), hint: t('Réessaie.') });
       return null;
     } finally {
       setBusy(false);
@@ -120,7 +122,7 @@ export function App() {
   };
   const refresh = () => call<State>('client:state').then((s) => setSt(s));
 
-  if (!st) return <div className="boot"><span className="brand-block" />LocalChunk…</div>;
+  if (!st) return <div className="boot"><span className="brand-block" />{t('LocalChunk…')}</div>;
   const connected = view?.state === 'connected';
   const working = view?.state === 'searching' || view?.state === 'connecting';
   const address = view?.localPort ? (view.localPort === 25565 ? '127.0.0.1' : `127.0.0.1:${view.localPort}`) : '';
@@ -137,22 +139,20 @@ export function App() {
     <div className="app">
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-block" aria-hidden="true" />
-          LocalChunk Client
-        </div>
+          <span className="brand-block" aria-hidden="true" />{t('LocalChunk Client')}</div>
         <div className="list">
-          <div className="sep">Mes serveurs</div>
-          {st.servers.length === 0 && <div className="muted small" style={{ padding: 10 }}>Les serveurs rejoints apparaîtront ici.</div>}
+          <div className="sep">{t('Mes serveurs')}</div>
+          {st.servers.length === 0 && <div className="muted small" style={{ padding: 10 }}>{t('Les serveurs rejoints apparaîtront ici.')}</div>}
           {st.servers.map((s) => {
             const active = connected && view?.serverKey === s.serverKey;
             return (
-              <div key={s.id} className={`item ${active ? 'active' : ''}`} role="button" tabIndex={0} title="Rejoindre" onClick={() => !busy && !active && void run(() => call('client:joinSaved', { id: s.id }).then(refresh))} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLElement).click()}>
+              <div key={s.id} className={`item ${active ? 'active' : ''}`} role="button" tabIndex={0} title={t('Rejoindre')} onClick={() => !busy && !active && void run(() => call('client:joinSaved', { id: s.id }).then(refresh))} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLElement).click()}>
                 <span className={`dot ${active ? 'on' : ''}`} />
                 <div className="grow" style={{ minWidth: 0 }}>
                   <div className="ellipsis" style={{ fontSize: 14 }}>{s.name}</div>
-                  <div className="sub">{s.lastJoin ? `rejoint le ${new Date(s.lastJoin).toLocaleDateString('fr-FR')}` : ''}</div>
+                  <div className="sub">{s.lastJoin ? t('rejoint le {0}', new Date(s.lastJoin).toLocaleDateString(locale())) : ''}</div>
                 </div>
-                <button className="ghost small" title="Oublier ce serveur" onClick={(e) => {
+                <button className="ghost small" title={t('Oublier ce serveur')} onClick={(e) => {
                   e.stopPropagation();
                   void call<Saved[]>('client:forget', { id: s.id }).then(() => refresh());
                 }}>
@@ -163,23 +163,20 @@ export function App() {
           })}
         </div>
         <div className="foot muted small">
+          <LanguagePicker compact invoke={(c, p) => call(c, p)} />
           v{st.version} · {st.license}
-          {upd?.status === 'up-to-date' && ' · à jour'}
-          {upd?.status === 'downloading' && ` · mise à jour ${Math.round((upd.progress ?? 0) * 100)} %`}
+          {upd?.status === 'up-to-date' && t(' · à jour')}
+          {upd?.status === 'downloading' && t(' · mise à jour {0} %', Math.round((upd.progress ?? 0) * 100))}
           <div>
             {st.hasProject && (
-              <button className="link" style={{ paddingLeft: 0 }} onClick={() => void call('app:openProject')}>
-                Code source
-              </button>
+              <button className="link" style={{ paddingLeft: 0 }} onClick={() => void call('app:openProject')}>{t('Code source')}</button>
             )}
-            <button className="link" style={{ paddingLeft: st.hasProject ? 4 : 0 }} onClick={() => void call('app:openNotices')}>
-              Composants tiers
-            </button>
+            <button className="link" style={{ paddingLeft: st.hasProject ? 4 : 0 }} onClick={() => void call('app:openNotices')}>{t('Composants tiers')}</button>
           </div>
           {upd && upd.status !== 'disabled' && (
             <label className="check" style={{ fontSize: 12, color: 'var(--ash)', margin: '6px 0 0' }}>
               <input type="checkbox" checked={upd.auto} onChange={(e) => void call('update:setAuto', { on: e.target.checked }).then(() => setUpd({ ...upd, auto: e.target.checked }))} />
-              <span>Mises à jour automatiques</span>
+              <span>{t('Mises à jour automatiques')}</span>
             </label>
           )}
         </div>
@@ -188,18 +185,16 @@ export function App() {
       <main className="main">
         <div className="header">
           <div className="grow">
-            <h2>{connected ? (view?.serverName ?? 'Serveur LocalChunk') : 'Rejoindre un serveur'}</h2>
-            <div className="meta">{connected ? `Identité du serveur : ${view?.serverShort}` : 'Avec le code « XXXX-XXXX » donné par l\'hôte.'}</div>
+            <h2>{connected ? (view?.serverName ?? t('Serveur LocalChunk')) : t('Rejoindre un serveur')}</h2>
+            <div className="meta">{connected ? t('Identité du serveur : {0}', view?.serverShort) : t('Avec le code « XXXX-XXXX » donné par l\'hôte.')}</div>
           </div>
-          {connected && <span className="badge on">Connecté</span>}
+          {connected && <span className="badge on">{t('Connecté')}</span>}
         </div>
         <div className="content">
           {upd?.status === 'ready' && (
             <div className="alert info row">
-              <span className="grow">La version {upd.available} de LocalChunk Client est prête (vérifiée). Elle s'installera à la fermeture.</span>
-              <button className="primary" onClick={() => void call('update:install')}>
-                Redémarrer maintenant
-              </button>
+              <span className="grow">{tj('La version {0} de LocalChunk Client est prête (vérifiée). Elle s\'installera à la fermeture.', upd.available)}</span>
+              <button className="primary" onClick={() => void call('update:install')}>{t('Redémarrer maintenant')}</button>
             </div>
           )}
           {err && (
@@ -212,79 +207,64 @@ export function App() {
           {connected ? (
             <>
               <div className="card">
-                <h3>Adresse à mettre dans Minecraft</h3>
+                <h3>{t('Adresse à mettre dans Minecraft')}</h3>
                 <div className="row">
                   <span className="code-big grow">{address}</span>
-                  <button className="primary" onClick={() => void call('client:copy', { text: address }).then(() => flash('Adresse copiée.'))}>
-                    Copier
-                  </button>
+                  <button className="primary" onClick={() => void call('client:copy', { text: address }).then(() => flash(t('Adresse copiée.')))}>{t('Copier')}</button>
                 </div>
                 <ol className="small" style={{ margin: '14px 0 0', paddingLeft: 18, lineHeight: 1.8 }}>
-                  <li>Lance Minecraft Java (même version que le serveur).</li>
-                  <li>Multijoueur › Ajouter un serveur › Adresse : <b>{address}</b></li>
-                  <li>Rejoindre. Garde LocalChunk Client ouvert pendant que tu joues.</li>
+                  <li>{t('Lance Minecraft Java (même version que le serveur).')}</li>
+                  <li>{t('Multijoueur › Ajouter un serveur › Adresse :')}{' '}<b>{address}</b></li>
+                  <li>{t('Rejoindre. Garde LocalChunk Client ouvert pendant que tu joues.')}</li>
                 </ol>
               </div>
               <div className="grid2">
                 <div className="card">
-                  <h3>Connexion</h3>
+                  <h3>{t('Connexion')}</h3>
                   <div className="row small">
                     {view?.mc === null ? (
-                      <span className="badge warn">Test du serveur Minecraft…</span>
+                      <span className="badge warn">{t('Test du serveur Minecraft…')}</span>
                     ) : view?.mc?.ok ? (
-                      <span className="badge on">Serveur Minecraft joignable</span>
+                      <span className="badge on">{t('Serveur Minecraft joignable')}</span>
                     ) : (
-                      <span className="badge warn">Serveur Minecraft injoignable</span>
+                      <span className="badge warn">{t('Serveur Minecraft injoignable')}</span>
                     )}
                     <span className="grow" />
-                    <button disabled={busy} onClick={() => void run(() => call('client:probe'))}>
-                      Tester
-                    </button>
+                    <button disabled={busy} onClick={() => void run(() => call('client:probe'))}>{t('Tester')}</button>
                   </div>
                   {view?.mc?.ok && (
-                    <div className="small" style={{ marginTop: 6 }}>
-                      Version du serveur : <b>{view.mc.version ?? '?'}</b> · joueurs {view.mc.online ?? '?'}/{view.mc.max ?? '?'}
-                      <div className="muted">Lance Minecraft dans cette version (avec le même loader et les mêmes mods si le serveur est moddé).</div>
+                    <div className="small" style={{ marginTop: 6 }}>{t('Version du serveur :')}{' '}<b>{view.mc.version ?? '?'}</b>{' '}{tj('· joueurs {0}/{1}', view.mc.online ?? '?', view.mc.max ?? '?')}<div className="muted">{t('Lance Minecraft dans cette version (avec le même loader et les mêmes mods si le serveur est moddé).')}</div>
                     </div>
                   )}
-                  {view?.mc && !view.mc.ok && <div className="alert warn small" style={{ marginTop: 6 }}>{view.mc.error}<div className="hint">La connexion P2P fonctionne ; c'est le serveur Minecraft de l'hôte qui ne répond pas. Demande-lui de vérifier qu'il est allumé.</div></div>}
-                  <div className="small" style={{ marginTop: 6 }}>
-                    Connexions Minecraft actives : <b>{view?.connections ?? 0}</b>
+                  {view?.mc && !view.mc.ok && <div className="alert warn small" style={{ marginTop: 6 }}>{view.mc.error}<div className="hint">{t('La connexion P2P fonctionne ; c\'est le serveur Minecraft de l\'hôte qui ne répond pas. Demande-lui de vérifier qu\'il est allumé.')}</div></div>}
+                  <div className="small" style={{ marginTop: 6 }}>{t('Connexions Minecraft actives :')}{' '}<b>{view?.connections ?? 0}</b>
                   </div>
-                  <div className="muted small" style={{ marginTop: 6 }}>
-                    Le trafic va directement de ton PC à celui de l'hôte, chiffré de bout en bout. Le port local n'est accessible que depuis ce PC.
-                  </div>
+                  <div className="muted small" style={{ marginTop: 6 }}>{t('Le trafic va directement de ton PC à celui de l\'hôte, chiffré de bout en bout. Le port local n\'est accessible que depuis ce PC.')}</div>
                 </div>
                 <div className="card">
-                  <h3>Terminer</h3>
-                  <p className="small muted">Ferme la connexion avec l'hôte (Minecraft sera déconnecté).</p>
-                  <button className="danger" disabled={busy} onClick={() => void run(() => call('client:leave'))}>
-                    Se déconnecter
-                  </button>
+                  <h3>{t('Terminer')}</h3>
+                  <p className="small muted">{t('Ferme la connexion avec l\'hôte (Minecraft sera déconnecté).')}</p>
+                  <button className="danger" disabled={busy} onClick={() => void run(() => call('client:leave'))}>{t('Se déconnecter')}</button>
                 </div>
               </div>
             </>
           ) : (
             <div className="card" style={{ maxWidth: 620 }}>
-              {linkFrom && <div className="alert info small">Invitation reçue de « {linkFrom} ». Vérifie que tu fais confiance à l'hôte, puis clique sur Rejoindre.</div>}
-              <label style={{ marginTop: 0 }}>Code du serveur</label>
+              {linkFrom && <div className="alert info small">{tj('Invitation reçue de « {0} ». Vérifie que tu fais confiance à l\'hôte, puis clique sur Rejoindre.', linkFrom)}</div>}
+              <label style={{ marginTop: 0 }}>{t('Code du serveur')}</label>
               <input value={input} placeholder="AB12-CD34" maxLength={400} spellCheck={false} autoFocus onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && input && !busy && join()} />
-              <label>Ton nom (facultatif, visible par l'hôte)</label>
-              <input value={name} placeholder="Pseudo" maxLength={40} onChange={(e) => setName(e.target.value)} />
+              <label>{t('Ton nom (facultatif, visible par l\'hôte)')}</label>
+              <input value={name} placeholder={t('Pseudo')} maxLength={40} onChange={(e) => setName(e.target.value)} />
               <label className="check">
                 <input type="checkbox" checked={save} onChange={(e) => setSave(e.target.checked)} />
-                <span>Enregistrer ce serveur (le code est chiffré par Windows sur ce PC)</span>
+                <span>{t('Enregistrer ce serveur (le code est chiffré par Windows sur ce PC)')}</span>
               </label>
               <div className="row" style={{ marginTop: 10 }}>
-                <button className="primary" disabled={busy || !input.trim()} onClick={join}>
-                  Rejoindre
-                </button>
+                <button className="primary" disabled={busy || !input.trim()} onClick={join}>{t('Rejoindre')}</button>
                 {working && <span className="muted small">{STEP[view!.state]}</span>}
               </div>
               {(busy || working) && <div className="progress indet"><div /></div>}
-              <div className="muted small" style={{ marginTop: 14 }}>
-                Aucun compte, aucune box à configurer : LocalChunk trouve l'hôte sur un réseau P2P public et ouvre une connexion directe entre vos deux PC. Si le serveur a une whitelist, l'hôte doit aussi y ajouter ton pseudo Minecraft.
-              </div>
+              <div className="muted small" style={{ marginTop: 14 }}>{t('Aucun compte, aucune box à configurer : LocalChunk trouve l\'hôte sur un réseau P2P public et ouvre une connexion directe entre vos deux PC. Si le serveur a une whitelist, l\'hôte doit aussi y ajouter ton pseudo Minecraft.')}</div>
               <div className="muted small" style={{ marginTop: 10 }}>{st.disclaimer}</div>
             </div>
           )}

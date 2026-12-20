@@ -3,6 +3,7 @@ import * as net from 'node:net';
 import { createHmac } from 'node:crypto';
 import DHT, { type KeyPair, type NoiseStream } from 'hyperdht';
 import { deriveFromCode, proof, proofOk, PROTOCOL_VERSION, readLine, sendLine, shortKey, KEY_RE, cleanName } from './protocol';
+import { t as tx } from '../../shared/i18n';
 
 export type GuestState = 'idle' | 'searching' | 'connecting' | 'connected' | 'error';
 
@@ -100,11 +101,11 @@ export class P2PGuest extends EventEmitter {
       await dht.ready();
       const candidates: Buffer[] = [];
       if (serverKey) {
-        if (!KEY_RE.test(serverKey)) throw new JoinError('Lien invalide.', 'Demande un nouveau lien à l\'hôte.');
+        if (!KEY_RE.test(serverKey)) throw new JoinError(tx('Lien invalide.'), tx('Demande un nouveau lien à l\'hôte.'));
         candidates.push(Buffer.from(serverKey, 'hex'));
       } else {
         candidates.push(...(await this.lookup(dht, d.topic)));
-        if (!candidates.length) throw new JoinError('Aucun serveur trouvé avec ce code.', 'Vérifie le code, et que le serveur de l\'hôte est allumé en mode « LocalChunk P2P ».');
+        if (!candidates.length) throw new JoinError(tx('Aucun serveur trouvé avec ce code.'), tx('Vérifie le code, et que le serveur de l\'hôte est allumé en mode « LocalChunk P2P ».'));
       }
       this.set({ state: 'connecting' });
       let lastErr: unknown = null;
@@ -123,9 +124,9 @@ export class P2PGuest extends EventEmitter {
           lastErr = e;
         }
       }
-      throw lastErr ?? new JoinError('Connexion impossible.', 'Réessaie.');
+      throw lastErr ?? new JoinError(tx('Connexion impossible.'), tx('Réessaie.'));
     } catch (e) {
-      const err = e instanceof JoinError ? e : new JoinError('Connexion impossible à l\'hôte.', 'Vérifie le code et que le serveur est allumé. Si vous êtes tous les deux sur une connexion mobile (4G/5G), la connexion directe peut être bloquée par l\'opérateur.');
+      const err = e instanceof JoinError ? e : new JoinError(tx('Connexion impossible à l\'hôte.'), tx('Vérifie le code et que le serveur est allumé. Si vous êtes tous les deux sur une connexion mobile (4G/5G), la connexion directe peut être bloquée par l\'opérateur.'));
       this.set({ state: 'error', error: err.message });
       throw err;
     }
@@ -156,7 +157,7 @@ export class P2PGuest extends EventEmitter {
     await new Promise<void>((resolve, reject) => {
       const t = setTimeout(() => {
         s.destroy();
-        reject(new JoinError('L\'hôte ne répond pas.', 'Vérifie que son serveur est allumé en mode « LocalChunk P2P ».'));
+        reject(new JoinError(tx('L\'hôte ne répond pas.'), tx('Vérifie que son serveur est allumé en mode « LocalChunk P2P ».')));
       }, CONNECT_TIMEOUT);
       s.once('open', () => {
         clearTimeout(t);
@@ -164,21 +165,21 @@ export class P2PGuest extends EventEmitter {
       });
       s.once('close', () => {
         clearTimeout(t);
-        reject(new JoinError('Connexion refusée par l\'hôte.', 'Le code a peut-être changé, ou tu as été retiré par l\'hôte.'));
+        reject(new JoinError(tx('Connexion refusée par l\'hôte.'), tx('Le code a peut-être changé, ou tu as été retiré par l\'hôte.')));
       });
     });
     sendLine(s, { t: 'hello', v: PROTOCOL_VERSION, proof: proof(this.authKey!, 'client', key, kp.publicKey), name: this.playerName ?? undefined });
     const { msg } = await readLine(s, 15_000).catch(() => {
-      throw new JoinError('L\'hôte n\'a pas répondu.', 'Réessaie dans un instant.');
+      throw new JoinError(tx('L\'hôte n\'a pas répondu.'), tx('Réessaie dans un instant.'));
     });
     if (msg.t === 'deny') {
       s.destroy();
-      throw msg.reason === 'code' ? new JoinError('Code refusé par le serveur.', 'Vérifie le code ou demande un nouveau lien à l\'hôte.') : new JoinError('Version de LocalChunk incompatible.', 'Mettez LocalChunk à jour des deux côtés.');
+      throw msg.reason === 'code' ? new JoinError(tx('Code refusé par le serveur.'), tx('Vérifie le code ou demande un nouveau lien à l\'hôte.')) : new JoinError(tx('Version de LocalChunk incompatible.'), tx('Mettez LocalChunk à jour des deux côtés.'));
     }
     // L'hôte doit lui aussi prouver qu'il connaît le code (protège contre un faux serveur).
     if (msg.t !== 'welcome' || !proofOk(proof(this.authKey!, 'server', key, kp.publicKey), msg.proof)) {
       s.destroy();
-      throw new JoinError('Ce serveur n\'a pas prouvé qu\'il connaît le code : connexion refusée.', 'Ce n\'est peut-être pas le bon serveur. Demande un lien à l\'hôte.');
+      throw new JoinError(tx('Ce serveur n\'a pas prouvé qu\'il connaît le code : connexion refusée.'), tx('Ce n\'est peut-être pas le bon serveur. Demande un lien à l\'hôte.'));
     }
     return { stream: s, name: cleanName(msg.name) };
   }
@@ -247,7 +248,7 @@ export class P2PGuest extends EventEmitter {
         await new Promise<void>((r) => v4.close(() => r()));
       }
     }
-    throw new JoinError('Aucun port local disponible.', 'Ferme les autres programmes Minecraft puis réessaie.');
+    throw new JoinError(tx('Aucun port local disponible.'), tx('Ferme les autres programmes Minecraft puis réessaie.'));
   }
 
   /**
@@ -287,7 +288,7 @@ export class P2PGuest extends EventEmitter {
       let buf = Buffer.alloc(0);
       sock.on('data', (d: Buffer) => {
         buf = Buffer.concat([buf, d]);
-        if (buf.length > 1024 * 1024) return done({ ok: false, version: null, online: null, max: null, error: 'Réponse trop grande.' });
+        if (buf.length > 1024 * 1024) return done({ ok: false, version: null, online: null, max: null, error: tx('Réponse trop grande.') });
         // Format Minecraft : longueur du paquet, identifiant, longueur du texte, puis le JSON (varints).
         const readVarint = (at: number): [number, number] | null => {
           let n = 0;
@@ -303,18 +304,18 @@ export class P2PGuest extends EventEmitter {
         if (!len || buf.length < len[1] + len[0]) return; // paquet pas encore complet
         const id = readVarint(len[1]);
         const strLen = id && readVarint(id[1]);
-        if (!id || !strLen || id[0] !== 0) return done({ ok: false, version: null, online: null, max: null, error: 'Réponse inattendue du serveur.' });
+        if (!id || !strLen || id[0] !== 0) return done({ ok: false, version: null, online: null, max: null, error: tx('Réponse inattendue du serveur.') });
         try {
           const st = JSON.parse(buf.subarray(strLen[1], strLen[1] + strLen[0]).toString('utf8')) as { version?: { name?: unknown }; players?: { online?: unknown; max?: unknown } };
           const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
           done({ ok: true, version: typeof st.version?.name === 'string' ? st.version.name.slice(0, 60) : null, online: num(st.players?.online), max: num(st.players?.max), error: null });
         } catch {
-          done({ ok: false, version: null, online: null, max: null, error: 'Réponse illisible du serveur.' });
+          done({ ok: false, version: null, online: null, max: null, error: tx('Réponse illisible du serveur.') });
         }
       });
-      sock.on('error', () => done({ ok: false, version: null, online: null, max: null, error: 'Le serveur Minecraft de l\'hôte ne répond pas (éteint, en démarrage, ou mauvais port).' }));
-      sock.on('close', () => done({ ok: false, version: null, online: null, max: null, error: 'Le serveur Minecraft de l\'hôte a fermé la connexion.' }));
-      const t = setTimeout(() => done({ ok: false, version: null, online: null, max: null, error: 'Le serveur Minecraft de l\'hôte ne répond pas.' }), 20_000);
+      sock.on('error', () => done({ ok: false, version: null, online: null, max: null, error: tx('Le serveur Minecraft de l\'hôte ne répond pas (éteint, en démarrage, ou mauvais port).') }));
+      sock.on('close', () => done({ ok: false, version: null, online: null, max: null, error: tx('Le serveur Minecraft de l\'hôte a fermé la connexion.') }));
+      const t = setTimeout(() => done({ ok: false, version: null, online: null, max: null, error: tx('Le serveur Minecraft de l\'hôte ne répond pas.') }), 20_000);
     });
   }
 

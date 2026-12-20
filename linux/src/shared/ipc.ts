@@ -2,6 +2,7 @@
 
 export const INVOKE_CHANNELS = [
   'app:info',
+  'app:setLang',
   'app:openEula',
   'versions:mc',
   'versions:loaders',

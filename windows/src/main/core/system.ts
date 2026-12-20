@@ -3,6 +3,7 @@ import * as os from 'node:os';
 import { execFile } from 'node:child_process';
 import * as path from 'node:path';
 import { system32 } from './winpaths';
+import { t } from '../../shared/i18n';
 
 /** RAM toujours laissée à Windows : 2 Go. */
 export const RESERVED_RAM_MB = 2048;
@@ -30,7 +31,7 @@ export async function findFreePort(taken: Set<number>, start = 25565, end = 2566
     if (taken.has(p)) continue;
     if (await isPortFree(p)) return p;
   }
-  throw new Error('Aucun port libre');
+  throw new Error(t('Aucun port libre'));
 }
 
 function run(file: string, args: string[]): Promise<string> {

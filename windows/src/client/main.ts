@@ -13,6 +13,8 @@ import type { P2PGuest as GuestT, GuestView } from '../main/p2p/guest';
 import { cleanName, parseInvite, type Invite } from '../main/p2p/protocol';
 import { portableExePath, Updater } from '../main/update/updater';
 import { COPYRIGHT, MOJANG_DISCLAIMER, PROJECT_URL, LICENSE_NAME } from '../shared/project';
+import { LANGS, t } from '../shared/i18n';
+import { initLang, registerLangSync, saveLang } from '../main/langStore';
 
 app.enableSandbox();
 Menu.setApplicationMenu(null);
@@ -136,7 +138,7 @@ function createWindow(): void {
     minWidth: 760,
     minHeight: 520,
     backgroundColor: '#1d2027',
-    title: 'LocalChunk Client',
+    title: t('LocalChunk Client'),
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -177,6 +179,7 @@ app.on('second-instance', (_e, argv) => handleArgv(argv));
 // ---------------------------------------------------------------------------
 const id = z.string().uuid();
 const schemas = {
+  'app:setLang': z.strictObject({ lang: z.enum(LANGS) }),
   'client:state': z.undefined(),
   'client:join': z.strictObject({ input: z.string().min(1).max(400), save: z.boolean() }),
   'client:joinSaved': z.strictObject({ id }),
@@ -202,16 +205,16 @@ class ClientError extends Error {
 
 function handle<C extends Ch>(ch: C, fn: (p: z.infer<(typeof schemas)[C]>) => unknown): void {
   ipcMain.handle(ch, async (e, raw) => {
-    if (!isTrusted(e)) return { ok: false, error: { message: 'Requête refusée.', hint: '' } };
+    if (!isTrusted(e)) return { ok: false, error: { message: t('Requête refusée.'), hint: '' } };
     const parsed = schemas[ch].safeParse(raw);
-    if (!parsed.success) return { ok: false, error: { message: 'Requête invalide.', hint: '' } };
+    if (!parsed.success) return { ok: false, error: { message: t('Requête invalide.'), hint: '' } };
     try {
       return { ok: true, data: await fn(parsed.data as never) };
     } catch (err) {
       const x = err as { message?: string; hint?: string };
       const known = err instanceof ClientError || (typeof x.hint === 'string' && typeof x.message === 'string');
       if (!known) log(`erreur ${ch}: ${String(err)}`);
-      return { ok: false, error: known ? { message: x.message!, hint: x.hint! } : { message: 'Une erreur inattendue est survenue.', hint: 'Réessaie.' } };
+      return { ok: false, error: known ? { message: x.message!, hint: x.hint! } : { message: t('Une erreur inattendue est survenue.'), hint: t('Réessaie.') } };
     }
   });
 }
@@ -224,7 +227,7 @@ async function joinWith(code: string, serverKey: string | null, name: string | n
   if (save && v.serverKey) {
     const existing = cfg.servers.find((s) => s.serverKey === v.serverKey);
     const entry: SavedServer = existing ?? { id: randomUUID(), name: '', serverKey: v.serverKey, code: '', lastJoin: null };
-    entry.name = cleanName(v.serverName) ?? cleanName(name) ?? `Serveur ${v.serverShort}`;
+    entry.name = cleanName(v.serverName) ?? cleanName(name) ?? t('Serveur {0}', v.serverShort);
     entry.code = enc(code);
     entry.lastJoin = new Date().toISOString();
     if (!existing) cfg.servers.unshift(entry);
@@ -234,32 +237,35 @@ async function joinWith(code: string, serverKey: string | null, name: string | n
 }
 
 function registerIpc(): void {
+  handle('app:setLang', (p) => {
+    saveLang(p.lang);
+  });
   handle('client:state', async () => {
     const inv = pendingInvite;
     pendingInvite = null;
-    return { view: guest?.getView() ?? null, servers: publicServers(), playerName: cfg.playerName, invite: inv, version: app.getVersion(), license: `${COPYRIGHT} · ${LICENSE_NAME}`, disclaimer: MOJANG_DISCLAIMER, hasProject: !!PROJECT_URL };
+    return { view: guest?.getView() ?? null, servers: publicServers(), playerName: cfg.playerName, invite: inv, version: app.getVersion(), license: `${COPYRIGHT} · ${LICENSE_NAME}`, disclaimer: t(MOJANG_DISCLAIMER), hasProject: !!PROJECT_URL };
   });
   handle('client:join', async (p) => {
     const inv = parseInvite(p.input);
-    if (!inv) throw new ClientError('Code ou lien invalide.', 'Un code ressemble à « AB12-CD34 ».');
+    if (!inv) throw new ClientError(t('Code ou lien invalide.'), t('Un code ressemble à « AB12-CD34 ».'));
     // Serveur déjà enregistré avec ce code : on réutilise son identité épinglée (pas de recherche).
     const pinned = inv.serverKey ?? cfg.servers.find((s) => dec(s.code) === inv.code)?.serverKey ?? null;
     return joinWith(inv.code, pinned, inv.name, p.save);
   });
   handle('client:joinSaved', async (p) => {
     const s = cfg.servers.find((x) => x.id === p.id);
-    if (!s) throw new ClientError('Serveur introuvable.', '');
+    if (!s) throw new ClientError(t('Serveur introuvable.'), '');
     const code = dec(s.code);
-    if (!code) throw new ClientError('Code enregistré illisible.', 'Oublie ce serveur et rejoins-le à nouveau avec son code.');
+    if (!code) throw new ClientError(t('Code enregistré illisible.'), t('Oublie ce serveur et rejoins-le à nouveau avec son code.'));
     try {
       return await joinWith(code, s.serverKey, s.name, true);
     } catch (e) {
       const x = e as { message?: string; hint?: string };
-      throw new ClientError(x.message ?? 'Connexion impossible.', 'Si l\'hôte a généré un nouveau code, l\'ancien ne marche plus : demande-lui le nouveau et entre-le dans « Rejoindre ». Sinon, vérifie que son serveur est allumé.');
+      throw new ClientError(x.message ?? t('Connexion impossible.'), t('Si l\'hôte a généré un nouveau code, l\'ancien ne marche plus : demande-lui le nouveau et entre-le dans « Rejoindre ». Sinon, vérifie que son serveur est allumé.'));
     }
   });
   handle('client:probe', async () => {
-    if (!guest) throw new ClientError('Pas connecté.', '');
+    if (!guest) throw new ClientError(t('Pas connecté.'), '');
     return guest.probe();
   });
   handle('client:leave', async () => {
@@ -305,6 +311,8 @@ async function start(): Promise<void> {
   ses.setPermissionRequestHandler((_wc, _p, cb) => cb(false));
   ses.setPermissionCheckHandler(() => false);
   ses.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !(d.url.startsWith('file://') || d.url.startsWith('devtools://')) }));
+  initLang();
+  registerLangSync();
   cfg = loadCfg();
   updater = new Updater({ app: 'client', current: app.getVersion(), dataDir: app.getPath('userData'), log, portableExe: portableExePath() });
   updater.on('changed', (v: unknown) => send('update:changed', v));
@@ -329,6 +337,6 @@ app.on('window-all-closed', () => {
 
 app.whenReady().then(start).catch((e: unknown) => {
   log(`échec du démarrage : ${String(e)}`);
-  dialog.showErrorBox('LocalChunk Client n\'a pas pu démarrer', String(e));
+  dialog.showErrorBox(t('LocalChunk Client n\'a pas pu démarrer'), String(e));
   app.exit(1);
 });

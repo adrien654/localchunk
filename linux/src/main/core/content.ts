@@ -7,6 +7,7 @@ import { pathExists, sha256File } from './fsSafe';
 import { readZipEntryText } from './zip';
 import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
+import { t } from '../../shared/i18n';
 
 // API Modrinth v2 (vérifiée en vrai le 16/12/2026) : recherche, versions, empreintes sha1/sha512.
 const API = 'https://api.modrinth.com/v2';
@@ -78,7 +79,7 @@ interface ApiHit {
 
 export async function search(type: ServerType, mc: string, query: string, offset: number, ctx: ContentCtx = {}): Promise<{ hits: ModrinthHit[]; total: number }> {
   const kind = ctx.kind ?? contentKind(type);
-  if (!kind) throw new UserError('Ce type de serveur n\'accepte ni mods ni plugins.', 'Passe sur Paper pour utiliser des plugins.');
+  if (!kind) throw new UserError(t('Ce type de serveur n\'accepte ni mods ni plugins.'), t('Passe sur Paper pour utiliser des plugins.'));
   const facets = kind === 'mod' ? [[`categories:${loadersFor(type, ctx)[0]}`], [`versions:${mc}`], ['project_type:mod']] : [loadersFor(type, ctx).map((l) => `categories:${l}`), [`versions:${mc}`]];
   const q = new URLSearchParams({ query: query.slice(0, 100), limit: '20', offset: String(Math.max(0, Math.min(offset, 1000))), index: query ? 'relevance' : 'downloads', facets: JSON.stringify(facets) });
   const r = await getJson<{ hits: ApiHit[]; total_hits: number }>(`${API}/search?${q}`);
@@ -111,16 +112,16 @@ interface ApiVersion {
 
 /** Meilleure version compatible : release d'abord, sinon bêta, sinon alpha (avec avertissement). */
 export async function chooseVersion(type: ServerType, mc: string, projectId: string, ctx: ContentCtx = {}): Promise<ModrinthVersionChoice> {
-  if (!ID_RE.test(projectId)) throw new UserError('Projet invalide.', 'Choisis un projet dans la liste.');
+  if (!ID_RE.test(projectId)) throw new UserError(t('Projet invalide.'), t('Choisis un projet dans la liste.'));
   const q = new URLSearchParams({ loaders: JSON.stringify(loadersFor(type, ctx)), game_versions: JSON.stringify([mc]), include_changelog: 'false' });
   const [versions, project] = await Promise.all([
     getJson<ApiVersion[]>(`${API}/project/${encodeURIComponent(projectId)}/version?${q}`),
     getJson<{ title: string; client_side?: string; slug: string; id: string; downloads?: number; updated?: string }>(`${API}/project/${encodeURIComponent(projectId)}`),
   ]);
   const v = versions.find((x) => x.version_type === 'release') ?? versions.find((x) => x.version_type === 'beta') ?? versions[0];
-  if (!v) throw new UserError(`« ${project.title} » n'a pas de version pour ${mc} et ce type de serveur.`, 'Choisis une autre version de Minecraft ou un autre mod/plugin.');
+  if (!v) throw new UserError(t('« {0} » n\'a pas de version pour {1} et ce type de serveur.', project.title, mc), t('Choisis une autre version de Minecraft ou un autre mod/plugin.'));
   const file = v.files.find((f) => f.primary) ?? v.files[0];
-  if (!file || !FILE_RE.test(file.filename) || !/^[a-f0-9]{128}$/.test(file.hashes.sha512)) throw new UserError('Fichier de version inattendu sur Modrinth.', 'Choisis une autre version.');
+  if (!file || !FILE_RE.test(file.filename) || !/^[a-f0-9]{128}$/.test(file.hashes.sha512)) throw new UserError(t('Fichier de version inattendu sur Modrinth.'), t('Choisis une autre version.'));
   const kind = ctx.kind ?? contentKind(type)!;
   return {
     projectId: project.id,
@@ -142,10 +143,10 @@ export async function chooseVersion(type: ServerType, mc: string, projectId: str
 
 /** Téléchargement vérifié (SHA-512 Modrinth) dans mods/ ou plugins/ ; refuse d'écraser un fichier existant. */
 export async function downloadContent(serverDir: string, type: ServerType, v: ModrinthVersionChoice, ctx: ContentCtx = {}): Promise<string> {
-  if (!FILE_RE.test(v.filename)) throw new UserError('Nom de fichier refusé.', 'Choisis une autre version.');
+  if (!FILE_RE.test(v.filename)) throw new UserError(t('Nom de fichier refusé.'), t('Choisis une autre version.'));
   const dir = path.join(serverDir, contentDir(type, ctx));
   const dest = path.join(dir, v.filename);
-  if ((await pathExists(dest)) || (await pathExists(`${dest}.disabled`))) throw new UserError(`« ${v.filename} » est déjà installé.`, 'Utilise « Mettre à jour » ou supprime l\'ancien fichier.');
+  if ((await pathExists(dest)) || (await pathExists(`${dest}.disabled`))) throw new UserError(t('« {0} » est déjà installé.', v.filename), t('Utilise « Mettre à jour » ou supprime l\'ancien fichier.'));
   await downloadFile({ url: v.url, dest, expected: { algo: 'sha512', value: v.sha512 }, expectedSize: v.size, maxBytes: 300 * 1024 * 1024 });
   return dest;
 }

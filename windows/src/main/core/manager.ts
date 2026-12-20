@@ -43,6 +43,7 @@ import { BackupStore, isExcluded } from './backups';
 import { findFreePort, isJavaPidAlive, isPortFree, RESERVED_RAM_MB, totalRamMb } from './system';
 import { validateNote, validatePlayerName, validateServerName } from './validate';
 import { applyProtections, readProtections } from './protections';
+import { t as tx } from '../../shared/i18n';
 
 export interface ManagerPaths {
   /** Données de l'application (registre des serveurs, Java). */
@@ -88,7 +89,7 @@ export class ServerManager extends EventEmitter {
     super();
     this.java = new JavaManager(path.join(paths.dataDir, 'runtimes'), (major) => {
       this.hooks.log(`Java ${major} modifié depuis son installation : réinstallé depuis la source officielle`);
-      this.notify('Java réinstallé par sécurité', `Les fichiers de Java ${major} avaient été modifiés depuis leur installation. Une copie officielle vérifiée a été réinstallée.`);
+      this.notify(tx('Java réinstallé par sécurité'), tx('Les fichiers de Java {0} avaient été modifiés depuis leur installation. Une copie officielle vérifiée a été réinstallée.', major));
     });
     this.backups = new BackupStore(paths.backupsRoot, path.join(paths.serversRoot, '.travail'));
     this.deployLog = new DeploymentLog(path.join(paths.dataDir, 'deployments'));
@@ -153,7 +154,7 @@ export class ServerManager extends EventEmitter {
 
   get(id: string): ServerConfig {
     const s = this.servers.get(id);
-    if (!s) throw new UserError('Serveur introuvable.', 'Il a peut-être été supprimé ; actualise la liste.');
+    if (!s) throw new UserError(tx('Serveur introuvable.'), tx('Il a peut-être été supprimé ; actualise la liste.'));
     return s;
   }
 
@@ -199,7 +200,7 @@ export class ServerManager extends EventEmitter {
 
   /** Une seule opération longue à la fois par serveur. */
   private async exclusive<T>(id: string, fn: () => Promise<T>): Promise<T> {
-    if (this.busy.has(id)) throw new UserError('Une opération est déjà en cours sur ce serveur.', 'Attends qu\'elle se termine.');
+    if (this.busy.has(id)) throw new UserError(tx('Une opération est déjà en cours sur ce serveur.'), tx('Attends qu\'elle se termine.'));
     this.busy.add(id);
     try {
       return await fn();
@@ -218,7 +219,7 @@ export class ServerManager extends EventEmitter {
   private validateRam(ramMb: number): number {
     const { min, max } = this.ramLimits();
     if (!Number.isInteger(ramMb) || ramMb < min || ramMb > max) {
-      throw new UserError(`La RAM doit être comprise entre ${min / 1024} et ${Math.floor(max / 1024)} Go.`, `Il faut garder au moins ${RESERVED_RAM_MB / 1024} Go pour Windows.`);
+      throw new UserError(tx('La RAM doit être comprise entre {0} et {1} Go.', min / 1024, Math.floor(max / 1024)), tx('Il faut garder au moins {0} Go pour Windows.', RESERVED_RAM_MB / 1024));
     }
     return ramMb;
   }
@@ -229,17 +230,17 @@ export class ServerManager extends EventEmitter {
 
   async create(input: CreateServerInput): Promise<ServerView> {
     const name = validateServerName(input.name);
-    if (!SERVER_TYPES.includes(input.type)) throw new UserError('Type de serveur inconnu.', 'Choisis un type dans la liste.');
+    if (!SERVER_TYPES.includes(input.type)) throw new UserError(tx('Type de serveur inconnu.'), tx('Choisis un type dans la liste.'));
     assertVersionString(input.mcVersion);
     if (input.loaderVersion !== null) assertVersionString(input.loaderVersion);
     const ramMb = this.validateRam(input.ramMb);
-    if (!input.acceptEula) throw new UserError('Tu dois accepter l\'EULA de Minecraft pour créer un serveur.', 'Lis l\'EULA (lien dans l\'assistant) et coche la case si tu l\'acceptes.');
+    if (!input.acceptEula) throw new UserError(tx('Tu dois accepter l\'EULA de Minecraft pour créer un serveur.'), tx('Lis l\'EULA (lien dans l\'assistant) et coche la case si tu l\'acceptes.'));
 
     const resolved = await resolveInstall(input.type, input.mcVersion, input.loaderVersion);
     const id = crypto.randomUUID();
     await fsp.mkdir(this.paths.serversRoot, { recursive: true });
     const dir = path.join(this.paths.serversRoot, `${safeFolderName(name)}-${id.slice(0, 8)}`);
-    if (!isInside(this.paths.serversRoot, dir)) throw new Error('dossier hors racine');
+    if (!isInside(this.paths.serversRoot, dir)) throw new Error(tx('dossier hors racine'));
     const taken = new Set([...this.servers.values()].map((s) => s.port));
     const port = await findFreePort(taken);
 
@@ -269,7 +270,7 @@ export class ServerManager extends EventEmitter {
       await this.exclusive(id, () => this.install(cfg, resolved));
       this.setStatus(id, 'stopped');
       await this.refreshReferences(cfg);
-      this.appLine(id, 'Installation terminée. Tu peux démarrer le serveur.');
+      this.appLine(id, tx('Installation terminée. Tu peux démarrer le serveur.'));
       await this.creationPoint(cfg).catch((e) => this.hooks.log(`point de sauvegarde de création: ${describeForLog(e)}`));
       return this.view(id);
     } catch (e) {
@@ -303,29 +304,29 @@ export class ServerManager extends EventEmitter {
           dest: path.join(cfg.dir, ...file.split('/')),
           expected: a.expected,
           expectedSize: a.size,
-          onProgress: (ratio) => this.progress(cfg.id, `Téléchargement de ${path.basename(file)}`, ratio),
+          onProgress: (ratio) => this.progress(cfg.id, tx('Téléchargement de {0}', path.basename(file)), ratio),
         });
         const algo = a.expected?.algo.toUpperCase();
-        const how = res.verification === 'strong' ? `empreinte ${algo} vérifiée` : res.verification === 'weak' ? `empreinte ${algo} vérifiée (vérification faible)` : 'AUCUNE empreinte officielle disponible';
-        this.appLine(cfg.id, `Téléchargé : ${file} — ${how} (SHA-256 : ${res.sha256}).`);
+        const how = res.verification === 'strong' ? tx('empreinte {0} vérifiée', algo) : res.verification === 'weak' ? tx('empreinte {0} vérifiée (vérification faible)', algo) : tx('AUCUNE empreinte officielle disponible');
+        this.appLine(cfg.id, tx('Téléchargé : {0} — {1} (SHA-256 : {2}).', file, how, res.sha256));
       }
     };
     await Promise.all(Array.from({ length: Math.min(4, r.artifacts.length) }, worker));
 
     if (r.mode === 'installer') {
-      this.progress(cfg.id, 'Exécution de l\'installeur officiel', null);
+      this.progress(cfg.id, tx('Exécution de l\'installeur officiel'), null);
       const installer = r.artifacts[0]!.file;
       await this.prefetchMojangJarForInstaller(cfg, installer);
       // Deux essais : l'installeur télécharge beaucoup de bibliothèques et garde celles déjà reçues.
       let exit = { code: -1 as number | null };
       for (let attempt = 1; attempt <= 2 && exit.code !== 0; attempt++) {
-        if (attempt > 1) this.appLine(cfg.id, 'L\'installeur a échoué (souvent une coupure réseau) : nouvel essai…');
+        if (attempt > 1) this.appLine(cfg.id, tx('L\'installeur a échoué (souvent une coupure réseau) : nouvel essai…'));
         const proc = new ServerProcess(cfg.id);
         proc.on('line', (l: LogLine) => this.emit('line', l));
         proc.start(javaExe, ['-jar', installer, '--installServer'], cfg.dir);
         exit = await proc.waitExit();
       }
-      if (exit.code !== 0) throw new UserError('L\'installeur officiel a échoué.', 'Regarde la console pour le détail ; vérifie ta connexion Internet puis recrée le serveur.');
+      if (exit.code !== 0) throw new UserError(tx('L\'installeur officiel a échoué.'), tx('Regarde la console pour le détail ; vérifie ta connexion Internet puis recrée le serveur.'));
       await fsp.rm(path.join(cfg.dir, installer), { force: true });
       cfg.launch = await detectForgeLaunch(cfg);
     } else if (r.fabric) {
@@ -370,7 +371,7 @@ export class ServerManager extends EventEmitter {
     const dest = path.join(cfg.dir, ...rel.split('/'));
     if (!isInside(cfg.dir, dest)) return;
     const art = await mojangServerArtifact(cfg.mcVersion, 'server.jar');
-    await downloadFile({ url: art.url, dest, expected: art.expected, expectedSize: art.size, onProgress: (ratio) => this.progress(cfg.id, 'Téléchargement du serveur Mojang', ratio) });
+    await downloadFile({ url: art.url, dest, expected: art.expected, expectedSize: art.size, onProgress: (ratio) => this.progress(cfg.id, tx('Téléchargement du serveur Mojang'), ratio) });
   }
 
   // -------------------------------------------------------------------------
@@ -379,13 +380,13 @@ export class ServerManager extends EventEmitter {
   async start(id: string, force = false): Promise<StartResult> {
     const cfg = this.get(id);
     if (this.isRunning(id)) return { ok: true };
-    if (this.busy.has(id)) throw new UserError('Une opération est en cours sur ce serveur.', 'Attends qu\'elle se termine.');
-    if (!cfg.eulaAcceptedAt) throw new UserError('L\'EULA n\'a pas été acceptée.', 'Accepte l\'EULA dans les réglages du serveur.');
-    if (!cfg.launch) throw new UserError('Ce serveur n\'est pas complètement installé.', 'Supprime-le et recrée-le.');
+    if (this.busy.has(id)) throw new UserError(tx('Une opération est en cours sur ce serveur.'), tx('Attends qu\'elle se termine.'));
+    if (!cfg.eulaAcceptedAt) throw new UserError(tx('L\'EULA n\'a pas été acceptée.'), tx('Accepte l\'EULA dans les réglages du serveur.'));
+    if (!cfg.launch) throw new UserError(tx('Ce serveur n\'est pas complètement installé.'), tx('Supprime-le et recrée-le.'));
     const orphan = this.orphans.get(id);
     if (orphan) {
       if (await isJavaPidAlive(orphan)) {
-        throw new UserError('Ce serveur tourne encore en arrière-plan (lancé avant un plantage de l\'application).', 'Utilise « Forcer l\'arrêt » sur ce serveur, ou redémarre ton PC.');
+        throw new UserError(tx('Ce serveur tourne encore en arrière-plan (lancé avant un plantage de l\'application).'), tx('Utilise « Forcer l\'arrêt » sur ce serveur, ou redémarre ton PC.'));
       }
       this.orphans.delete(id);
     }
@@ -396,20 +397,20 @@ export class ServerManager extends EventEmitter {
     if (!force && used + cfg.ramMb > budget) {
       return {
         ok: false,
-        confirm: `Avec ce serveur, ${((used + cfg.ramMb) / 1024).toFixed(1)} Go de RAM seraient réservés aux serveurs, alors qu'il faut garder ${RESERVED_RAM_MB / 1024} Go pour Windows (maximum conseillé : ${(budget / 1024).toFixed(1)} Go). Ton PC risque de ralentir fortement. Démarrer quand même ?`,
+        confirm: tx('Avec ce serveur, {0} Go de RAM seraient réservés aux serveurs, alors qu\'il faut garder {1} Go pour Windows (maximum conseillé : {2} Go). Ton PC risque de ralentir fortement. Démarrer quand même ?', ((used + cfg.ramMb) / 1024).toFixed(1), RESERVED_RAM_MB / 1024, (budget / 1024).toFixed(1)),
       };
     }
     if (!(await isPortFree(cfg.port))) {
-      throw new UserError(`Le port ${cfg.port} est déjà utilisé par un autre programme.`, 'Ferme le programme qui l\'utilise, ou change le port du serveur dans ses réglages.');
+      throw new UserError(tx('Le port {0} est déjà utilisé par un autre programme.', cfg.port), tx('Ferme le programme qui l\'utilise, ou change le port du serveur dans ses réglages.'));
     }
 
     // Réglages de sécurité imposés à chaque démarrage, même si quelqu'un a modifié le fichier.
     if (cfg.network === 'playit') {
-      if (!this.settings.playitEnabled) throw new UserError('playit.gg est désactivé dans les Paramètres.', 'Active playit dans les Paramètres, ou choisis un autre mode de connexion pour ce serveur.');
-      if (!this.hooks.playitLinked?.()) throw new UserError('Aucun compte playit n\'est lié.', 'Lie ton compte dans Paramètres › playit.gg, ou choisis un autre mode de connexion.');
+      if (!this.settings.playitEnabled) throw new UserError(tx('playit.gg est désactivé dans les Paramètres.'), tx('Active playit dans les Paramètres, ou choisis un autre mode de connexion pour ce serveur.'));
+      if (!this.hooks.playitLinked?.()) throw new UserError(tx('Aucun compte playit n\'est lié.'), tx('Lie ton compte dans Paramètres › playit.gg, ou choisis un autre mode de connexion.'));
       // Ouvert sur Internet : whitelist obligatoire (règle de sécurité).
       await this.refreshWhitelist(cfg);
-      if (this.whitelist.get(id) === false) throw new UserError('La whitelist est désactivée : le tunnel playit ne sera pas ouvert.', 'Réactive la whitelist dans l\'onglet Aperçu avant de démarrer en mode playit.');
+      if (this.whitelist.get(id) === false) throw new UserError(tx('La whitelist est désactivée : le tunnel playit ne sera pas ouvert.'), tx('Réactive la whitelist dans l\'onglet Aperçu avant de démarrer en mode playit.'));
     }
     await applyProperties(cfg.dir, secureDefaults(cfg.port, cfg.network));
     if (cfg.hybrid?.kind === 'youer') await hardenYouer(cfg.dir);
@@ -480,7 +481,7 @@ export class ServerManager extends EventEmitter {
           /* arrêté entre-temps */
         }
       }
-      if (cfg.pendingWhitelist?.length) proc.pushLine(`Ajoutés à la whitelist : ${cfg.pendingWhitelist.join(', ')}.`, 'app');
+      if (cfg.pendingWhitelist?.length) proc.pushLine(tx('Ajoutés à la whitelist : {0}.', cfg.pendingWhitelist.join(', ')), 'app');
       cfg.pendingWhitelist = [];
       void this.save();
       this.setStatus(id, 'running');
@@ -493,7 +494,7 @@ export class ServerManager extends EventEmitter {
         this.extraPorts.set(id, ports);
         if (JSON.stringify(ports) !== before) {
           const exposed = ports.filter((p) => !isLoopback(p.address));
-          if (exposed.length) proc.pushLine(`Ce serveur ouvre aussi : ${exposed.map((p) => `${p.proto} ${p.port}`).join(', ')} (un plugin ou un mod, par exemple une carte web ou un chat vocal).`, 'app');
+          if (exposed.length) proc.pushLine(tx('Ce serveur ouvre aussi : {0} (un plugin ou un mod, par exemple une carte web ou un chat vocal).', exposed.map((p) => `${p.proto} ${p.port}`).join(', ')), 'app');
           this.emit('changed');
         }
       };
@@ -508,31 +509,31 @@ export class ServerManager extends EventEmitter {
           const sus = suspectsFromLogs(proc.getLogs().map((l) => l.text), items);
           if (sus.length) {
             this.crashSuspects.set(id, sus);
-            proc.pushLine(`Cause probable du plantage : ${sus.map((x) => x.label).join(', ')}. Tu peux le désactiver depuis l'onglet ${contentKind(cfg.type) === 'plugin' ? 'Plugins' : 'Mods'}.`, 'app');
+            proc.pushLine(tx('Cause probable du plantage : {0}. Tu peux le désactiver depuis l\'onglet {1}.', sus.map((x) => x.label).join(', '), contentKind(cfg.type) === 'plugin' ? tx('Plugins') : tx('Mods')), 'app');
             this.emit('changed');
           }
         });
       }
       if (!reachedReady && !exit.requested && pendingDeploy) {
         void this.deployLog.update(id, pendingDeploy.id, { startCheck: 'failed' });
-        proc.pushLine(`Le serveur ne démarre plus depuis le déploiement « ${pendingDeploy.summary} ». Tu peux revenir à l'état d'avant en un clic (onglet Monde › Déploiements).`, 'app');
+        proc.pushLine(tx('Le serveur ne démarre plus depuis le déploiement « {0} ». Tu peux revenir à l\'état d\'avant en un clic (onglet Monde › Déploiements).', pendingDeploy.summary), 'app');
       }
     });
     proc.on('players', () => this.emit('changed'));
     proc.on('exit', (exit) => {
       if (watch) clearInterval(watch);
       this.extraPorts.delete(id);
-      if (!exit.requested) this.notify(`${cfg.name} s'est arrêté de façon inattendue`, 'Ouvre l\'application pour voir la cause probable dans la console.', id);
+      if (!exit.requested) this.notify(tx('{0} s\'est arrêté de façon inattendue', cfg.name), tx('Ouvre l\'application pour voir la cause probable dans la console.'), id);
     });
     proc.on('exit', (exit) => {
       void fsp.rm(path.join(cfg.dir, RUNTIME_DIR, 'pid'), { force: true });
       const crashed = !exit.requested;
-      if (crashed) proc.pushLine(`Le serveur s'est arrêté de façon inattendue (code ${exit.code}). Regarde les dernières lignes ci-dessus pour comprendre pourquoi.`, 'app');
-      else proc.pushLine('Serveur arrêté.', 'app');
+      if (crashed) proc.pushLine(tx('Le serveur s\'est arrêté de façon inattendue (code {0}). Regarde les dernières lignes ci-dessus pour comprendre pourquoi.', exit.code), 'app');
+      else proc.pushLine(tx('Serveur arrêté.'), 'app');
       this.setStatus(id, crashed ? 'crashed' : 'stopped');
       this.emit('running-count', this.runningCount());
     });
-    proc.pushLine(`Démarrage avec Java ${cfg.javaMajor}, ${cfg.ramMb / 1024} Go de RAM, port ${cfg.port} (${cfg.network === 'localhost' ? 'accessible uniquement depuis ce PC' : cfg.network === 'lan' ? 'accessible depuis ton Wi-Fi' : 'Wi-Fi + playit.gg'}).`, 'app');
+    proc.pushLine(tx('Démarrage avec Java {0}, {1} Go de RAM, port {2} ({3}).', cfg.javaMajor, cfg.ramMb / 1024, cfg.port, cfg.network === 'localhost' ? tx('accessible uniquement depuis ce PC') : cfg.network === 'lan' ? tx('accessible depuis ton Wi-Fi') : 'Wi-Fi + playit.gg'), 'app');
     proc.start(javaExe, args, cfg.dir);
     if (proc.pid) {
       await fsp.mkdir(path.join(cfg.dir, RUNTIME_DIR), { recursive: true });
@@ -568,7 +569,7 @@ export class ServerManager extends EventEmitter {
       try {
         process.kill(pid);
       } catch {
-        throw new UserError('Impossible d\'arrêter ce processus.', 'Redémarre ton PC pour l\'arrêter.');
+        throw new UserError(tx('Impossible d\'arrêter ce processus.'), tx('Redémarre ton PC pour l\'arrêter.'));
       }
     }
     this.orphans.delete(id);
@@ -578,12 +579,12 @@ export class ServerManager extends EventEmitter {
 
   sendCommand(id: string, command: string): void {
     const proc = this.procs.get(id);
-    if (!proc || proc.state === 'exited') throw new UserError('Le serveur est éteint.', 'Démarre le serveur pour envoyer des commandes.');
+    if (!proc || proc.state === 'exited') throw new UserError(tx('Le serveur est éteint.'), tx('Démarre le serveur pour envoyer des commandes.'));
     // Derrière playit, tous les joueurs arrivent avec la même adresse IP (celle de l'agent) :
     // un ban-ip bannirait tout le monde, y compris toi.
     const net0 = this.get(id).network;
     if ((net0 === 'playit' || net0 === 'p2p') && /^\/?(minecraft:)?ban-ip\b/i.test(command.trim())) {
-      throw new UserError('ban-ip est bloqué en mode playit/P2P : tous les joueurs passent par la même adresse IP, tu bannirais tout le monde.', 'Utilise « ban Pseudo » (bannissement du compte), qui fonctionne normalement.');
+      throw new UserError(tx('ban-ip est bloqué en mode playit/P2P : tous les joueurs passent par la même adresse IP, tu bannirais tout le monde.'), tx('Utilise « ban Pseudo » (bannissement du compte), qui fonctionne normalement.'));
     }
     proc.send(command);
     this.trackOpCommand(this.get(id), command);
@@ -609,13 +610,13 @@ export class ServerManager extends EventEmitter {
   async duplicate(id: string, name: string): Promise<ServerView> {
     const src = this.get(id);
     const newName = validateServerName(name);
-    if (this.isRunning(id)) throw new UserError('Arrête le serveur avant de le dupliquer.', 'Une copie faite pendant qu\'il tourne pourrait être incohérente.');
+    if (this.isRunning(id)) throw new UserError(tx('Arrête le serveur avant de le dupliquer.'), tx('Une copie faite pendant qu\'il tourne pourrait être incohérente.'));
     return this.exclusive(id, async () => {
       const newId = crypto.randomUUID();
       const dir = path.join(this.paths.serversRoot, `${safeFolderName(newName)}-${newId.slice(0, 8)}`);
       const taken = new Set([...this.servers.values()].map((s) => s.port));
       const port = await findFreePort(taken);
-      this.progress(id, 'Copie du serveur', null);
+      this.progress(id, tx('Copie du serveur'), null);
       try {
         await copyDir(src.dir, dir, isExcluded);
         await applyProperties(dir, secureDefaults(port, src.network));
@@ -636,15 +637,15 @@ export class ServerManager extends EventEmitter {
   /** Suppression : backup obligatoire avant, puis dossier envoyé à la corbeille. Les backups sont conservés. */
   async remove(id: string): Promise<BackupMeta> {
     const cfg = this.get(id);
-    if (this.isRunning(id)) throw new UserError('Arrête le serveur avant de le supprimer.', 'Clique sur Arrêter, puis recommence.');
+    if (this.isRunning(id)) throw new UserError(tx('Arrête le serveur avant de le supprimer.'), tx('Clique sur Arrêter, puis recommence.'));
     return this.exclusive(id, async () => {
       this.setStatus(id, 'backing-up');
       let meta: BackupMeta;
       try {
-        meta = await this.backups.create(cfg, { kind: 'before-delete', label: 'Avant suppression', proc: null, onProgress: (s, r) => this.progress(id, s, r) });
+        meta = await this.backups.create(cfg, { kind: 'before-delete', label: tx('Avant suppression'), proc: null, onProgress: (s, r) => this.progress(id, s, r) });
       } catch (e) {
         this.setStatus(id, 'stopped');
-        throw new UserError(`Suppression annulée : le backup de sécurité a échoué (${(e as Error).message}).`, 'Règle le problème de backup (disque, place libre) puis réessaie. Rien n\'a été supprimé.');
+        throw new UserError(tx('Suppression annulée : le backup de sécurité a échoué ({0}).', (e as Error).message), tx('Règle le problème de backup (disque, place libre) puis réessaie. Rien n\'a été supprimé.'));
       }
       meta.pinned = true; // le dernier état d'un serveur supprimé n'est jamais supprimé automatiquement
       await this.backups.update(meta);
@@ -673,8 +674,8 @@ export class ServerManager extends EventEmitter {
   private async ensureFirewall(cfg: ServerConfig, javaExe: string): Promise<void> {
     const ok = cfg.firewall && cfg.firewall.port === cfg.port && cfg.firewall.javaExe === javaExe && (await ruleExists(cfg.id));
     if (ok) return;
-    this.progress(cfg.id, 'Autorisation du pare-feu Windows : accepte la fenêtre « administrateur » qui s\'ouvre', null);
-    this.appLine(cfg.id, `Création d'une règle de pare-feu : Java, port TCP ${cfg.port}, réseaux privés uniquement. Windows va demander ton accord.`);
+    this.progress(cfg.id, tx('Autorisation du pare-feu Windows : accepte la fenêtre « administrateur » qui s\'ouvre'), null);
+    this.appLine(cfg.id, tx('Création d\'une règle de pare-feu : Java, port TCP {0}, réseaux privés uniquement. Windows va demander ton accord.', cfg.port));
     await fsp.mkdir(path.join(this.paths.dataDir, 'logs'), { recursive: true });
     await ensureFirewallRule(cfg.id, cfg.port, javaExe, path.join(this.paths.dataDir, 'runtimes'), path.join(this.paths.dataDir, 'logs', 'pare-feu.log'));
     cfg.firewall = { port: cfg.port, javaExe };
@@ -687,10 +688,10 @@ export class ServerManager extends EventEmitter {
 
   async setNetwork(id: string, mode: NetworkMode): Promise<void> {
     const cfg = this.get(id);
-    if (!['localhost', 'lan', 'playit', 'p2p'].includes(mode)) throw new UserError('Mode de connexion inconnu.', 'Choisis un mode dans la liste.');
+    if (!['localhost', 'lan', 'playit', 'p2p'].includes(mode)) throw new UserError(tx('Mode de connexion inconnu.'), tx('Choisis un mode dans la liste.'));
     if (mode === 'playit') {
-      if (!this.settings.playitEnabled) throw new UserError('playit.gg est désactivé.', 'Active-le d\'abord dans les Paramètres.');
-      if (this.whitelist.get(id) === false) throw new UserError('La whitelist est désactivée.', 'Réactive-la avant de passer en mode playit : un serveur ouvert sur Internet doit avoir une whitelist.');
+      if (!this.settings.playitEnabled) throw new UserError(tx('playit.gg est désactivé.'), tx('Active-le d\'abord dans les Paramètres.'));
+      if (this.whitelist.get(id) === false) throw new UserError(tx('La whitelist est désactivée.'), tx('Réactive-la avant de passer en mode playit : un serveur ouvert sur Internet doit avoir une whitelist.'));
     }
     cfg.network = mode;
     await this.save();
@@ -700,13 +701,13 @@ export class ServerManager extends EventEmitter {
   async setWhitelist(id: string, enabled: boolean): Promise<void> {
     const cfg = this.get(id);
     if (!enabled && cfg.network === 'playit') {
-      throw new UserError('La whitelist ne peut pas être coupée quand le serveur est ouvert sur Internet (playit).', 'Repasse le serveur en mode local pour la couper.');
+      throw new UserError(tx('La whitelist ne peut pas être coupée quand le serveur est ouvert sur Internet (playit).'), tx('Repasse le serveur en mode local pour la couper.'));
     }
     await applyProperties(cfg.dir, { 'white-list': String(enabled), 'enforce-whitelist': String(enabled) });
     const proc = this.procs.get(id);
     if (proc && proc.state !== 'exited') proc.send(enabled ? 'whitelist on' : 'whitelist off');
     this.whitelist.set(id, enabled);
-    this.appLine(id, enabled ? 'Whitelist activée : seuls les joueurs ajoutés peuvent entrer.' : 'Whitelist désactivée : tout joueur qui connaît l\'adresse peut entrer.');
+    this.appLine(id, enabled ? tx('Whitelist activée : seuls les joueurs ajoutés peuvent entrer.') : tx('Whitelist désactivée : tout joueur qui connaît l\'adresse peut entrer.'));
     this.emit('changed');
   }
 
@@ -732,10 +733,10 @@ export class ServerManager extends EventEmitter {
   }
 
   async setBackupsRoot(dir: string): Promise<void> {
-    if (!path.isAbsolute(dir)) throw new UserError('Dossier invalide.', 'Choisis un dossier avec le bouton.');
-    if (isInside(this.paths.serversRoot, dir)) throw new UserError('Le dossier de backup ne peut pas être dans le dossier des serveurs.', 'Choisis un autre dossier (idéalement un disque externe).');
+    if (!path.isAbsolute(dir)) throw new UserError(tx('Dossier invalide.'), tx('Choisis un dossier avec le bouton.'));
+    if (isInside(this.paths.serversRoot, dir)) throw new UserError(tx('Le dossier de backup ne peut pas être dans le dossier des serveurs.'), tx('Choisis un autre dossier (idéalement un disque externe).'));
     await fsp.mkdir(dir, { recursive: true }).catch(() => {
-      throw new UserError('Impossible d\'utiliser ce dossier.', 'Vérifie que le disque est branché et que tu peux y écrire.');
+      throw new UserError(tx('Impossible d\'utiliser ce dossier.'), tx('Vérifie que le disque est branché et que tu peux y écrire.'));
     });
     this.settings.backupsRoot = dir;
     this.backups.setRoot(dir);
@@ -744,7 +745,7 @@ export class ServerManager extends EventEmitter {
 
   async setPlayitEnabled(enabled: boolean): Promise<void> {
     if (!enabled && [...this.servers.values()].some((s) => s.network === 'playit' && this.isRunning(s.id))) {
-      throw new UserError('Un serveur utilise playit en ce moment.', 'Arrête-le ou change son mode de connexion avant de désactiver playit.');
+      throw new UserError(tx('Un serveur utilise playit en ce moment.'), tx('Arrête-le ou change son mode de connexion avant de désactiver playit.'));
     }
     this.settings.playitEnabled = enabled;
     await this.saveSettings();
@@ -796,17 +797,17 @@ export class ServerManager extends EventEmitter {
       pend.add(player);
       cfg.pendingWhitelist = [...pend].slice(0, 200);
       await this.save();
-      this.appLine(id, `${player} sera ajouté à la whitelist au prochain démarrage.`);
+      this.appLine(id, tx('{0} sera ajouté à la whitelist au prochain démarrage.', player));
       this.emit('changed');
       return;
     }
     const file = { 'whitelist-remove': 'whitelist.json', deop: 'ops.json', pardon: 'banned-players.json' }[action as 'whitelist-remove' | 'deop' | 'pardon'];
-    if (!file) throw new UserError('Le serveur doit être allumé pour cette action.', 'Démarre le serveur : il retrouvera lui-même le compte Minecraft du joueur.');
+    if (!file) throw new UserError(tx('Le serveur doit être allumé pour cette action.'), tx('Démarre le serveur : il retrouvera lui-même le compte Minecraft du joueur.'));
     const p = path.join(cfg.dir, file);
     const list = await readJson<unknown[]>(p, []);
     const kept = Array.isArray(list) ? list.filter((e) => String((e as { name?: unknown })?.name ?? '').toLowerCase() !== player.toLowerCase()) : [];
     await writeJsonAtomic(p, kept);
-    this.appLine(id, `${player} retiré de ${file}.`);
+    this.appLine(id, tx('{0} retiré de {1}.', player, file));
   }
 
   // -------------------------------------------------------------------------
@@ -822,11 +823,11 @@ export class ServerManager extends EventEmitter {
 
   async writeFile(id: string, rel: string, content: string): Promise<void> {
     const cfg = this.get(id);
-    await this.deploy(id, 'config', `Modification de ${rel.slice(0, 120)}`, 'configs', async () => {
+    await this.deploy(id, 'config', tx('Modification de {0}', rel.slice(0, 120)), 'configs', async () => {
       await writeTextFile(cfg.dir, rel, content);
-      return [`${rel.slice(0, 200)} modifié`];
+      return [tx('{0} modifié', rel.slice(0, 200))];
     }, { allowRunning: true });
-    this.appLine(id, `Fichier modifié depuis l'application : ${rel.slice(0, 200)}`);
+    this.appLine(id, tx('Fichier modifié depuis l\'application : {0}', rel.slice(0, 200)));
     if (/(^|\/)server\.properties$/.test(rel.replace(/\\/g, '/'))) await this.refreshWhitelist(cfg);
   }
 
@@ -835,7 +836,7 @@ export class ServerManager extends EventEmitter {
     const p = await readProperties(cfg.dir);
     const values: Record<string, string> = {};
     // Seuls les réglages présents dans le fichier de CETTE version de Minecraft sont proposés.
-    const fields = PROPS_FIELDS.filter((f) => p.get(f.key) !== undefined);
+    const fields = PROPS_FIELDS.filter((f) => p.get(f.key) !== undefined).map((f) => ({ ...f, label: tx(f.label), help: f.help === undefined ? undefined : tx(f.help), labels: f.labels?.map((l) => tx(l)) }));
     for (const f of fields) values[f.key] = p.get(f.key)!;
     const locked: Record<string, string> = {};
     for (const k of LOCKED_KEYS) locked[k] = p.get(k) ?? '';
@@ -847,25 +848,25 @@ export class ServerManager extends EventEmitter {
     const out: Record<string, string> = {};
     for (const [k, v] of Object.entries(values)) {
       const field = PROPS_FIELDS.find((f) => f.key === k);
-      if (field && (await readProperties(cfg.dir)).get(k) === undefined) throw new UserError(`Le réglage « ${field.label} » n'existe pas dans cette version de Minecraft.`, 'Démarre le serveur une première fois pour générer tous ses réglages.');
-      if (!field) throw new UserError(`Le réglage « ${k} » ne peut pas être modifié ici.`, 'Les réglages de sécurité sont imposés par l\'application.');
+      if (field && (await readProperties(cfg.dir)).get(k) === undefined) throw new UserError(tx('Le réglage « {0} » n\'existe pas dans cette version de Minecraft.', field.label), tx('Démarre le serveur une première fois pour générer tous ses réglages.'));
+      if (!field) throw new UserError(tx('Le réglage « {0} » ne peut pas être modifié ici.', k), tx('Les réglages de sécurité sont imposés par l\'application.'));
       out[k] = validatePropValue(field, v);
     }
     const before = await readProperties(cfg.dir);
     const changes = Object.entries(out).map(([k, v]) => `${k} : ${before.get(k) ?? '(vide)'} → ${v}`);
-    await this.deploy(id, 'config', 'Réglages du serveur', 'configs', async () => {
+    await this.deploy(id, 'config', tx('Réglages du serveur'), 'configs', async () => {
       await applyProperties(cfg.dir, out);
       return changes;
     }, { allowRunning: true });
-    this.appLine(id, this.isRunning(id) ? 'Réglages enregistrés : ils s\'appliquent au prochain redémarrage.' : 'Réglages enregistrés.');
+    this.appLine(id, this.isRunning(id) ? tx('Réglages enregistrés : ils s\'appliquent au prochain redémarrage.') : tx('Réglages enregistrés.'));
   }
 
   async setPort(id: string, port: number): Promise<void> {
     const cfg = this.get(id);
-    if (this.isRunning(id)) throw new UserError('Arrête le serveur avant de changer son port.', 'Clique sur Arrêter, puis recommence.');
-    if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new UserError('Le port doit être un nombre entre 1024 et 65535.', 'La valeur habituelle de Minecraft est 25565.');
-    if ([...this.servers.values()].some((s) => s.id !== id && s.port === port)) throw new UserError(`Le port ${port} est déjà attribué à un autre de tes serveurs.`, 'Choisis un autre port.');
-    if (!(await isPortFree(port))) throw new UserError(`Le port ${port} est déjà utilisé par un autre programme.`, 'Choisis un autre port.');
+    if (this.isRunning(id)) throw new UserError(tx('Arrête le serveur avant de changer son port.'), tx('Clique sur Arrêter, puis recommence.'));
+    if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new UserError(tx('Le port doit être un nombre entre 1024 et 65535.'), tx('La valeur habituelle de Minecraft est 25565.'));
+    if ([...this.servers.values()].some((s) => s.id !== id && s.port === port)) throw new UserError(tx('Le port {0} est déjà attribué à un autre de tes serveurs.', port), tx('Choisis un autre port.'));
+    if (!(await isPortFree(port))) throw new UserError(tx('Le port {0} est déjà utilisé par un autre programme.', port), tx('Choisis un autre port.'));
     cfg.port = port;
     await applyProperties(cfg.dir, secureDefaults(port, cfg.network));
     await this.save();
@@ -874,13 +875,13 @@ export class ServerManager extends EventEmitter {
 
   async setIcon(id: string, png: Buffer): Promise<void> {
     const cfg = this.get(id);
-    if (png.length > 512 * 1024 || !png.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) throw new UserError('Image invalide.', 'Choisis une image PNG ou JPEG.');
+    if (png.length > 512 * 1024 || !png.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) throw new UserError(tx('Image invalide.'), tx('Choisis une image PNG ou JPEG.'));
     await writeFileAtomic(path.join(cfg.dir, 'server-icon.png'), png);
-    this.appLine(id, 'Icône du serveur modifiée (visible après redémarrage).');
+    this.appLine(id, tx('Icône du serveur modifiée (visible après redémarrage).'));
   }
 
   async setRetention(n: number): Promise<void> {
-    if (!Number.isInteger(n) || n < 1 || n > 200) throw new UserError('La rétention doit être comprise entre 1 et 200 backups.', 'Choisis une valeur dans cet intervalle.');
+    if (!Number.isInteger(n) || n < 1 || n > 200) throw new UserError(tx('La rétention doit être comprise entre 1 et 200 backups.'), tx('Choisis une valeur dans cet intervalle.'));
     this.settings.retention = n;
     await this.saveSettings();
   }
@@ -907,7 +908,7 @@ export class ServerManager extends EventEmitter {
     this.alerts.set(id, list.slice(0, 1000));
     void writeJsonAtomic(path.join(this.paths.dataDir, 'anticheat', `${id}.json`), this.alerts.get(id)).catch(() => undefined);
     this.emit('alert', { serverId: id, ...a });
-    this.notify('Alerte anti-cheat', `${this.servers.get(id)?.name ?? ''} : ${a.player} — ${a.check}`, id);
+    this.notify(tx('Alerte anti-cheat'), `${this.servers.get(id)?.name ?? ''} : ${a.player} — ${a.check}`, id);
   }
 
   private async loadAlerts(id: string): Promise<{ at: string; player: string; check: string }[]> {
@@ -948,21 +949,21 @@ export class ServerManager extends EventEmitter {
     if (modded) {
       const mods = await listInstalledLocal(cfg).catch(() => [] as InstalledContent[]);
       empty.riskyMods = mods.filter((x) => MOVEMENT_COMBAT_HINTS.test(`${x.modId ?? ''} ${x.name ?? ''} ${x.file}`)).map((x) => x.name ?? x.modId ?? x.file);
-      if (empty.riskyMods.length) empty.warnings.push(`Ces mods modifient les mouvements ou les combats : un anti-cheat risque de signaler à tort des joueurs honnêtes (faux positifs) : ${empty.riskyMods.join(', ')}. Garde les sanctions en « alertes uniquement ».`);
+      if (empty.riskyMods.length) empty.warnings.push(tx('Ces mods modifient les mouvements ou les combats : un anti-cheat risque de signaler à tort des joueurs honnêtes (faux positifs) : {0}. Garde les sanctions en « alertes uniquement ».', empty.riskyMods.join(', ')));
     }
-    if (cfg.type === 'vanilla') return { ...empty, reason: 'Le serveur Vanilla n\'a ni anti-xray ni plugins : passe-le sur Paper (onglet Plugins) pour activer ces protections.' };
+    if (cfg.type === 'vanilla') return { ...empty, reason: tx('Le serveur Vanilla n\'a ni anti-xray ni plugins : passe-le sur Paper (onglet Plugins) pour activer ces protections.') };
     if (modded && !cfg.hybrid) {
       const mods = await fsp.readdir(path.join(cfg.dir, 'mods')).catch(() => [] as string[]);
       const alts: AntiCheatStatus['alternatives'] = [];
       if (cfg.type === 'fabric') {
-        alts.push({ id: 'grim-fabric', label: 'GrimAC pour Fabric', description: 'Même anti-cheat que sur Paper, en version mod. Uniquement en version alpha (pas encore stable) sur Modrinth : à tester avec prudence, en alertes seules.', installed: mods.some((f) => /^grim/i.test(f)) });
-        alts.push({ id: 'ledger', label: 'Ledger (équivalent de CoreProtect)', description: 'Mod côté serveur qui enregistre qui pose ou casse chaque bloc, avec retour arrière (commandes /ledger en jeu).', installed: mods.some((f) => /^ledger/i.test(f)) });
+        alts.push({ id: 'grim-fabric', label: tx('GrimAC pour Fabric'), description: tx('Même anti-cheat que sur Paper, en version mod. Uniquement en version alpha (pas encore stable) sur Modrinth : à tester avec prudence, en alertes seules.'), installed: mods.some((f) => /^grim/i.test(f)) });
+        alts.push({ id: 'ledger', label: tx('Ledger (équivalent de CoreProtect)'), description: tx('Mod côté serveur qui enregistre qui pose ou casse chaque bloc, avec retour arrière (commandes /ledger en jeu).'), installed: mods.some((f) => /^ledger/i.test(f)) });
       }
-      alts.push({ id: 'hybrid', label: 'Activer les plugins (serveur hybride)', description: 'Permet d\'utiliser GrimAC et CoreProtect en plugins, avec tes mods. Compatibilité non garantie : test obligatoire sur une copie du monde (onglet Plugins).', installed: false });
-      return { ...empty, alternatives: alts, reason: cfg.type === 'fabric' ? 'Serveur Fabric : l\'anti-xray de Paper n\'existe pas ici. Alternatives possibles ci-dessous.' : `Serveur ${cfg.type === 'forge' ? 'Forge' : 'NeoForge'} : aucun anti-cheat fiable n'existe en mod pour ce loader. La seule option est d'activer les plugins (serveur hybride).` };
+      alts.push({ id: 'hybrid', label: tx('Activer les plugins (serveur hybride)'), description: tx('Permet d\'utiliser GrimAC et CoreProtect en plugins, avec tes mods. Compatibilité non garantie : test obligatoire sur une copie du monde (onglet Plugins).'), installed: false });
+      return { ...empty, alternatives: alts, reason: cfg.type === 'fabric' ? tx('Serveur Fabric : l\'anti-xray de Paper n\'existe pas ici. Alternatives possibles ci-dessous.') : tx('Serveur {0} : aucun anti-cheat fiable n\'existe en mod pour ce loader. La seule option est d\'activer les plugins (serveur hybride).', cfg.type === 'forge' ? 'Forge' : 'NeoForge') };
     }
     if (cfg.hybrid) {
-      empty.warnings.unshift(`Serveur hybride (${cfg.hybrid.kind === 'arclight' ? 'Arclight' : 'Youer'}) : GrimAC et CoreProtect peuvent fonctionner, mais leur compatibilité avec les mods n'est pas garantie. CoreProtect n'enregistre pas toujours les blocs modifiés par des mods (machines, explosions moddées…). L'anti-xray de Paper n'est pas disponible.`);
+      empty.warnings.unshift(tx('Serveur hybride ({0}) : GrimAC et CoreProtect peuvent fonctionner, mais leur compatibilité avec les mods n\'est pas garantie. CoreProtect n\'enregistre pas toujours les blocs modifiés par des mods (machines, explosions moddées…). L\'anti-xray de Paper n\'est pas disponible.', cfg.hybrid.kind === 'arclight' ? 'Arclight' : 'Youer'));
     }
     const files = await findWorldConfigs(cfg.dir, await this.levelName(cfg));
     const xr = await readAntiXray(cfg.dir, files);
@@ -1000,13 +1001,13 @@ export class ServerManager extends EventEmitter {
 
   async setAntiXray(id: string, mode: 0 | 1 | 2): Promise<void> {
     const cfg = this.get(id);
-    if ((cfg.type !== 'paper' && cfg.type !== 'purpur') || cfg.hybrid) throw new UserError('L\'anti-xray intégré n\'existe que sur Paper et Purpur.', 'Passe le serveur sur Paper.');
+    if ((cfg.type !== 'paper' && cfg.type !== 'purpur') || cfg.hybrid) throw new UserError(tx('L\'anti-xray intégré n\'existe que sur Paper et Purpur.'), tx('Passe le serveur sur Paper.'));
     const files = await findWorldConfigs(cfg.dir, await this.levelName(cfg));
-    if (!files.overworld) throw new UserError('Les fichiers de configuration du monde n\'existent pas encore.', 'Démarre le serveur une première fois, arrête-le, puis réessaie.');
-    await this.deploy(id, 'anticheat', mode === 0 ? 'Désactivation de l\'anti-xray' : `Anti-xray mode ${mode}`, 'full', async () => {
+    if (!files.overworld) throw new UserError(tx('Les fichiers de configuration du monde n\'existent pas encore.'), tx('Démarre le serveur une première fois, arrête-le, puis réessaie.'));
+    await this.deploy(id, 'anticheat', mode === 0 ? tx('Désactivation de l\'anti-xray') : tx('Anti-xray mode {0}', mode), 'full', async () => {
       const ch = await applyAntiXray(cfg.dir, files, mode);
       const back = await readAntiXray(cfg.dir, files);
-      if ((back.overworld ?? -1) !== mode || (files.nether && (back.nether ?? -1) !== mode)) throw new UserError('La configuration relue ne correspond pas à ce qui a été écrit.', 'Vérifie les fichiers paper-world.yml dans l\'onglet Fichiers.');
+      if ((back.overworld ?? -1) !== mode || (files.nether && (back.nether ?? -1) !== mode)) throw new UserError(tx('La configuration relue ne correspond pas à ce qui a été écrit.'), tx('Vérifie les fichiers paper-world.yml dans l\'onglet Fichiers.'));
       cfg.anticheat = { ...cfg.anticheat, xrayAt: new Date().toISOString() };
       await this.save();
       return ch;
@@ -1021,22 +1022,22 @@ export class ServerManager extends EventEmitter {
 
   async setProtections(id: string, want: Protections): Promise<void> {
     const cfg = this.get(id);
-    await this.deploy(id, 'anticheat', 'Protections anti-triche', 'full', async () => {
+    await this.deploy(id, 'anticheat', tx('Protections anti-triche'), 'full', async () => {
       const ch = await applyProtections(cfg.dir, cfg.type, want);
       const back = await readProtections(cfg.dir, cfg.type);
       const bad = back.antiAfk.enabled !== want.antiAfk.enabled || (want.antiAfk.enabled && back.antiAfk.minutes !== Math.round(want.antiAfk.minutes)) || back.antiFly !== want.antiFly || back.secureChat !== want.secureChat || back.hideOnlinePlayers !== want.hideOnlinePlayers
         || (back.paperConfigReady && ((want.itemObfuscation !== null && back.itemObfuscation !== want.itemObfuscation) || (want.packetLimiter !== null && back.packetLimiter !== want.packetLimiter) || (want.antiSeedCracking !== null && back.antiSeedCracking !== want.antiSeedCracking)));
-      if (bad) throw new UserError('La configuration relue ne correspond pas à ce qui a été écrit.', 'Vérifie server.properties et config/ dans l\'onglet Fichiers.');
-      if (this.isRunning(id)) ch.push('Redémarre le serveur pour appliquer les changements.');
+      if (bad) throw new UserError(tx('La configuration relue ne correspond pas à ce qui a été écrit.'), tx('Vérifie server.properties et config/ dans l\'onglet Fichiers.'));
+      if (this.isRunning(id)) ch.push(tx('Redémarre le serveur pour appliquer les changements.'));
       return ch;
     });
   }
 
   async setGrimMode(id: string, mode: GrimMode, threshold: number): Promise<void> {
     const cfg = this.get(id);
-    await this.deploy(id, 'anticheat', `GrimAC : ${mode === 'alert' ? 'alertes uniquement' : `${mode} automatique`}`, 'full', async () => {
+    await this.deploy(id, 'anticheat', `GrimAC : ${mode === 'alert' ? tx('alertes uniquement') : `${mode} automatique`}`, 'full', async () => {
       const ch = await applyGrimMode(cfg.dir, mode, threshold);
-      if ((await readGrimMode(cfg.dir)) !== mode) throw new UserError('La configuration relue de GrimAC ne correspond pas.', 'Vérifie plugins/GrimAC/punishments.yml.');
+      if ((await readGrimMode(cfg.dir)) !== mode) throw new UserError(tx('La configuration relue de GrimAC ne correspond pas.'), tx('Vérifie plugins/GrimAC/punishments.yml.'));
       cfg.anticheat = { ...cfg.anticheat, grimAt: new Date().toISOString() };
       await this.save();
       return ch;
@@ -1046,9 +1047,9 @@ export class ServerManager extends EventEmitter {
   /** Commande CoreProtect (recherche ou rollback) : paramètres validés, réponse lue dans la console pendant 3 s. */
   async coreProtect(id: string, action: 'lookup' | 'rollback', params: { user?: string; time: string; radius?: string }): Promise<string[]> {
     const proc = this.procs.get(id);
-    if (!proc || proc.state !== 'running') throw new UserError('Le serveur doit être allumé.', 'Démarre le serveur pour consulter ou annuler des modifications.');
+    if (!proc || proc.state !== 'running') throw new UserError(tx('Le serveur doit être allumé.'), tx('Démarre le serveur pour consulter ou annuler des modifications.'));
     // Constaté en vrai : CoreProtect refuse une recherche sans joueur (« Please specify a user or block »).
-    if (!params.user) throw new UserError('Indique le pseudo du joueur.', 'CoreProtect a besoin d\'un joueur pour chercher ou annuler des modifications.');
+    if (!params.user) throw new UserError(tx('Indique le pseudo du joueur.'), tx('CoreProtect a besoin d\'un joueur pour chercher ou annuler des modifications.'));
     const args = coreProtectArgs(params);
     const start = proc.getLogs().length;
     proc.send(`co ${action} ${args}`);
@@ -1078,8 +1079,8 @@ export class ServerManager extends EventEmitter {
     list.unshift({ id: crypto.randomBytes(4).toString('hex'), kind, at: new Date().toISOString(), message, detail: detail.slice(0, 30) });
     cfg.securityAlerts = list.slice(0, 20);
     void this.save();
-    this.appLine(cfg.id, `ALERTE SÉCURITÉ : ${message}`);
-    this.notify('Alerte de sécurité', `${cfg.name} : ${message}`, cfg.id);
+    this.appLine(cfg.id, tx('ALERTE SÉCURITÉ : {0}', message));
+    this.notify(tx('Alerte de sécurité'), `${cfg.name} : ${message}`, cfg.id);
     this.emit('changed');
   }
 
@@ -1097,26 +1098,26 @@ export class ServerManager extends EventEmitter {
     const h = await hashLaunch(cfg.dir, launch);
     if (!cfg.launchSha256) cfg.launchSha256 = h ?? undefined; // serveur créé avant cette version : référence actuelle
     else if (h !== cfg.launchSha256) {
-      this.addSecurityAlert(cfg, 'tampered', 'Le fichier principal du serveur a été modifié depuis son installation.', [launch.kind === 'jar' ? launch.jar : launch.argsFile]);
-      throw new UserError('Démarrage bloqué : le fichier principal du serveur a été modifié depuis son installation (logiciel malveillant ou modification manuelle).', 'Réinstalle la version (onglet Gestion › Version) ou restaure un backup. Si c\'est toi qui l\'as remplacé, accepte la modification dans l\'alerte de l\'Aperçu.');
+      this.addSecurityAlert(cfg, 'tampered', tx('Le fichier principal du serveur a été modifié depuis son installation.'), [launch.kind === 'jar' ? launch.jar : launch.argsFile]);
+      throw new UserError(tx('Démarrage bloqué : le fichier principal du serveur a été modifié depuis son installation (logiciel malveillant ou modification manuelle).'), tx('Réinstalle la version (onglet Gestion › Version) ou restaure un backup. Si c\'est toi qui l\'as remplacé, accepte la modification dans l\'alerte de l\'Aperçu.'));
     }
     // bibliothèques (Fabric/Forge/NeoForge) vérifiées aussi. Ancien serveur : référence prise au 1er démarrage.
     const libs = await hashArgsLibraries(cfg.dir, launch);
     if (libs && !cfg.libsSha256) cfg.libsSha256 = libs;
     else if (libs !== (cfg.libsSha256 ?? null)) {
-      this.addSecurityAlert(cfg, 'tampered', 'Des bibliothèques du serveur (dossier libraries) ont été modifiées depuis leur installation.', ['libraries/']);
-      throw new UserError('Démarrage bloqué : des bibliothèques du serveur ont été modifiées depuis leur installation.', 'Réinstalle la version (onglet Gestion › Version) ou restaure un backup.');
+      this.addSecurityAlert(cfg, 'tampered', tx('Des bibliothèques du serveur (dossier libraries) ont été modifiées depuis leur installation.'), ['libraries/']);
+      throw new UserError(tx('Démarrage bloqué : des bibliothèques du serveur ont été modifiées depuis leur installation.'), tx('Réinstalle la version (onglet Gestion › Version) ou restaure un backup.'));
     }
     const snap = await contentSnapshot(cfg.dir);
     if (!cfg.contentSnapshot) cfg.contentSnapshot = snap;
     else {
       const d = diffSnapshot(cfg.contentSnapshot, snap);
       if (d.changed.length) {
-        this.addSecurityAlert(cfg, 'content-changed', 'Des mods ou plugins ont été MODIFIÉS en dehors de l\'application.', d.changed);
-        throw new UserError('Démarrage bloqué : des fichiers de mods ou plugins ont été modifiés en dehors de l\'application.', 'Un mod malveillant peut en modifier d\'autres. Restaure un backup, ou accepte la modification dans l\'alerte de l\'Aperçu si c\'est toi.');
+        this.addSecurityAlert(cfg, 'content-changed', tx('Des mods ou plugins ont été MODIFIÉS en dehors de l\'application.'), d.changed);
+        throw new UserError(tx('Démarrage bloqué : des fichiers de mods ou plugins ont été modifiés en dehors de l\'application.'), tx('Un mod malveillant peut en modifier d\'autres. Restaure un backup, ou accepte la modification dans l\'alerte de l\'Aperçu si c\'est toi.'));
       }
       if (d.added.length) {
-        this.addSecurityAlert(cfg, 'content-changed', 'Des mods ou plugins ont été ajoutés en dehors de l\'application (sans vérification).', d.added);
+        this.addSecurityAlert(cfg, 'content-changed', tx('Des mods ou plugins ont été ajoutés en dehors de l\'application (sans vérification).'), d.added);
         cfg.contentSnapshot = { ...cfg.contentSnapshot, ...Object.fromEntries(d.added.map((k) => [k, snap[k]!])) };
       }
       // Fichiers retirés à la main : simple mise à jour de la référence.
@@ -1136,7 +1137,7 @@ export class ServerManager extends EventEmitter {
     const fresh = ops.filter((o) => !known.has(o));
     if (fresh.length) {
       cfg.knownOps = [...known, ...fresh];
-      this.addSecurityAlert(cfg, 'new-op', `Nouvel opérateur ajouté sans passer par l'application : ${fresh.join(', ')}.`, fresh);
+      this.addSecurityAlert(cfg, 'new-op', tx('Nouvel opérateur ajouté sans passer par l\'application : {0}.', fresh.join(', ')), fresh);
     }
   }
 
@@ -1194,9 +1195,9 @@ export class ServerManager extends EventEmitter {
    */
   async testHybrid(id: string, key: string): Promise<HybridTestResult> {
     const cfg = this.get(id);
-    if (this.isRunning(id)) throw new UserError('Arrête le serveur avant le test : il faut copier le monde dans un état cohérent.', 'Clique sur Arrêter, puis recommence.');
+    if (this.isRunning(id)) throw new UserError(tx('Arrête le serveur avant le test : il faut copier le monde dans un état cohérent.'), tx('Clique sur Arrêter, puis recommence.'));
     const build = await resolveHybrid(cfg.type, cfg.mcVersion, key).catch((e) => {
-      throw new UserError('Cette version hybride n\'est plus disponible.', `Actualise la liste des options (${(e as Error).message}).`);
+      throw new UserError(tx('Cette version hybride n\'est plus disponible.'), tx('Actualise la liste des options ({0}).', (e as Error).message));
     });
     return this.exclusive(id, async () => {
       const work = path.join(this.paths.serversRoot, '.travail', `test-hybride-${crypto.randomBytes(4).toString('hex')}`);
@@ -1205,23 +1206,23 @@ export class ServerManager extends EventEmitter {
       let ok = false;
       this.setStatus(id, 'installing');
       try {
-        this.progress(id, 'Copie du serveur et du monde pour le test', null);
+        this.progress(id, tx('Copie du serveur et du monde pour le test'), null);
         await copyDir(cfg.dir, work, isExcluded);
         const jar = `${build.kind}-server.jar`;
-        this.progress(id, `Téléchargement de ${build.kind === 'arclight' ? 'Arclight' : 'Youer'}`, 0);
-        await downloadFile({ url: build.url, dest: path.join(work, jar), expected: { algo: 'sha256', value: build.sha256 }, expectedSize: build.size ?? undefined, maxBytes: 300 * 1024 * 1024, onProgress: (r) => this.progress(id, 'Téléchargement de l\'hybride', r) });
+        this.progress(id, tx('Téléchargement de {0}', build.kind === 'arclight' ? 'Arclight' : 'Youer'), 0);
+        await downloadFile({ url: build.url, dest: path.join(work, jar), expected: { algo: 'sha256', value: build.sha256 }, expectedSize: build.size ?? undefined, maxBytes: 300 * 1024 * 1024, onProgress: (r) => this.progress(id, tx('Téléchargement de l\'hybride'), r) });
         const taken = new Set([...this.servers.values()].map((s) => s.port));
         const port = await findFreePort(taken, 25700, 25799);
         await applyProperties(work, secureDefaults(port, 'localhost'));
         if (build.kind === 'youer') await hardenYouer(work);
         const javaExe = await this.java.ensure(cfg.javaMajor, (s, r) => this.progress(id, s, r));
-        this.progress(id, 'Démarrage de test (le premier démarrage d\'un hybride peut prendre plusieurs minutes)', null);
-        this.appLine(id, `[test hybride] Démarrage de ${build.kind} ${build.version} sur une COPIE du serveur (port ${port}, ce PC uniquement).`);
+        this.progress(id, tx('Démarrage de test (le premier démarrage d\'un hybride peut prendre plusieurs minutes)'), null);
+        this.appLine(id, tx('[test hybride] Démarrage de {0} {1} sur une COPIE du serveur (port {2}, ce PC uniquement).', build.kind, build.version, port));
         const proc = new ServerProcess(`${id}`);
         proc.on('line', (l: LogLine) => {
           tail.push(l.text);
           if (tail.length > 60) tail.shift();
-          if (/ERROR|Exception|FATAL|Done \(|Enabling/.test(l.text)) this.appLine(id, `[test hybride] ${l.text.slice(0, 300)}`);
+          if (/ERROR|Exception|FATAL|Done \(|Enabling/.test(l.text)) this.appLine(id, tx('[test hybride] {0}', l.text.slice(0, 300)));
         });
         proc.start(javaExe, [`-Xms${Math.min(1024, cfg.ramMb)}M`, `-Xmx${cfg.ramMb}M`, '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dlog4j2.formatMsgNoLookups=true', '-jar', jar, 'nogui'], work);
         const ready = await Promise.race([
@@ -1237,7 +1238,7 @@ export class ServerManager extends EventEmitter {
         const result: HybridTestResult = { key, ok, seconds: Math.round((Date.now() - t0) / 1000), pluginsDir: await pathExists(path.join(work, 'plugins')), tail: tail.slice(-40), at: new Date().toISOString() };
         cfg.hybridTest = result;
         await this.save();
-        this.appLine(id, ok ? `[test hybride] Réussi en ${result.seconds} s : le serveur démarre avec tes mods et le monde copié.` : '[test hybride] ÉCHEC : le serveur n\'a pas démarré. Regarde les dernières lignes dans l\'onglet Plugins.');
+        this.appLine(id, ok ? tx('[test hybride] Réussi en {0} s : le serveur démarre avec tes mods et le monde copié.', result.seconds) : tx('[test hybride] ÉCHEC : le serveur n\'a pas démarré. Regarde les dernières lignes dans l\'onglet Plugins.'));
         return result;
       } finally {
         await rmrf(work);
@@ -1251,17 +1252,17 @@ export class ServerManager extends EventEmitter {
     const cfg = this.get(id);
     const t = cfg.hybridTest;
     if (!t || t.key !== key || !t.ok || Date.now() - Date.parse(t.at) > 7 * 24 * 3600_000) {
-      throw new UserError('Teste d\'abord cette version hybride sur une copie du monde.', 'Clique sur « Tester sur une copie » : ton vrai serveur n\'est pas touché pendant le test.');
+      throw new UserError(tx('Teste d\'abord cette version hybride sur une copie du monde.'), tx('Clique sur « Tester sur une copie » : ton vrai serveur n\'est pas touché pendant le test.'));
     }
     const build = await resolveHybrid(cfg.type, cfg.mcVersion, key);
     const jar = `${build.kind}-server.jar`;
-    await this.deploy(id, 'hybrid', `Activation des plugins avec ${build.kind === 'arclight' ? 'Arclight' : 'Youer'} ${build.version}`, 'full', async () => {
+    await this.deploy(id, 'hybrid', tx('Activation des plugins avec {0} {1}', build.kind === 'arclight' ? 'Arclight' : 'Youer', build.version), 'full', async () => {
       await downloadFile({ url: build.url, dest: path.join(cfg.dir, jar), expected: { algo: 'sha256', value: build.sha256 }, expectedSize: build.size ?? undefined, maxBytes: 300 * 1024 * 1024 });
       await fsp.mkdir(path.join(cfg.dir, 'plugins'), { recursive: true });
       cfg.hybrid = { kind: build.kind, version: build.version, sha256: build.sha256, jar, previousLaunch: cfg.hybrid?.previousLaunch ?? cfg.launch, previousSha: cfg.hybrid?.previousSha ?? cfg.launchSha256 ?? null };
       cfg.launch = { kind: 'jar', jar };
       await this.save();
-      return [`+ ${jar} (SHA-256 ${build.sha256.slice(0, 12)}… vérifié)`, 'dossier plugins/ activé'];
+      return [tx('+ {0} (SHA-256 {1}… vérifié)', jar, build.sha256.slice(0, 12)), tx('dossier plugins/ activé')];
     });
   }
 
@@ -1269,13 +1270,13 @@ export class ServerManager extends EventEmitter {
     const cfg = this.get(id);
     if (!cfg.hybrid) return;
     const h = cfg.hybrid;
-    await this.deploy(id, 'hybrid', `Désactivation de ${h.kind === 'arclight' ? 'Arclight' : 'Youer'}`, 'full', async () => {
+    await this.deploy(id, 'hybrid', tx('Désactivation de {0}', h.kind === 'arclight' ? 'Arclight' : 'Youer'), 'full', async () => {
       cfg.launch = h.previousLaunch;
       cfg.hybrid = null;
       cfg.launchSha256 = h.previousSha ?? undefined;
       await fsp.rm(path.join(cfg.dir, h.jar), { force: true });
       await this.save();
-      return [`- ${h.jar}`, 'retour au lancement d\'origine (le dossier plugins/ est conservé mais ignoré)'];
+      return [`- ${h.jar}`, tx('retour au lancement d\'origine (le dossier plugins/ est conservé mais ignoré)')];
     });
   }
 
@@ -1291,20 +1292,20 @@ export class ServerManager extends EventEmitter {
 
   async changeVersion(id: string, type: CreateServerInput['type'], mc: string, loader: string | null): Promise<void> {
     const cfg = this.get(id);
-    if (cfg.hybrid) throw new UserError('Désactive d\'abord les plugins (serveur hybride) avant de changer de version.', 'L\'hybride est lié à une version précise de Minecraft et du loader.');
+    if (cfg.hybrid) throw new UserError(tx('Désactive d\'abord les plugins (serveur hybride) avant de changer de version.'), tx('L\'hybride est lié à une version précise de Minecraft et du loader.'));
     if (!ServerManager.allowedTypeChange(cfg.type, type)) {
-      throw new UserError(`Passer de ${cfg.type} à ${type} n'est pas pris en charge sur un serveur existant.`, 'Crée un nouveau serveur de ce type (tu peux y importer ta map).');
+      throw new UserError(tx('Passer de {0} à {1} n\'est pas pris en charge sur un serveur existant.', cfg.type, type), tx('Crée un nouveau serveur de ce type (tu peux y importer ta map).'));
     }
     assertVersionString(mc);
     if (loader !== null) assertVersionString(loader);
     if (compareVersions(mc, cfg.mcVersion) < 0) {
       if (type !== cfg.type) {
-        throw new UserError(`${type} n'existe pas encore pour Minecraft ${cfg.mcVersion} (ton serveur) : la version la plus récente proposée est ${mc}.`, `Attends que ${type} sorte pour ${cfg.mcVersion} (souvent quelques jours ou semaines après Mojang), ou passe sur Paper s'il est déjà à jour.`);
+        throw new UserError(tx('{0} n\'existe pas encore pour Minecraft {1} (ton serveur) : la version la plus récente proposée est {2}.', type, cfg.mcVersion, mc), tx('Attends que {0} sorte pour {1} (souvent quelques jours ou semaines après Mojang), ou passe sur Paper s\'il est déjà à jour.', type, cfg.mcVersion));
       }
-      throw new UserError(`Revenir de Minecraft ${cfg.mcVersion} à ${mc} n'est pas possible : un monde ne peut pas être rétrogradé sans risque de corruption.`, 'Pour revenir en arrière, restaure un backup fait avant la mise à jour (onglet Monde).');
+      throw new UserError(tx('Revenir de Minecraft {0} à {1} n\'est pas possible : un monde ne peut pas être rétrogradé sans risque de corruption.', cfg.mcVersion, mc), tx('Pour revenir en arrière, restaure un backup fait avant la mise à jour (onglet Monde).'));
     }
     const r = await resolveInstall(type, mc, loader);
-    const summary = `Passage de ${cfg.type} ${cfg.mcVersion}${cfg.loaderVersion ? ` (${cfg.loaderVersion})` : ''} à ${type} ${r.mcVersion}${r.loaderVersion ? ` (${r.loaderVersion})` : ''}`;
+    const summary = tx('Passage de {0} {1}{2} à {3} {4}{5}', cfg.type, cfg.mcVersion, cfg.loaderVersion ? ` (${cfg.loaderVersion})` : '', type, r.mcVersion, r.loaderVersion ? ` (${r.loaderVersion})` : '');
     await this.deploy(id, 'version', summary, 'full', async () => {
       const next: ServerConfig = { ...cfg, type, mcVersion: r.mcVersion, loaderVersion: r.loaderVersion, javaMajor: r.javaMajor };
       await this.installBinaries(next, r);
@@ -1321,8 +1322,8 @@ export class ServerManager extends EventEmitter {
   private ctxFor(cfg: ServerConfig, kind?: 'mod' | 'plugin'): { kind: 'mod' | 'plugin'; hybrid: 'arclight' | 'youer' | null } {
     const native = contentKind(cfg.type);
     const k = kind ?? native;
-    if (!k) throw new UserError('Ce type de serveur n\'accepte ni mods ni plugins.', 'Passe sur Paper pour utiliser des plugins.');
-    if (k !== native && !(k === 'plugin' && cfg.hybrid)) throw new UserError('Ce serveur n\'accepte pas ce type de contenu.', k === 'plugin' ? 'Active les plugins (serveur hybride) dans l\'onglet Plugins.' : 'Les mods demandent un serveur Fabric, Forge ou NeoForge.');
+    if (!k) throw new UserError(tx('Ce type de serveur n\'accepte ni mods ni plugins.'), tx('Passe sur Paper pour utiliser des plugins.'));
+    if (k !== native && !(k === 'plugin' && cfg.hybrid)) throw new UserError(tx('Ce serveur n\'accepte pas ce type de contenu.'), k === 'plugin' ? tx('Active les plugins (serveur hybride) dans l\'onglet Plugins.') : tx('Les mods demandent un serveur Fabric, Forge ou NeoForge.'));
     return { kind: k, hybrid: cfg.hybrid?.kind ?? null };
   }
 
@@ -1356,14 +1357,14 @@ export class ServerManager extends EventEmitter {
     const cfg = this.get(id);
     const ctx = this.ctxFor(cfg, kind);
     const plan = await this.contentPlan(id, projectId, ctx.kind);
-    if (plan.missingDeps.length) throw new UserError(`« ${plan.main.title} » a besoin d'autres mods/plugins introuvables pour cette version.`, 'Choisis une autre version de Minecraft ou un autre mod/plugin.');
-    if (plan.conflicts.length) throw new UserError(`« ${plan.main.title} » est incompatible avec : ${plan.conflicts.join(', ')}.`, 'Supprime d\'abord le contenu incompatible.');
+    if (plan.missingDeps.length) throw new UserError(tx('« {0} » a besoin d\'autres mods/plugins introuvables pour cette version.', plan.main.title), tx('Choisis une autre version de Minecraft ou un autre mod/plugin.'));
+    if (plan.conflicts.length) throw new UserError(tx('« {0} » est incompatible avec : {1}.', plan.main.title, plan.conflicts.join(', ')), tx('Supprime d\'abord le contenu incompatible.'));
     const kindLabel = ctx.kind;
-    await this.deploy(id, 'mod-add', `Ajout du ${kindLabel} ${plan.main.title} ${plan.main.versionNumber}`, 'full', async () => {
+    await this.deploy(id, 'mod-add', tx('Ajout du {0} {1} {2}', kindLabel, plan.main.title, plan.main.versionNumber), 'full', async () => {
       const changes: string[] = [];
       for (const v of [...plan.deps, plan.main]) {
         await downloadContent(cfg.dir, cfg.type, v, ctx);
-        changes.push(`+ ${v.filename} (${v.title} ${v.versionNumber}, SHA-512 vérifié)`);
+        changes.push(tx('+ {0} ({1} {2}, SHA-512 vérifié)', v.filename, v.title, v.versionNumber));
       }
       return changes;
     });
@@ -1384,10 +1385,10 @@ export class ServerManager extends EventEmitter {
   }
 
   private contentPath(cfg: ServerConfig, file: string, kind?: 'mod' | 'plugin'): string {
-    if (!/^[A-Za-z0-9 ._+()[\]-]{1,120}\.jar(\.disabled)?$/.test(file)) throw new UserError('Fichier invalide.', 'Choisis un fichier dans la liste.');
+    if (!/^[A-Za-z0-9 ._+()[\]-]{1,120}\.jar(\.disabled)?$/.test(file)) throw new UserError(tx('Fichier invalide.'), tx('Choisis un fichier dans la liste.'));
     const dir = path.join(cfg.dir, contentDir(cfg.type, this.ctxFor(cfg, kind)));
     const p = path.join(dir, file);
-    if (!isInside(dir, p)) throw new UserError('Fichier invalide.', 'Choisis un fichier dans la liste.');
+    if (!isInside(dir, p)) throw new UserError(tx('Fichier invalide.'), tx('Choisis un fichier dans la liste.'));
     return p;
   }
 
@@ -1398,21 +1399,21 @@ export class ServerManager extends EventEmitter {
     const items = await listInstalled(cfg.dir, cfg.type, ctx);
     const ups = await findUpdates(items.filter((i) => i.file === file), cfg.type, cfg.mcVersion, ctx);
     const u = ups[file];
-    if (!u) throw new UserError('Aucune mise à jour disponible pour ce fichier.', 'Actualise la liste.');
-    await this.deploy(id, 'mod-update', `Mise à jour de ${u.title} → ${u.versionNumber}`, 'full', async () => {
+    if (!u) throw new UserError(tx('Aucune mise à jour disponible pour ce fichier.'), tx('Actualise la liste.'));
+    await this.deploy(id, 'mod-update', tx('Mise à jour de {0} → {1}', u.title, u.versionNumber), 'full', async () => {
       await downloadContent(cfg.dir, cfg.type, u, ctx);
       await fsp.rm(p, { force: true });
-      return [`- ${file}`, `+ ${u.filename} (SHA-512 vérifié)`];
+      return [`- ${file}`, tx('+ {0} (SHA-512 vérifié)', u.filename)];
     });
   }
 
   async contentRemove(id: string, file: string, kind?: 'mod' | 'plugin'): Promise<void> {
     const cfg = this.get(id);
     const p = this.contentPath(cfg, file, kind);
-    if (!(await pathExists(p))) throw new UserError('Fichier introuvable.', 'Actualise la liste.');
-    await this.deploy(id, 'mod-remove', `Suppression de ${file}`, 'full', async () => {
+    if (!(await pathExists(p))) throw new UserError(tx('Fichier introuvable.'), tx('Actualise la liste.'));
+    await this.deploy(id, 'mod-remove', tx('Suppression de {0}', file), 'full', async () => {
       await fsp.rm(p, { force: true });
-      return [`- ${file}${this.ctxFor(cfg, kind).kind === 'plugin' ? ' (son dossier de données est conservé)' : ''}`];
+      return [`- ${file}${this.ctxFor(cfg, kind).kind === 'plugin' ? tx(' (son dossier de données est conservé)') : ''}`];
     });
     this.crashSuspects.delete(id);
   }
@@ -1422,8 +1423,8 @@ export class ServerManager extends EventEmitter {
     const p = this.contentPath(cfg, file, kind);
     const target = enable ? p.replace(/\.disabled$/, '') : p.endsWith('.disabled') ? p : `${p}.disabled`;
     if (target === p) return;
-    if (await pathExists(target)) throw new UserError('Un fichier du même nom existe déjà.', 'Supprime le doublon d\'abord.');
-    await this.deploy(id, 'mod-toggle', `${enable ? 'Réactivation' : 'Désactivation'} de ${file.replace(/\.disabled$/, '')}`, 'full', async () => {
+    if (await pathExists(target)) throw new UserError(tx('Un fichier du même nom existe déjà.'), tx('Supprime le doublon d\'abord.'));
+    await this.deploy(id, 'mod-toggle', `${enable ? tx('Réactivation') : tx('Désactivation')} de ${file.replace(/\.disabled$/, '')}`, 'full', async () => {
       await fsp.rename(p, target);
       return [`${path.basename(p)} → ${path.basename(target)}`];
     });
@@ -1443,28 +1444,28 @@ export class ServerManager extends EventEmitter {
     opts: { allowRunning?: boolean; locked?: boolean } = {},
   ): Promise<DeploymentRecord> {
     const cfg = this.get(id);
-    if (!opts.allowRunning && this.isRunning(id)) throw new UserError('Arrête le serveur avant ce changement.', 'Clique sur Arrêter, puis recommence : un backup sera fait automatiquement avant.');
+    if (!opts.allowRunning && this.isRunning(id)) throw new UserError(tx('Arrête le serveur avant ce changement.'), tx('Clique sur Arrêter, puis recommence : un backup sera fait automatiquement avant.'));
     const run = async (): Promise<DeploymentRecord> => {
       const prev = this.status.get(id) ?? 'stopped';
       if (!this.isRunning(id)) this.setStatus(id, 'backing-up');
       try {
         let before: BackupMeta;
         try {
-          before = await this.backups.create(cfg, { kind: 'deployment', label: `Avant : ${summary}`, proc: null, scope, onProgress: (s, r) => this.progress(id, `Backup avant changement — ${s}`, r) });
+          before = await this.backups.create(cfg, { kind: 'deployment', label: `Avant : ${summary}`, proc: null, scope, onProgress: (s, r) => this.progress(id, tx('Backup avant changement — {0}', s), r) });
         } catch (e) {
-          throw new UserError(`Changement annulé : le backup de sécurité a échoué (${(e as Error).message}).`, 'Règle le problème de backup (disque branché, place libre) puis réessaie. Rien n\'a été modifié.');
+          throw new UserError(tx('Changement annulé : le backup de sécurité a échoué ({0}).', (e as Error).message), tx('Règle le problème de backup (disque branché, place libre) puis réessaie. Rien n\'a été modifié.'));
         }
         let changes: string[];
         try {
           changes = await apply();
         } catch (e) {
           await this.deployLog.add(id, { kind, summary, changes: [], before: before.id, after: null, scope, status: 'failed', startCheck: 'n/a', sizeBytes: before.sizeBytes, note: '', error: (e as Error).message.slice(0, 300) });
-          this.appLine(id, `Le changement « ${summary} » a échoué. Tu peux revenir à l'état d'avant en un clic (onglet Monde › Déploiements).`);
+          this.appLine(id, tx('Le changement « {0} » a échoué. Tu peux revenir à l\'état d\'avant en un clic (onglet Monde › Déploiements).', summary));
           throw e;
         }
         let after: BackupMeta | null = null;
         try {
-          after = await this.backups.create(cfg, { kind: 'deployment', label: `Après : ${summary}`, proc: null, scope, onProgress: (s, r) => this.progress(id, `Point de sauvegarde — ${s}`, r) });
+          after = await this.backups.create(cfg, { kind: 'deployment', label: tx('Après : {0}', summary), proc: null, scope, onProgress: (s, r) => this.progress(id, tx('Point de sauvegarde — {0}', s), r) });
         } catch (e) {
           this.hooks.log(`point de sauvegarde après déploiement: ${describeForLog(e)}`);
         }
@@ -1482,10 +1483,10 @@ export class ServerManager extends EventEmitter {
 
   private async creationPoint(cfg: ServerConfig): Promise<void> {
     // Création : pas de backup avant (rien à sauvegarder), seulement un point de sauvegarde après.
-    const after = await this.backups.create(cfg, { kind: 'deployment', label: 'Création du serveur', proc: null, onProgress: (s, r) => this.progress(cfg.id, `Point de sauvegarde — ${s}`, r) });
+    const after = await this.backups.create(cfg, { kind: 'deployment', label: tx('Création du serveur'), proc: null, onProgress: (s, r) => this.progress(cfg.id, tx('Point de sauvegarde — {0}', s), r) });
     await this.deployLog.add(cfg.id, {
       kind: 'creation',
-      summary: `Création (${cfg.type} ${cfg.mcVersion}${cfg.loaderVersion ? ` / ${cfg.loaderVersion}` : ''}, Java ${cfg.javaMajor})`,
+      summary: tx('Création ({0} {1}{2}, Java {3})', cfg.type, cfg.mcVersion, cfg.loaderVersion ? ` / ${cfg.loaderVersion}` : '', cfg.javaMajor),
       changes: [],
       before: null,
       after: after.id,
@@ -1511,8 +1512,8 @@ export class ServerManager extends EventEmitter {
   async rollback(id: string, depId: string): Promise<void> {
     const cfg = this.get(id);
     const rec = await this.deployLog.get(id, depId);
-    if (!rec || !rec.before) throw new UserError('Ce déploiement n\'a pas d\'état précédent à restaurer.', 'Choisis un autre déploiement ou un backup.');
-    if (this.isRunning(id)) throw new UserError('Arrête le serveur avant de revenir en arrière.', 'Clique sur Arrêter, puis recommence.');
+    if (!rec || !rec.before) throw new UserError(tx('Ce déploiement n\'a pas d\'état précédent à restaurer.'), tx('Choisis un autre déploiement ou un backup.'));
+    if (this.isRunning(id)) throw new UserError(tx('Arrête le serveur avant de revenir en arrière.'), tx('Clique sur Arrêter, puis recommence.'));
     if (rec.scope === 'full') {
       await this.restore(id, rec.before);
     } else {
@@ -1522,7 +1523,7 @@ export class ServerManager extends EventEmitter {
     for (const d of await this.deployLog.list(id)) {
       if (d.id === depId || (rec.scope === 'full' && d.at >= rec.at && d.status === 'ok')) await this.deployLog.update(id, d.id, { status: 'rolled-back' });
     }
-    this.appLine(id, `Retour à l'état d'avant « ${rec.summary} » effectué.`);
+    this.appLine(id, tx('Retour à l\'état d\'avant « {0} » effectué.', rec.summary));
     this.emit('changed');
     void cfg;
   }
@@ -1530,17 +1531,17 @@ export class ServerManager extends EventEmitter {
   /** Restauration partielle : monde seul, mods seuls ou configs seules (backup de l'état actuel avant). */
   async restorePartial(id: string, backupId: string, parts: BackupPart[]): Promise<number> {
     const cfg = this.get(id);
-    if (this.isRunning(id)) throw new UserError('Arrête le serveur avant de restaurer.', 'Clique sur Arrêter, puis recommence.');
-    if (parts.length === 0 || parts.some((p) => !['world', 'mods', 'configs'].includes(p))) throw new UserError('Choisis ce qu\'il faut restaurer.', 'Monde, mods/plugins ou configs.');
+    if (this.isRunning(id)) throw new UserError(tx('Arrête le serveur avant de restaurer.'), tx('Clique sur Arrêter, puis recommence.'));
+    if (parts.length === 0 || parts.some((p) => !['world', 'mods', 'configs'].includes(p))) throw new UserError(tx('Choisis ce qu\'il faut restaurer.'), tx('Monde, mods/plugins ou configs.'));
     const meta = await this.backups.get(id, backupId);
-    if ((meta.scope ?? 'full') === 'configs' && parts.some((p) => p !== 'configs')) throw new UserError('Ce backup ne contient que les configurations.', 'Choisis un backup complet pour restaurer le monde ou les mods.');
+    if ((meta.scope ?? 'full') === 'configs' && parts.some((p) => p !== 'configs')) throw new UserError(tx('Ce backup ne contient que les configurations.'), tx('Choisis un backup complet pour restaurer le monde ou les mods.'));
     return this.exclusive(id, async () => {
       this.setStatus(id, 'restoring');
       try {
         try {
-          await this.backups.create(cfg, { kind: 'before-restore', label: 'Avant restauration partielle', proc: null, scope: parts.every((p) => p === 'configs') ? 'configs' : 'full', onProgress: (s, r) => this.progress(id, s, r) });
+          await this.backups.create(cfg, { kind: 'before-restore', label: tx('Avant restauration partielle'), proc: null, scope: parts.every((p) => p === 'configs') ? 'configs' : 'full', onProgress: (s, r) => this.progress(id, s, r) });
         } catch (e) {
-          throw new UserError(`Restauration annulée : le backup de l'état actuel a échoué (${(e as Error).message}).`, 'Règle le problème de backup puis réessaie. Rien n\'a été modifié.');
+          throw new UserError(tx('Restauration annulée : le backup de l\'état actuel a échoué ({0}).', (e as Error).message), tx('Règle le problème de backup puis réessaie. Rien n\'a été modifié.'));
         }
         const n = await restorePartialFrom(this.backups, meta, cfg.dir, parts, path.join(this.paths.serversRoot, '.travail'), (s, r) => this.progress(id, s, r));
         await applyProperties(cfg.dir, secureDefaults(cfg.port, cfg.network));
@@ -1550,7 +1551,7 @@ export class ServerManager extends EventEmitter {
           cfg.lastReadyAt = undefined;
           await this.save();
         }
-        this.appLine(id, `Restauration partielle (${parts.join(', ')}) : ${n} fichier(s) remis.`);
+        this.appLine(id, tx('Restauration partielle ({0}) : {1} fichier(s) remis.', parts.join(', '), n));
         return n;
       } finally {
         this.setStatus(id, 'stopped');
@@ -1567,33 +1568,33 @@ export class ServerManager extends EventEmitter {
       await this.applyRetention(cfg.id);
       return meta;
     } catch (e) {
-      throw new UserError(`Import annulé : le backup de sécurité a échoué (${(e as Error).message}).`, 'Règle le problème de backup (disque, place libre) puis réessaie. Rien n\'a été modifié.');
+      throw new UserError(tx('Import annulé : le backup de sécurité a échoué ({0}).', (e as Error).message), tx('Règle le problème de backup (disque, place libre) puis réessaie. Rien n\'a été modifié.'));
     }
   }
 
   private async extractToStaging(cfg: ServerConfig, zip: string): Promise<string> {
     const work = path.join(this.paths.serversRoot, '.travail', `import-${crypto.randomBytes(4).toString('hex')}`);
     await rmrf(work);
-    this.progress(cfg.id, 'Extraction protégée de l\'archive', 0);
-    await extractZipSafe(zip, work, undefined, (r) => this.progress(cfg.id, 'Extraction protégée de l\'archive', r));
+    this.progress(cfg.id, tx('Extraction protégée de l\'archive'), 0);
+    await extractZipSafe(zip, work, undefined, (r) => this.progress(cfg.id, tx('Extraction protégée de l\'archive'), r));
     return work;
   }
 
   async importMap(id: string, zip: string): Promise<string> {
     const cfg = this.get(id);
-    if (this.isRunning(id)) throw new UserError('Arrête le serveur avant d\'importer une map.', 'Clique sur Arrêter, puis recommence.');
+    if (this.isRunning(id)) throw new UserError(tx('Arrête le serveur avant d\'importer une map.'), tx('Clique sur Arrêter, puis recommence.'));
     return this.exclusive(id, async () => {
       this.setStatus(id, 'restoring');
       let work: string | null = null;
       try {
-        await this.backupBeforeImport(cfg, 'Avant import de map');
+        await this.backupBeforeImport(cfg, tx('Avant import de map'));
         work = await this.extractToStaging(cfg, zip);
         const found = await findWorldRoot(work);
-        if (!found) throw new UserError('Aucun monde Minecraft trouvé dans cette archive (pas de fichier level.dat).', 'Choisis le .zip d\'un dossier de sauvegarde Minecraft.');
+        if (!found) throw new UserError(tx('Aucun monde Minecraft trouvé dans cette archive (pas de fichier level.dat).'), tx('Choisis le .zip d\'un dossier de sauvegarde Minecraft.'));
         const level = ((await readProperties(cfg.dir)).get('level-name') || 'world').replace(/[^A-Za-z0-9_\- ]/g, '') || 'world';
         for (const d of [level, `${level}_nether`, `${level}_the_end`]) await rmrf(path.join(cfg.dir, d));
         await copyDir(found, path.join(cfg.dir, level), isExcluded);
-        this.appLine(id, `Map importée dans « ${level} ». L'ancien monde est dans le backup « Avant import de map ».`);
+        this.appLine(id, tx('Map importée dans « {0} ». L\'ancien monde est dans le backup « Avant import de map ».', level));
         return level;
       } finally {
         if (work) await rmrf(work);
@@ -1608,9 +1609,9 @@ export class ServerManager extends EventEmitter {
    */
   async importPack(id: string, zip: string): Promise<{ copied: number; skipped: string[] }> {
     const cfg = this.get(id);
-    if (this.isRunning(id)) throw new UserError('Arrête le serveur avant d\'importer un server pack.', 'Clique sur Arrêter, puis recommence.');
+    if (this.isRunning(id)) throw new UserError(tx('Arrête le serveur avant d\'importer un server pack.'), tx('Clique sur Arrêter, puis recommence.'));
     let result = { copied: 0, skipped: [] as string[] };
-    await this.deploy(id, 'pack', `Import du server pack ${path.basename(zip).slice(0, 80)}`, 'full', async () => {
+    await this.deploy(id, 'pack', tx('Import du server pack {0}', path.basename(zip).slice(0, 80)), 'full', async () => {
       let work: string | null = null;
       try {
         work = await this.extractToStaging(cfg, zip);
@@ -1636,9 +1637,9 @@ export class ServerManager extends EventEmitter {
             skipped.push(e.name);
           }
         }
-        this.appLine(id, `Server pack importé : ${copied} fichier(s) copié(s).${skipped.length ? ` Ignorés par sécurité ou inutiles : ${skipped.slice(0, 20).join(', ')}.` : ''}`);
+        this.appLine(id, tx('Server pack importé : {0} fichier(s) copié(s).{1}', copied, skipped.length ? tx(' Ignorés par sécurité ou inutiles : {0}.', skipped.slice(0, 20).join(', ')) : ''));
         result = { copied, skipped };
-        return [`${copied} fichier(s) copié(s)`, ...(skipped.length ? [`ignorés : ${skipped.slice(0, 20).join(', ')}`] : [])];
+        return [tx('{0} fichier(s) copié(s)', copied), ...(skipped.length ? [tx('ignorés : {0}', skipped.slice(0, 20).join(', '))] : [])];
       } finally {
         if (work) await rmrf(work);
       }
@@ -1666,11 +1667,11 @@ export class ServerManager extends EventEmitter {
 
   async setSchedule(id: string, tasks: ScheduleTask[]): Promise<void> {
     const cfg = this.get(id);
-    if (!Array.isArray(tasks) || tasks.length > 20) throw new UserError('Trop de tâches programmées.', '20 au maximum par serveur.');
+    if (!Array.isArray(tasks) || tasks.length > 20) throw new UserError(tx('Trop de tâches programmées.'), tx('20 au maximum par serveur.'));
     const clean: ScheduleTask[] = [];
     for (const t of tasks) {
       if (!['restart', 'backup'].includes(t.kind) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(t.time) || !Array.isArray(t.days) || t.days.length === 0 || t.days.some((d) => !Number.isInteger(d) || d < 0 || d > 6)) {
-        throw new UserError('Tâche programmée invalide.', 'Choisis au moins un jour et une heure valide (HH:MM).');
+        throw new UserError(tx('Tâche programmée invalide.'), tx('Choisis au moins un jour et une heure valide (HH:MM).'));
       }
       const prev = cfg.schedule?.find((p) => p.id === t.id);
       clean.push({ id: /^[a-f0-9]{8}$/.test(t.id) ? t.id : crypto.randomBytes(4).toString('hex'), kind: t.kind, days: [...new Set(t.days)].sort(), time: t.time, enabled: !!t.enabled, lastRun: prev?.lastRun, lastResult: prev?.lastResult });
@@ -1698,26 +1699,26 @@ export class ServerManager extends EventEmitter {
     const done = async (r: string) => {
       t.lastResult = r;
       await this.save();
-      this.appLine(id, `Tâche programmée (${t.kind === 'restart' ? 'redémarrage' : 'backup'} de ${t.time}) : ${r}`);
+      this.appLine(id, tx('Tâche programmée ({0} de {1}) : {2}', t.kind === 'restart' ? tx('redémarrage') : 'backup', t.time, r));
       this.emit('changed');
     };
     try {
       if (t.kind === 'backup') {
-        if (this.busy.has(id)) return void (await done('ignorée, une autre opération était en cours'));
-        await this.backupNow(id, `Backup programmé ${t.time}`, 'scheduled');
-        return void (await done('backup réussi'));
+        if (this.busy.has(id)) return void (await done(tx('ignorée, une autre opération était en cours')));
+        await this.backupNow(id, tx('Backup programmé {0}', t.time), 'scheduled');
+        return void (await done(tx('backup réussi')));
       }
       const proc = this.procs.get(id);
-      if (!proc || proc.state !== 'running') return void (await done('ignoré, le serveur était éteint'));
+      if (!proc || proc.state !== 'running') return void (await done(tx('ignoré, le serveur était éteint')));
       proc.send('say Redémarrage automatique du serveur dans 60 secondes.');
       await new Promise((r) => setTimeout(r, 50_000));
-      if (proc.state !== 'running') return void (await done('annulé, le serveur s\'est arrêté entre-temps'));
+      if (proc.state !== 'running') return void (await done(tx('annulé, le serveur s\'est arrêté entre-temps')));
       proc.send('say Redémarrage dans 10 secondes…');
       await new Promise((r) => setTimeout(r, 10_000));
       await this.restart(id);
-      await done('redémarrage effectué');
+      await done(tx('redémarrage effectué'));
     } catch (e) {
-      await done(`échec : ${e instanceof UserError ? e.message : 'erreur inattendue'}`);
+      await done(tx('échec : {0}', e instanceof UserError ? e.message : tx('erreur inattendue')));
     }
   }
 
@@ -1730,12 +1731,12 @@ export class ServerManager extends EventEmitter {
         const proc = this.procs.get(id) ?? null;
         const meta = await this.backups.create(cfg, {
           kind,
-          label: kind === 'scheduled' ? 'Backup programmé' : 'Backup manuel',
+          label: kind === 'scheduled' ? tx('Backup programmé') : tx('Backup manuel'),
           note: validateNote(note),
           proc: proc && proc.state === 'running' ? proc : null,
           onProgress: (s, r) => this.progress(id, s, r),
         });
-        this.appLine(id, `Backup créé (${meta.fileCount} fichiers, empreinte SHA-256 ${meta.sha256.slice(0, 12)}…).`);
+        this.appLine(id, tx('Backup créé ({0} fichiers, empreinte SHA-256 {1}…).', meta.fileCount, meta.sha256.slice(0, 12)));
         await this.applyRetention(id);
         return meta;
       } finally {
@@ -1763,17 +1764,17 @@ export class ServerManager extends EventEmitter {
   /** Restauration complète : serveur arrêté, backup de l'état actuel avant. */
   async restore(id: string, backupId: string): Promise<BackupMeta> {
     const cfg = this.get(id);
-    if (this.isRunning(id)) throw new UserError('Arrête le serveur avant de restaurer un backup.', 'Clique sur Arrêter, puis recommence.');
+    if (this.isRunning(id)) throw new UserError(tx('Arrête le serveur avant de restaurer un backup.'), tx('Clique sur Arrêter, puis recommence.'));
     const meta = await this.backups.get(id, backupId);
     return this.exclusive(id, async () => {
       this.setStatus(id, 'restoring');
       try {
-        this.progress(id, 'Backup de l\'état actuel', null);
+        this.progress(id, tx('Backup de l\'état actuel'), null);
         let safety: BackupMeta;
         try {
-          safety = await this.backups.create(cfg, { kind: 'before-restore', label: 'Avant restauration', proc: null, onProgress: (s, r) => this.progress(id, s, r) });
+          safety = await this.backups.create(cfg, { kind: 'before-restore', label: tx('Avant restauration'), proc: null, onProgress: (s, r) => this.progress(id, s, r) });
         } catch (e) {
-          throw new UserError(`Restauration annulée : le backup de l'état actuel a échoué (${(e as Error).message}).`, 'Règle le problème de backup (disque, place libre) puis réessaie. Rien n\'a été modifié.');
+          throw new UserError(tx('Restauration annulée : le backup de l\'état actuel a échoué ({0}).', (e as Error).message), tx('Règle le problème de backup (disque, place libre) puis réessaie. Rien n\'a été modifié.'));
         }
         const restoredCfg = await this.backups.restore(meta, cfg.dir, (s, r) => this.progress(id, s, r));
         // On reprend version/loader/Java/lancement du backup, mais on garde nom, dossier et port actuels.
@@ -1788,7 +1789,7 @@ export class ServerManager extends EventEmitter {
         await applyProperties(cfg.dir, secureDefaults(cfg.port, cfg.network));
         await this.refreshWhitelist(cfg);
         await this.save();
-        this.appLine(id, `Backup du ${new Date(meta.createdAt).toLocaleString('fr-FR')} restauré. L'état précédent a été sauvegardé (« Avant restauration »).`);
+        this.appLine(id, tx('Backup du {0} restauré. L\'état précédent a été sauvegardé (« Avant restauration »).', new Date(meta.createdAt).toLocaleString('fr-FR')));
         return safety;
       } finally {
         this.setStatus(id, 'stopped');
@@ -1812,16 +1813,16 @@ async function detectForgeLaunch(cfg: ServerConfig): Promise<LaunchSpec> {
   const files = await fsp.readdir(cfg.dir);
   const jar = files.find((f) => /^forge-.*-shim\.jar$/i.test(f)) ?? files.find((f) => /^(forge|neoforge)-[0-9.\-]+\.jar$/i.test(f) && !/installer/i.test(f));
   if (jar) return { kind: 'jar', jar };
-  throw new UserError('Impossible de trouver comment lancer ce serveur après l\'installation.', 'Cette version du loader n\'est peut-être pas encore prise en charge ; essaie une autre version.');
+  throw new UserError(tx('Impossible de trouver comment lancer ce serveur après l\'installation.'), tx('Cette version du loader n\'est peut-être pas encore prise en charge ; essaie une autre version.'));
 }
 
 /** Le fichier de lancement doit être un chemin relatif simple, à l'intérieur du dossier du serveur. */
 async function validateLaunch(cfg: ServerConfig): Promise<LaunchSpec> {
   const l = cfg.launch!;
   const rel = l.kind === 'jar' ? l.jar : l.argsFile;
-  if (!/^[A-Za-z0-9_.\-/]+$/.test(rel) || rel.includes('..') || rel.startsWith('/')) throw new UserError('Configuration de lancement invalide.', 'Recrée le serveur.');
+  if (!/^[A-Za-z0-9_.\-/]+$/.test(rel) || rel.includes('..') || rel.startsWith('/')) throw new UserError(tx('Configuration de lancement invalide.'), tx('Recrée le serveur.'));
   const abs = path.join(cfg.dir, ...rel.split('/'));
-  if (!isInside(cfg.dir, abs) || !(await pathExists(abs))) throw new UserError('Le fichier de lancement du serveur est introuvable.', 'Restaure un backup ou recrée le serveur.');
+  if (!isInside(cfg.dir, abs) || !(await pathExists(abs))) throw new UserError(tx('Le fichier de lancement du serveur est introuvable.'), tx('Restaure un backup ou recrée le serveur.'));
   return l;
 }
 
@@ -1878,25 +1879,25 @@ void MOVEMENT_COMBAT_HINTS;
 /** Étape de démarrage lisible, d'après la console (pour la barre de progression). */
 function startupStep(line: string): { step: string; ratio: number | null } | null {
   const pct = /Preparing spawn area: (\d{1,3})%/.exec(line);
-  if (pct) return { step: 'Préparation du monde', ratio: Math.min(1, Number(pct[1]) / 100) };
+  if (pct) return { step: tx('Préparation du monde'), ratio: Math.min(1, Number(pct[1]) / 100) };
   const mods = /Loading (\d+) mods/.exec(line);
-  if (mods) return { step: `Chargement de ${mods[1]} mods`, ratio: null };
-  if (/Preparing level|Preparing start region/.test(line)) return { step: 'Préparation du monde', ratio: null };
-  if (/Loading libraries|Downloading/i.test(line)) return { step: 'Préparation des bibliothèques', ratio: null };
+  if (mods) return { step: tx('Chargement de {0} mods', mods[1]), ratio: null };
+  if (/Preparing level|Preparing start region/.test(line)) return { step: tx('Préparation du monde'), ratio: null };
+  if (/Loading libraries|Downloading/i.test(line)) return { step: tx('Préparation des bibliothèques'), ratio: null };
   const plug = /\[([A-Za-z0-9_.-]{2,40})\]:? (?:Loading|Chargement)/.exec(line);
-  if (plug) return { step: `Chargement des plugins (${plug[1]})`, ratio: null };
-  if (/Starting minecraft server|Starting Minecraft server/.test(line)) return { step: 'Lancement du serveur', ratio: null };
+  if (plug) return { step: tx('Chargement des plugins ({0})', plug[1]), ratio: null };
+  if (/Starting minecraft server|Starting Minecraft server/.test(line)) return { step: tx('Lancement du serveur'), ratio: null };
   return null;
 }
 
 /** Signaux de prudence avant d'installer du code tiers (popularité, activité, stabilité). */
 export function riskSignals(v: { title: string; downloads?: number; updated?: string; versionType: string }): string[] {
   const out: string[] = [];
-  if (typeof v.downloads === 'number' && v.downloads < 5000) out.push(`« ${v.title} » est très peu utilisé (${v.downloads} téléchargements) : moins de personnes ont pu repérer un problème.`);
+  if (typeof v.downloads === 'number' && v.downloads < 5000) out.push(tx('« {0} » est très peu utilisé ({1} téléchargements) : moins de personnes ont pu repérer un problème.', v.title, v.downloads));
   if (v.updated) {
     const months = (Date.now() - Date.parse(v.updated)) / (30 * 24 * 3600_000);
-    if (months > 18) out.push(`« ${v.title} » n'a plus été mis à jour depuis ${Math.floor(months / 12)} an(s) : il est peut-être abandonné.`);
+    if (months > 18) out.push(tx('« {0} » n\'a plus été mis à jour depuis {1} an(s) : il est peut-être abandonné.', v.title, Math.floor(months / 12)));
   }
-  if (v.versionType === 'alpha') out.push(`« ${v.title} » : version alpha (expérimentale), risque de bugs ou de plantages.`);
+  if (v.versionType === 'alpha') out.push(tx('« {0} » : version alpha (expérimentale), risque de bugs ou de plantages.', v.title));
   return out;
 }

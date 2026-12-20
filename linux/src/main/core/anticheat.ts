@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { parseDocument, isMap, isSeq, YAMLSeq, type Document } from 'yaml';
 import { UserError } from './errors';
 import { pathExists, writeFileAtomic } from './fsSafe';
+import { t } from '../../shared/i18n';
 
 // ---------------------------------------------------------------------------
 // Anti-xray de Paper — réglages officiels recommandés (docs.papermc.io/paper/anti-xray, mai 2026)
@@ -42,7 +43,7 @@ function settingsFor(dim: 'overworld' | 'nether', mode: 0 | 1 | 2): Record<strin
 async function editYaml(file: string, fn: (doc: Document) => void): Promise<void> {
   const text = await fsp.readFile(file, 'utf8');
   const doc = parseDocument(text);
-  if (doc.errors.length) throw new UserError(`Le fichier ${path.basename(file)} n'est pas un YAML valide.`, 'Corrige-le dans l\'onglet Fichiers ou restaure un backup.');
+  if (doc.errors.length) throw new UserError(t('Le fichier {0} n\'est pas un YAML valide.', path.basename(file)), t('Corrige-le dans l\'onglet Fichiers ou restaure un backup.'));
   fn(doc);
   await writeFileAtomic(file, doc.toString());
 }
@@ -55,7 +56,7 @@ export async function applyAntiXray(serverDir: string, files: XrayFiles, mode: 0
     await editYaml(path.join(serverDir, rel), (doc) => {
       for (const [k, v] of Object.entries(settingsFor(dim, mode))) doc.setIn(['anticheat', 'anti-xray', k], v);
     });
-    changes.push(`${rel} : anti-xray ${mode === 0 ? 'désactivé' : `mode ${mode}`}`);
+    changes.push(`${rel} : anti-xray ${mode === 0 ? t('désactivé') : `mode ${mode}`}`);
   }
   return changes;
 }
@@ -90,8 +91,8 @@ export const GRIM_PUNISHMENTS = 'plugins/GrimAC/punishments.yml';
  */
 export async function applyGrimMode(serverDir: string, mode: GrimMode, threshold: number): Promise<string[]> {
   const file = path.join(serverDir, ...GRIM_PUNISHMENTS.split('/'));
-  if (!(await pathExists(file))) throw new UserError('Le fichier de sanctions de GrimAC n\'existe pas encore.', 'Démarre le serveur une fois avec GrimAC installé : il crée sa configuration.');
-  if (!Number.isInteger(threshold) || threshold < 5 || threshold > 1000) throw new UserError('Le seuil doit être compris entre 5 et 1000 alertes.', 'Choisis un seuil plus élevé pour éviter les sanctions injustes.');
+  if (!(await pathExists(file))) throw new UserError(t('Le fichier de sanctions de GrimAC n\'existe pas encore.'), t('Démarre le serveur une fois avec GrimAC installé : il crée sa configuration.'));
+  if (!Number.isInteger(threshold) || threshold < 5 || threshold > 1000) throw new UserError(t('Le seuil doit être compris entre 5 et 1000 alertes.'), t('Choisis un seuil plus élevé pour éviter les sanctions injustes.'));
   let lists = 0;
   await editYaml(file, (doc) => {
     const walk = (node: unknown) => {
@@ -111,8 +112,8 @@ export async function applyGrimMode(serverDir: string, mode: GrimMode, threshold
     };
     walk(doc.contents);
   });
-  if (lists === 0) throw new UserError('Format du fichier de sanctions GrimAC inattendu : rien n\'a été modifié.', 'Vérifie le fichier dans l\'onglet Fichiers.');
-  return [`${GRIM_PUNISHMENTS} : ${mode === 'alert' ? 'alertes uniquement' : `${mode} à partir de ${threshold} alertes`} (${lists} catégories)`];
+  if (lists === 0) throw new UserError(t('Format du fichier de sanctions GrimAC inattendu : rien n\'a été modifié.'), t('Vérifie le fichier dans l\'onglet Fichiers.'));
+  return [t('{0} : {1} ({2} catégories)', GRIM_PUNISHMENTS, mode === 'alert' ? t('alertes uniquement') : t('{0} à partir de {1} alertes', mode, threshold), lists)];
 }
 
 /** Relit les sanctions : 'alert' si aucune commande de sanction, sinon 'kick' / 'ban', null si illisible. */
@@ -160,13 +161,13 @@ export function parseGrimAlert(line: string): { player: string; check: string } 
 export function coreProtectArgs(p: { user?: string; time: string; radius?: string }): string {
   const parts: string[] = [];
   if (p.user) {
-    if (!/^[A-Za-z0-9_#]{2,16}$/.test(p.user)) throw new UserError('Pseudo invalide.', '3 à 16 caractères : lettres, chiffres et « _ ».');
+    if (!/^[A-Za-z0-9_#]{2,16}$/.test(p.user)) throw new UserError(t('Pseudo invalide.'), t('3 à 16 caractères : lettres, chiffres et « _ ».'));
     parts.push(`u:${p.user}`);
   }
-  if (!/^\d{1,4}[smhdw]$/.test(p.time)) throw new UserError('Durée invalide.', 'Exemples : 30m, 2h, 1d, 1w.');
+  if (!/^\d{1,4}[smhdw]$/.test(p.time)) throw new UserError(t('Durée invalide.'), 'Exemples : 30m, 2h, 1d, 1w.');
   parts.push(`t:${p.time}`);
   const r = p.radius ?? '#global';
-  if (!/^(#global|\d{1,4})$/.test(r)) throw new UserError('Rayon invalide.', 'Un nombre de blocs, ou « #global ».');
+  if (!/^(#global|\d{1,4})$/.test(r)) throw new UserError(t('Rayon invalide.'), t('Un nombre de blocs, ou « #global ».'));
   parts.push(`r:${r}`);
   return parts.join(' ');
 }

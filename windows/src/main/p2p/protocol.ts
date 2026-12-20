@@ -14,6 +14,7 @@
  *  - Le lien contient en plus la clé publique de l'hôte : identité épinglée, pas de recherche.
  */
 import { createHmac, randomInt, scrypt as scryptCb, timingSafeEqual, createHash } from 'node:crypto';
+import { t } from '../../shared/i18n';
 
 export const PROTOCOL_VERSION = 1;
 /** Alphabet sans caractères ambigus (pas de I, L, O, U). 32 symboles = 5 bits chacun. */
@@ -48,7 +49,7 @@ export interface Derived {
 const kdfCache = new Map<string, Promise<Derived>>();
 export function deriveFromCode(code: string): Promise<Derived> {
   const c = normalizeCode(code);
-  if (!c) return Promise.reject(new Error('code invalide'));
+  if (!c) return Promise.reject(new Error(t('code invalide')));
   let p = kdfCache.get(c);
   if (!p) {
     p = new Promise<Derived>((resolve, reject) => {
@@ -144,24 +145,24 @@ export function readLine(stream: Duplex, timeoutMs: number): Promise<{ msg: Reco
       if (err) reject(err);
       else resolve(v!);
     };
-    const onClose = () => done(new Error('connexion fermée'));
+    const onClose = () => done(new Error(t('connexion fermée')));
     const onData = (chunk: Buffer) => {
       buf = Buffer.concat([buf, chunk]);
       const nl = buf.indexOf(0x0a);
       if (nl === -1) {
-        if (buf.length > MAX_LINE) done(new Error('ligne trop longue'));
+        if (buf.length > MAX_LINE) done(new Error(t('ligne trop longue')));
         return;
       }
-      if (nl > MAX_LINE) return done(new Error('ligne trop longue'));
+      if (nl > MAX_LINE) return done(new Error(t('ligne trop longue')));
       try {
         const msg = JSON.parse(buf.subarray(0, nl).toString('utf8')) as unknown;
-        if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return done(new Error('message invalide'));
+        if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return done(new Error(t('message invalide')));
         done(null, { msg: msg as Record<string, unknown>, rest: buf.subarray(nl + 1) });
       } catch {
-        done(new Error('message invalide'));
+        done(new Error(t('message invalide')));
       }
     };
-    const timer = setTimeout(() => done(new Error('délai dépassé')), timeoutMs);
+    const timer = setTimeout(() => done(new Error(t('délai dépassé'))), timeoutMs);
     stream.on('data', onData);
     stream.on('close', onClose);
     stream.on('error', onClose);

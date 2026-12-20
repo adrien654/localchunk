@@ -1,3 +1,4 @@
+import { t, tj } from '../shared/i18n';
 /** Petit graphique en ligne (SVG fait main, aucune dépendance). */
 export function LineChart(props: { points: { t: number; v: number | null }[]; max: number; color: string; unit: string; height?: number; label: string; valueText?: string }) {
   const W = 600;
@@ -43,10 +44,8 @@ export function LineChart(props: { points: { t: number; v: number | null }[]; ma
         })}
       </svg>
       <div className="row muted" style={{ fontSize: 11 }}>
-        <span className="grow">il y a 5 min</span>
-        <span>
-          maintenant (échelle : {props.max} {props.unit})
-        </span>
+        <span className="grow">{t('il y a 5 min')}</span>
+        <span>{tj('maintenant (échelle : {0} {1})', props.max, props.unit)}</span>
       </div>
     </div>
   );

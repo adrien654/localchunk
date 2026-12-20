@@ -1,6 +1,7 @@
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import { writeFileAtomic } from './fsSafe';
+import { t } from '../../shared/i18n';
 
 /**
  * Lecture / écriture de server.properties en conservant l'ordre et les commentaires.
@@ -21,7 +22,7 @@ export class Properties {
   }
 
   set(key: string, value: string): void {
-    if (/[\r\n]/.test(value) || /[\r\n=:]/.test(key)) throw new Error('valeur de propriété invalide');
+    if (/[\r\n]/.test(value) || /[\r\n=:]/.test(key)) throw new Error(t('valeur de propriété invalide'));
     const escaped = value.replace(/\\/g, '\\\\');
     for (let i = 0; i < this.lines.length; i++) {
       const kv = parseLine(this.lines[i]!);

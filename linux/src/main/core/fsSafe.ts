@@ -3,6 +3,7 @@ import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import * as crypto from 'node:crypto';
 import { UserError } from './errors';
+import { t } from '../../shared/i18n';
 
 /** Vrai si `child` est `parent` ou se trouve à l'intérieur (comparaison insensible à la casse sous Windows). */
 export function isInside(parent: string, child: string): boolean {
@@ -19,15 +20,15 @@ export function isInside(parent: string, child: string): boolean {
  * et tout lien symbolique / jonction sur le trajet (vérifié sur le disque).
  */
 export async function resolveConfined(root: string, relative: string): Promise<string> {
-  if (typeof relative !== 'string' || relative.length > 1024) throw new UserError('Chemin invalide.', 'Choisis un fichier dans la liste.');
+  if (typeof relative !== 'string' || relative.length > 1024) throw new UserError(t('Chemin invalide.'), t('Choisis un fichier dans la liste.'));
   const norm = relative.replace(/\\/g, '/');
   if (norm.includes('\0') || norm.includes(':') || norm.startsWith('/') || /^[a-zA-Z]:/.test(norm)) {
-    throw new UserError('Chemin refusé : il sort du dossier du serveur.', 'Choisis un fichier à l\'intérieur du dossier du serveur.');
+    throw new UserError(t('Chemin refusé : il sort du dossier du serveur.'), t('Choisis un fichier à l\'intérieur du dossier du serveur.'));
   }
   const parts = norm.split('/').filter((s) => s !== '' && s !== '.');
   for (const part of parts) {
     if (part === '..' || isReservedWindowsName(part) || /[<>"|?*]/.test(part) || /[. ]$/.test(part)) {
-      throw new UserError('Chemin refusé : il sort du dossier du serveur.', 'Choisis un fichier à l\'intérieur du dossier du serveur.');
+      throw new UserError(t('Chemin refusé : il sort du dossier du serveur.'), t('Choisis un fichier à l\'intérieur du dossier du serveur.'));
     }
   }
   const realRoot = await fsp.realpath(root);
@@ -42,11 +43,11 @@ export async function resolveConfined(root: string, relative: string): Promise<s
       throw e;
     }
     if (st.isSymbolicLink()) {
-      throw new UserError('Lien symbolique refusé.', 'Pour ta sécurité, les liens et jonctions ne sont pas suivis dans le dossier du serveur.');
+      throw new UserError(t('Lien symbolique refusé.'), t('Pour ta sécurité, les liens et jonctions ne sont pas suivis dans le dossier du serveur.'));
     }
   }
   if (!isInside(realRoot, current)) {
-    throw new UserError('Chemin refusé : il sort du dossier du serveur.', 'Choisis un fichier à l\'intérieur du dossier du serveur.');
+    throw new UserError(t('Chemin refusé : il sort du dossier du serveur.'), t('Choisis un fichier à l\'intérieur du dossier du serveur.'));
   }
   return current;
 }

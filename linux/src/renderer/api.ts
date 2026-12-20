@@ -1,7 +1,10 @@
 import type { IpcResult, UserFacingError } from '../shared/types';
 import type { EventChannel, InvokeChannel } from '../shared/ipc';
+import { locale } from '../shared/i18n';
+import { t } from '../shared/i18n';
 
 interface BridgeApi {
+  lang: string;
   invoke(channel: InvokeChannel, payload?: unknown): Promise<IpcResult<unknown>>;
   on(channel: EventChannel, cb: (data: unknown) => void): () => void;
 }
@@ -32,7 +35,7 @@ export function on<T>(channel: EventChannel, cb: (data: T) => void): () => void 
 
 export function errorText(e: unknown): { message: string; hint: string } {
   if (e instanceof ApiError) return { message: e.message, hint: e.hint };
-  return { message: 'Une erreur inattendue est survenue.', hint: 'Réessaie.' };
+  return { message: t('Une erreur inattendue est survenue.'), hint: t('Réessaie.') };
 }
 
 export function fmtBytes(b: number): string {
@@ -42,5 +45,5 @@ export function fmtBytes(b: number): string {
 }
 
 export function fmtDate(iso: string): string {
-  return new Date(iso).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+  return new Date(iso).toLocaleString(locale(), { dateStyle: 'short', timeStyle: 'short' });
 }

@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { UserError } from './errors';
 import { netshExe, powershellExe } from './winpaths';
 import { isInside } from './fsSafe';
+import { t } from '../../shared/i18n';
 
 // ---------------------------------------------------------------------------
 // Adresses IP privées (pour jouer en Wi-Fi local)
@@ -62,7 +63,7 @@ export async function networkCategories(): Promise<string[]> {
 // (ce java.exe, ce port TCP, réseaux PRIVÉS uniquement, entrant)
 // ---------------------------------------------------------------------------
 export function ruleName(serverId: string): string {
-  if (!/^[a-f0-9-]{36}$/.test(serverId)) throw new Error('id invalide');
+  if (!/^[a-f0-9-]{36}$/.test(serverId)) throw new Error(t('id invalide'));
   return `LocalChunk-${serverId}`;
 }
 
@@ -83,12 +84,12 @@ async function runElevated(innerScript: string, logFile?: string): Promise<void>
   const outer = `try { $p = Start-Process -FilePath ${psQuote(PS())} -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','${encoded}'; exit $p.ExitCode } catch { exit 1223 }`;
   const r = await run(PS(), ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', outer], 120_000);
   if (r.code === 1223) {
-    throw new UserError('La règle de pare-feu n\'a pas été créée : la demande Windows (administrateur) a été refusée.', 'Relance et clique « Oui » dans la fenêtre Windows, ou passe le serveur en mode « Ce PC uniquement ».');
+    throw new UserError(t('La règle de pare-feu n\'a pas été créée : la demande Windows (administrateur) a été refusée.'), t('Relance et clique « Oui » dans la fenêtre Windows, ou passe le serveur en mode « Ce PC uniquement ».'));
   }
   if (r.code !== 0) {
     throw new UserError(
-      `Windows n'a pas pu modifier le pare-feu (code ${r.code}).`,
-      logFile ? `Le détail est dans le fichier ${logFile}. En attendant, passe le serveur en mode « Ce PC uniquement ».` : 'Réessaie ; si ça recommence, passe le serveur en mode « Ce PC uniquement ».',
+      t('Windows n\'a pas pu modifier le pare-feu (code {0}).', r.code),
+      logFile ? t('Le détail est dans le fichier {0}. En attendant, passe le serveur en mode « Ce PC uniquement ».', logFile) : t('Réessaie ; si ça recommence, passe le serveur en mode « Ce PC uniquement ».'),
     );
   }
 }
@@ -100,8 +101,8 @@ async function runElevated(innerScript: string, logFile?: string): Promise<void>
 export async function ensureFirewallRule(serverId: string, port: number, javaExe: string, runtimesDir: string, logFile?: string): Promise<void> {
   const name = ruleName(serverId);
   // Validation d'abord, sur tous les systèmes (aucune valeur douteuse n'atteint jamais une commande).
-  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('port invalide');
-  if (!isInside(runtimesDir, javaExe) || !(process.platform === 'win32' ? /\\java\.exe$/i : /\/java$/).test(javaExe) || /["'`$\r\n]/.test(javaExe)) throw new Error('chemin java invalide');
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error(t('port invalide'));
+  if (!isInside(runtimesDir, javaExe) || !(process.platform === 'win32' ? /\\java\.exe$/i : /\/java$/).test(javaExe) || /["'`$\r\n]/.test(javaExe)) throw new Error(t('chemin java invalide'));
   if (process.platform !== 'win32') return; // Linux : pas de règle automatique (pare-feu géré par l'utilisateur)
   if (logFile && /['"`$\r\n]/.test(logFile)) logFile = undefined;
   // La sortie de netsh (sans aucun secret) est écrite dans un journal pour diagnostiquer un échec.
@@ -113,7 +114,7 @@ export async function ensureFirewallRule(serverId: string, port: number, javaExe
     'exit $code',
   ].join('\n');
   await runElevated(script, logFile);
-  if (!(await ruleExists(serverId))) throw new UserError('La règle de pare-feu n\'a pas été créée.', 'Réessaie ; si ça recommence, passe le serveur en mode « Ce PC uniquement ».');
+  if (!(await ruleExists(serverId))) throw new UserError(t('La règle de pare-feu n\'a pas été créée.'), t('Réessaie ; si ça recommence, passe le serveur en mode « Ce PC uniquement ».'));
 }
 
 export async function removeFirewallRule(serverId: string): Promise<void> {

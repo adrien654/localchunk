@@ -12,6 +12,8 @@ import { portableExePath, Updater } from './update/updater';
 import { UserError } from './core/errors';
 import { isElevated, RESERVED_RAM_MB, totalRamMb } from './core/system';
 import { registerIpc } from './ipc';
+import { t as tx } from '../shared/i18n';
+import { initLang, registerLangSync, saveLang } from './langStore';
 
 // ---------------------------------------------------------------------------
 // Durcissement global (avant tout)
@@ -121,7 +123,7 @@ function createWindow(): void {
     minWidth: 960,
     minHeight: 600,
     backgroundColor: '#0f1115',
-    title: 'LocalChunk Serveur',
+    title: tx('LocalChunk Serveur'),
     show: false,
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload', 'preload.js'),
@@ -169,10 +171,10 @@ function createWindow(): void {
       const players = running.reduce((a, s) => a + s.players.length, 0);
       const choice = dialog.showMessageBoxSync(mainWindow!, {
         type: 'question',
-        title: 'Fermer LocalChunk Serveur ?',
-        message: `${running.length} serveur(s) en marche : ${running.map((s) => s.name).join(', ')}.`,
-        detail: `${players ? `${players} joueur(s) connecté(s) seront déconnectés. ` : ''}Les serveurs vont être arrêtés proprement (le monde est sauvegardé) avant la fermeture.`,
-        buttons: ['Arrêter les serveurs et fermer', 'Annuler'],
+        title: tx('Fermer LocalChunk Serveur ?'),
+        message: tx('{0} serveur(s) en marche : {1}.', running.length, running.map((s) => s.name).join(', ')),
+        detail: tx('{0}Les serveurs vont être arrêtés proprement (le monde est sauvegardé) avant la fermeture.', players ? tx('{0} joueur(s) connecté(s) seront déconnectés. ', players) : ''),
+        buttons: [tx('Arrêter les serveurs et fermer'), tx('Annuler')],
         defaultId: 1,
         cancelId: 1,
         noLink: true,
@@ -249,7 +251,7 @@ app.on('window-all-closed', () => {
 app.whenReady().then(startApp).catch((e: unknown) => {
   // Démarrage raté : jamais d'application invisible qui reste en mémoire.
   log(`échec du démarrage : ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`);
-  dialog.showErrorBox('LocalChunk Serveur n\'a pas pu démarrer', `${e instanceof Error ? e.message : String(e)}\n\nRelance l'application. Si ça recommence, le détail est dans le journal :\n${logFile || 'dossier de l\'application › logs'}`);
+  dialog.showErrorBox(tx('LocalChunk Serveur n\'a pas pu démarrer'), tx('{0}\n\nRelance l\'application. Si ça recommence, le détail est dans le journal :\n{1}', e instanceof Error ? e.message : String(e), logFile || tx('dossier de l\'application › logs')));
   app.exit(1);
 });
 
@@ -257,13 +259,15 @@ async function startApp(): Promise<void> {
   if (!gotLock) return;
   const t0 = Date.now();
   log(`démarrage v${app.getVersion()}`);
+  log(`langue : ${initLang()}`);
+  registerLangSync();
   hardenSession();
   const paths = resolvePaths();
   // Clé playit : chiffrée par Windows (DPAPI via safeStorage), jamais envoyée à l'interface ni écrite dans les logs.
   const secretFile = path.join(paths.dataDir, 'playit', 'secret.bin');
   const box: SecretBox = {
     async save(secret) {
-      if (!safeStorage.isEncryptionAvailable()) throw new UserError('Le chiffrement Windows n\'est pas disponible : la clé playit ne peut pas être enregistrée.', 'Redémarre ton PC puis réessaie.');
+      if (!safeStorage.isEncryptionAvailable()) throw new UserError(tx('Le chiffrement Windows n\'est pas disponible : la clé playit ne peut pas être enregistrée.'), tx('Redémarre ton PC puis réessaie.'));
       fs.mkdirSync(path.dirname(secretFile), { recursive: true });
       fs.writeFileSync(`${secretFile}.tmp`, safeStorage.encryptString(secret));
       fs.renameSync(`${secretFile}.tmp`, secretFile);
@@ -292,7 +296,7 @@ async function startApp(): Promise<void> {
         if (safeStorage.isEncryptionAvailable()) return safeStorage.encryptString(t);
         // Linux sans trousseau (gnome-keyring/KWallet absent) : fichier lisible par toi seul (mode 600).
         if (process.platform !== 'win32') return Buffer.from(`LCPLAIN1:${t}`, 'utf8');
-        throw new UserError('Le chiffrement Windows n\'est pas disponible.', 'Redémarre ton PC puis réessaie.');
+        throw new UserError(tx('Le chiffrement Windows n\'est pas disponible.'), tx('Redémarre ton PC puis réessaie.'));
       },
       decrypt: (b) => (process.platform !== 'win32' && b.subarray(0, 9).toString('latin1') === 'LCPLAIN1:' ? b.subarray(9).toString('utf8') : safeStorage.decryptString(b)),
     },
@@ -311,8 +315,8 @@ async function startApp(): Promise<void> {
     if (elevated) {
       log('lancement refusé : droits administrateur');
       dialog.showErrorBox(
-        'Lancé en administrateur',
-        'Pour ta sécurité, LocalChunk refuse de fonctionner avec les droits administrateur : les serveurs (et les mods) auraient alors un accès total à ton PC.\n\nFerme-le et relance-le normalement (sans « Exécuter en tant qu\'administrateur »).',
+        tx('Lancé en administrateur'),
+        tx('Pour ta sécurité, LocalChunk refuse de fonctionner avec les droits administrateur : les serveurs (et les mods) auraient alors un accès total à ton PC.\n\nFerme-le et relance-le normalement (sans « Exécuter en tant qu\'administrateur »).'),
       );
       app.exit(1);
       await new Promise(() => undefined); // ne rend jamais la main
@@ -328,6 +332,9 @@ async function startApp(): Promise<void> {
 
   const metrics = new MetricsSampler(() => manager.runningPids());
   registerIpc(manager, {
+    setLang: (l) => {
+      saveLang(l);
+    },
     isTrustedSender,
     log,
     metrics: () => metrics.getHistory(),

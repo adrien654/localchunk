@@ -5,6 +5,7 @@ import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 
 const INVOKE = new Set<string>([
   'app:info',
+  'app:setLang',
   'app:openEula',
   'versions:mc',
   'versions:loaders',
@@ -98,7 +99,11 @@ const INVOKE = new Set<string>([
 
 const EVENTS = new Set<string>(['servers:changed', 'server:lines', 'server:progress', 'app:shutdown', 'metrics:sample', 'playit:changed', 'anticheat:alert', 'p2p:changed', 'update:changed']);
 
+// Langue de l'interface, lue une fois au chargement (le principal répond tout de suite).
+const lang: unknown = ipcRenderer.sendSync('app:lang');
+
 contextBridge.exposeInMainWorld('api', {
+  lang: typeof lang === 'string' ? lang : 'en',
   invoke(channel: string, payload?: unknown): Promise<unknown> {
     if (!INVOKE.has(channel)) return Promise.reject(new Error('canal refusé'));
     return ipcRenderer.invoke(channel, payload);

@@ -6,6 +6,7 @@ import { lazy, Suspense } from 'react';
 const Wizard = lazy(() => import('./Wizard').then((m) => ({ default: m.Wizard })));
 import { ServerPanel } from './ServerPanel';
 import { Home } from './Home';
+import { t } from '../shared/i18n';
 const Settings = lazy(() => import('./Settings').then((m) => ({ default: m.Settings })));
 
 const HOME = '__accueil';
@@ -23,14 +24,14 @@ export type NotifyError = (e: unknown) => void;
 
 export function statusLabel(s: ServerView['status']): string {
   return {
-    stopped: 'Éteint',
-    installing: 'Installation…',
-    starting: 'Démarrage…',
-    running: 'En ligne',
-    stopping: 'Arrêt…',
-    'backing-up': 'Backup…',
-    restoring: 'Restauration…',
-    crashed: 'Arrêté (plantage)',
+    stopped: t('Éteint'),
+    installing: t('Installation…'),
+    starting: t('Démarrage…'),
+    running: t('En ligne'),
+    stopping: t('Arrêt…'),
+    'backing-up': t('Backup…'),
+    restoring: t('Restauration…'),
+    crashed: t('Arrêté (plantage)'),
   }[s];
 }
 
@@ -110,15 +111,13 @@ export function App() {
     <div className="app">
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-block" aria-hidden="true" />
-          LocalChunk
-        </div>
+          <span className="brand-block" aria-hidden="true" />{t('LocalChunk')}</div>
         <div className="list">
           <div className={`item nav ${selected === HOME ? 'active' : ''}`} onClick={() => setSelected(HOME)} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLElement).click()}>
-            <div className="grow">Accueil</div>
+            <div className="grow">{t('Accueil')}</div>
           </div>
-          <div className="sep">Mes serveurs</div>
-          {servers.length === 0 && <div className="muted small" style={{ padding: 10 }}>Aucun serveur pour l'instant.</div>}
+          <div className="sep">{t('Mes serveurs')}</div>
+          {servers.length === 0 && <div className="muted small" style={{ padding: 10 }}>{t('Aucun serveur pour l\'instant.')}</div>}
           {servers.map((s) => (
             <div key={s.id} className={`item ${s.id === selected ? 'active' : ''}`} onClick={() => setSelected(s.id)} title={statusLabel(s.status)} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLElement).click()}>
               <span className={dotClass(s.status)} />
@@ -134,19 +133,15 @@ export function App() {
         </div>
         <div className="foot">
           <div className={`item nav ${selected === SETTINGS ? 'active' : ''}`} onClick={() => setSelected(SETTINGS)} style={{ marginBottom: 8 }} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLElement).click()}>
-            <div className="grow">Paramètres</div>
+            <div className="grow">{t('Paramètres')}</div>
           </div>
-          <button className="primary" style={{ width: '100%' }} onClick={() => setWizard(true)}>
-            Nouveau serveur
-          </button>
+          <button className="primary" style={{ width: '100%' }} onClick={() => setWizard(true)}>{t('Nouveau serveur')}</button>
         </div>
       </aside>
 
       <main className="main">
         {info?.elevated && (
-          <div className="alert error" style={{ margin: 16 }}>
-            L'application tourne en administrateur : c'est dangereux.
-            <div className="hint">Ferme-la et relance-la normalement.</div>
+          <div className="alert error" style={{ margin: 16 }}>{t('L\'application tourne en administrateur : c\'est dangereux.')}<div className="hint">{t('Ferme-la et relance-la normalement.')}</div>
           </div>
         )}
         {selected === SETTINGS && info ? (
@@ -160,11 +155,9 @@ export function App() {
         ) : (
           <div className="content" style={{ display: 'flex' }}>
             <div className="empty">
-              <h2 style={{ marginBottom: 10 }}>Bienvenue</h2>
-              <p>Crée ton premier serveur Minecraft Java. Tout se fait ici, sans terminal.</p>
-              <button className="primary" onClick={() => setWizard(true)}>
-                Créer un serveur
-              </button>
+              <h2 style={{ marginBottom: 10 }}>{t('Bienvenue')}</h2>
+              <p>{t('Crée ton premier serveur Minecraft Java. Tout se fait ici, sans terminal.')}</p>
+              <button className="primary" onClick={() => setWizard(true)}>{t('Créer un serveur')}</button>
             </div>
           </div>
         )}
@@ -179,7 +172,7 @@ export function App() {
           onCreated={(s) => {
             setWizard(false);
             setSelected(s.id);
-            notify({ kind: 'info', message: `Serveur « ${s.name} » créé.` });
+            notify({ kind: 'info', message: t('Serveur « {0} » créé.', s.name) });
           }}
           notifyError={notifyError}
           progress={progress}
@@ -198,8 +191,8 @@ export function App() {
 
       {shuttingDown && (
         <div className="shutdown">
-          <h2>Arrêt propre des serveurs…</h2>
-          <div className="muted">Les mondes sont sauvegardés avant la fermeture. Ne coupe pas le PC.</div>
+          <h2>{t('Arrêt propre des serveurs…')}</h2>
+          <div className="muted">{t('Les mondes sont sauvegardés avant la fermeture. Ne coupe pas le PC.')}</div>
         </div>
       )}
     </div>

@@ -1,6 +1,7 @@
 import type { HybridKind, HybridOption, ServerType } from '../../shared/types';
 import { getJson } from './download';
 import { assertVersionString, compareVersions } from './versions';
+import { t } from '../../shared/i18n';
 
 /**
  * Sources officielles vérifiées le 16/12/2026 :
@@ -97,14 +98,14 @@ export async function hybridOptions(type: ServerType, mc: string): Promise<Hybri
       out.push({ key: `arclight:${best.version}`, kind: 'arclight', label: `Arclight ${best.version}`, available: true, prerelease: best.prerelease, reason: null, sha256: best.sha256, date: best.date });
     } else {
       const other = [...new Set(builds.filter((b) => b.loader === loader).map((b) => b.mc))].sort((a, b) => compareVersions(b, a));
-      let reason = `Arclight ne publie pas de version pour ${loader} + Minecraft ${mc}.`;
-      if (other.length) reason += ` Versions disponibles pour ${loader} : ${other.join(', ')}.`;
-      else reason += ` Arclight ne prend plus en charge ${loader} dans ses versions récentes.`;
-      if (noDigest.some((n) => n === `${loader} ${mc}`)) reason += ' (Une ancienne version existe, mais sans empreinte officielle : refusée par sécurité.)';
+      let reason = t('Arclight ne publie pas de version pour {0} + Minecraft {1}.', loader, mc);
+      if (other.length) reason += t(' Versions disponibles pour {0} : {1}.', loader, other.join(', '));
+      else reason += t(' Arclight ne prend plus en charge {0} dans ses versions récentes.', loader);
+      if (noDigest.some((n) => n === `${loader} ${mc}`)) reason += t(' (Une ancienne version existe, mais sans empreinte officielle : refusée par sécurité.)');
       out.push({ key: 'arclight', kind: 'arclight', label: 'Arclight', available: false, prerelease: false, reason, sha256: null, date: null });
     }
   } catch {
-    out.push({ key: 'arclight', kind: 'arclight', label: 'Arclight', available: false, prerelease: false, reason: 'Impossible de joindre GitHub pour lister les versions d\'Arclight.', sha256: null, date: null });
+    out.push({ key: 'arclight', kind: 'arclight', label: 'Arclight', available: false, prerelease: false, reason: t('Impossible de joindre GitHub pour lister les versions d\'Arclight.'), sha256: null, date: null });
   }
   if (loader === 'neoforge') {
     try {
@@ -112,10 +113,10 @@ export async function hybridOptions(type: ServerType, mc: string): Promise<Hybri
       out.push(
         y
           ? { key: `youer:${y.url.split('/builds/')[1]!.split('/')[0]}`, kind: 'youer', label: `Youer ${y.version}`, available: true, prerelease: true, reason: null, sha256: y.sha256, date: y.date }
-          : { key: 'youer', kind: 'youer', label: 'Youer', available: false, prerelease: false, reason: `Youer n'existe pas pour Minecraft ${mc} (versions disponibles sur mohistmc.com).`, sha256: null, date: null },
+          : { key: 'youer', kind: 'youer', label: 'Youer', available: false, prerelease: false, reason: t('Youer n\'existe pas pour Minecraft {0} (versions disponibles sur mohistmc.com).', mc), sha256: null, date: null },
       );
     } catch {
-      out.push({ key: 'youer', kind: 'youer', label: 'Youer', available: false, prerelease: false, reason: 'Impossible de joindre mohistmc.com pour lister les versions de Youer.', sha256: null, date: null });
+      out.push({ key: 'youer', kind: 'youer', label: 'Youer', available: false, prerelease: false, reason: t('Impossible de joindre mohistmc.com pour lister les versions de Youer.'), sha256: null, date: null });
     }
   }
   return out;
@@ -124,18 +125,18 @@ export async function hybridOptions(type: ServerType, mc: string): Promise<Hybri
 /** Retrouve le build exact choisi (clé « arclight:<version> » ou « youer:<id> »). */
 export async function resolveHybrid(type: ServerType, mc: string, key: string): Promise<HybridBuild> {
   const [kind, ref] = key.split(':') as [HybridKind, string | undefined];
-  if (!ref || !/^[0-9A-Za-z.+-]{1,60}$/.test(ref)) throw new Error('clé hybride invalide');
+  if (!ref || !/^[0-9A-Za-z.+-]{1,60}$/.test(ref)) throw new Error(t('clé hybride invalide'));
   if (kind === 'arclight') {
     const b = (await arclightBuilds()).builds.find((x) => x.loader === type && x.mc === mc && x.version === ref);
-    if (!b) throw new Error('build Arclight introuvable');
+    if (!b) throw new Error(t('build Arclight introuvable'));
     return b;
   }
   if (kind === 'youer' && type === 'neoforge') {
     const y = await youerLatest(mc);
-    if (!y || !y.url.includes(`/builds/${ref}/`)) throw new Error('build Youer introuvable (un plus récent est peut-être sorti : actualise)');
+    if (!y || !y.url.includes(`/builds/${ref}/`)) throw new Error(t('build Youer introuvable (un plus récent est peut-être sorti : actualise)'));
     return y;
   }
-  throw new Error('combinaison hybride impossible');
+  throw new Error(t('combinaison hybride impossible'));
 }
 
 /** Mods connus pour provoquer des faux positifs d'anti-cheat (mouvements ou combats modifiés). */

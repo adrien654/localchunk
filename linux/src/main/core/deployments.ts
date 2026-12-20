@@ -2,13 +2,14 @@ import * as crypto from 'node:crypto';
 import * as path from 'node:path';
 import type { DeploymentRecord } from '../../shared/types';
 import { readJson, writeJsonAtomic } from './fsSafe';
+import { t } from '../../shared/i18n';
 
 /** Historique des déploiements d'un serveur (un fichier JSON par serveur, 500 entrées max). */
 export class DeploymentLog {
   constructor(private readonly dir: string) {}
 
   private file(serverId: string): string {
-    if (!/^[a-f0-9-]{36}$/.test(serverId)) throw new Error('id invalide');
+    if (!/^[a-f0-9-]{36}$/.test(serverId)) throw new Error(t('id invalide'));
     return path.join(this.dir, `${serverId}.json`);
   }
 

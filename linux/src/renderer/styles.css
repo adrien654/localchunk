@@ -255,3 +255,11 @@ button.link:hover:not(:disabled) { background: transparent; text-decoration: und
 .p2p .row + .row { margin-top: 6px; }
 /* Écran de démarrage : affiché par le HTML avant même que React soit chargé. */
 .boot { height: 100%; display: flex; align-items: center; justify-content: center; gap: 12px; font-family: var(--font-display); font-size: 18px; color: var(--ash); }
+
+/* Choix de la langue */
+.lang-picker { display: flex; align-items: center; gap: 8px; margin: 0; }
+.lang-picker select { width: auto; min-width: 150px; }
+.lang-picker.compact { margin: 0 0 8px; }
+.lang-picker.compact select { min-width: 0; flex: 1; }
+/* Arabe : écriture de droite à gauche (les codes, adresses et journaux restent de gauche à droite). */
+[dir='rtl'] code, [dir='rtl'] pre, [dir='rtl'] input, [dir='rtl'] textarea { direction: ltr; text-align: left; }

@@ -5,6 +5,7 @@ import { UserError } from './errors';
 import { downloadFile, getJson } from './download';
 import { extractZipSafe } from './zip';
 import { pathExists, readJson, renameWithRetry, rmrf, sha256File, writeJsonAtomic } from './fsSafe';
+import { t } from '../../shared/i18n';
 
 // API Eclipse Adoptium v3 (vérifiée le 16/12/2026) : JRE Windows x64 en zip, SHA-256 fourni.
 const ADOPTIUM = 'https://api.adoptium.net/v3/assets/latest';
@@ -29,7 +30,7 @@ const EXT = IS_WIN ? '.zip' : '.tar.gz';
 /** Extraction d'un .tar.gz par le tar du système : chemins absolus retirés, pas de propriétaire ni de droits spéciaux repris. */
 function extractTarGz(file: string, dest: string): Promise<void> {
   return new Promise((resolve, reject) => {
-    execFile('/usr/bin/tar', ['-xzf', file, '-C', dest, '--no-same-owner', '--no-same-permissions', '--no-overwrite-dir'], { timeout: 300_000 }, (err) => (err ? reject(new UserError('Installation de Java impossible (archive illisible).', 'Réessaie plus tard.')) : resolve()));
+    execFile('/usr/bin/tar', ['-xzf', file, '-C', dest, '--no-same-owner', '--no-same-permissions', '--no-overwrite-dir'], { timeout: 300_000 }, (err) => (err ? reject(new UserError(t('Installation de Java impossible (archive illisible).'), t('Réessaie plus tard.'))) : resolve()));
   });
 }
 
@@ -69,7 +70,7 @@ export class JavaManager {
 
   /** Renvoie le chemin de java.exe pour la version majeure demandée, en l'installant si besoin. */
   ensure(major: number, onProgress?: (step: string, ratio: number | null) => void): Promise<string> {
-    if (!Number.isInteger(major) || major < 8 || major > 99) throw new UserError('Version de Java invalide.', 'Recrée le serveur.');
+    if (!Number.isInteger(major) || major < 8 || major > 99) throw new UserError(t('Version de Java invalide.'), t('Recrée le serveur.'));
     let p = this.inflight.get(major);
     if (!p) {
       p = this.install(major, onProgress).finally(() => this.inflight.delete(major));
@@ -116,8 +117,8 @@ export class JavaManager {
         break;
       }
     }
-    if (!asset) throw new UserError(`Java ${major} est introuvable chez Eclipse Adoptium.`, 'Réessaie plus tard ; vérifie ta connexion Internet.');
-    if (!/^[a-f0-9]{64}$/i.test(asset.binary.package.checksum)) throw new UserError('L\'empreinte de Java publiée est illisible.', 'Réessaie plus tard.');
+    if (!asset) throw new UserError(t('Java {0} est introuvable chez Eclipse Adoptium.', major), t('Réessaie plus tard ; vérifie ta connexion Internet.'));
+    if (!/^[a-f0-9]{64}$/i.test(asset.binary.package.checksum)) throw new UserError(t('L\'empreinte de Java publiée est illisible.'), t('Réessaie plus tard.'));
 
     await fsp.mkdir(this.runtimesDir, { recursive: true });
     const zipPath = path.join(this.runtimesDir, `java-${major}.download${EXT}`);
@@ -125,25 +126,25 @@ export class JavaManager {
     const finalDir = path.join(this.runtimesDir, `java-${major}`);
     await rmrf(tmpDir);
     try {
-      onProgress?.(`Téléchargement de Java ${used}`, 0);
+      onProgress?.(t('Téléchargement de Java {0}', used), 0);
       const dl = await downloadFile({
         url: asset.binary.package.link,
         dest: zipPath,
         expected: { algo: 'sha256', value: asset.binary.package.checksum },
         expectedSize: asset.binary.package.size,
         maxBytes: 500 * 1024 * 1024,
-        onProgress: (r) => onProgress?.(`Téléchargement de Java ${used}`, r),
+        onProgress: (r) => onProgress?.(t('Téléchargement de Java {0}', used), r),
       });
-      onProgress?.(`Installation de Java ${used}`, null);
+      onProgress?.(t('Installation de Java {0}', used), null);
       if (IS_WIN) await extractZipSafe(zipPath, tmpDir, { maxEntries: 5000, maxTotalBytes: 1024 * 1024 * 1024, maxRatio: 200 });
       else {
         await fsp.mkdir(tmpDir, { recursive: true });
         await extractTarGz(zipPath, tmpDir);
       }
       const top = (await fsp.readdir(tmpDir, { withFileTypes: true })).filter((d) => d.isDirectory());
-      if (top.length !== 1) throw new UserError('Archive Java inattendue.', 'Réessaie plus tard.');
+      if (top.length !== 1) throw new UserError(t('Archive Java inattendue.'), t('Réessaie plus tard.'));
       const javaExe = path.join(top[0]!.name, 'bin', IS_WIN ? 'java.exe' : 'java');
-      if (!(await pathExists(path.join(tmpDir, javaExe)))) throw new UserError('Java est incomplet après installation.', 'Réessaie.');
+      if (!(await pathExists(path.join(tmpDir, javaExe)))) throw new UserError(t('Java est incomplet après installation.'), t('Réessaie.'));
       const info: RuntimeInfo = { requested: major, major: used, release: asset.release_name, sha256: dl.sha256, javaExe, files: await hashCore(tmpDir, javaExe) };
       await writeJsonAtomic(path.join(tmpDir, 'runtime.json'), info);
       await rmrf(finalDir);

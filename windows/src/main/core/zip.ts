@@ -7,6 +7,7 @@ import yauzl from 'yauzl';
 import yazl from 'yazl';
 import { UserError } from './errors';
 import { isInside, isReservedWindowsName, type WalkEntry } from './fsSafe';
+import { t } from '../../shared/i18n';
 
 export interface ExtractLimits {
   maxEntries: number;
@@ -21,11 +22,11 @@ export const DEFAULT_LIMITS: ExtractLimits = {
   maxRatio: 200,
 };
 
-const ZIP_REFUSED = 'Archive refusée par sécurité';
+const ZIP_REFUSED = t('Archive refusée par sécurité');
 
 /** Vérifie un nom d'entrée d'archive ; renvoie les segments sûrs. */
 export function checkEntryName(name: string): string[] {
-  const bad = () => new UserError(`${ZIP_REFUSED} : un fichier essaie de sortir du dossier de destination (« ${name.slice(0, 80)} »).`, 'N\'utilise pas cette archive : elle est peut-être malveillante ou abîmée.');
+  const bad = () => new UserError(t('{0} : un fichier essaie de sortir du dossier de destination (« {1} »).', t(ZIP_REFUSED), name.slice(0, 80)), t('N\'utilise pas cette archive : elle est peut-être malveillante ou abîmée.'));
   if (name.includes('\0') || name.includes('\\') || name.startsWith('/') || /^[a-zA-Z]:/.test(name) || name.includes(':')) throw bad();
   const parts = name.split('/').filter((p) => p !== '');
   for (const p of parts) {
@@ -48,12 +49,12 @@ export async function extractZipSafe(zipFile: string, dest: string, limits: Extr
   const zip = await new Promise<yauzl.ZipFile>((resolve, reject) =>
     yauzl.open(zipFile, { lazyEntries: true, autoClose: true, strictFileNames: true, validateEntrySizes: true }, (err, z) => (err ? reject(err) : resolve(z!))),
   ).catch(() => {
-    throw new UserError('Archive illisible ou abîmée.', 'Vérifie que le fichier est bien une archive .zip complète.');
+    throw new UserError(t('Archive illisible ou abîmée.'), t('Vérifie que le fichier est bien une archive .zip complète.'));
   });
 
   if (zip.entryCount > limits.maxEntries) {
     zip.close();
-    throw new UserError(`${ZIP_REFUSED} : elle contient trop de fichiers (${zip.entryCount}).`, 'Cette archive dépasse les limites de sécurité.');
+    throw new UserError(t('{0} : elle contient trop de fichiers ({1}).', t(ZIP_REFUSED), zip.entryCount), t('Cette archive dépasse les limites de sécurité.'));
   }
 
   const seen = new Set<string>();
@@ -75,22 +76,22 @@ export async function extractZipSafe(zipFile: string, dest: string, limits: Extr
         const name = entry.fileName;
         const parts = checkEntryName(name);
         const mode = (entry.externalFileAttributes >>> 16) & 0o170000;
-        if (mode === 0o120000) throw new UserError(`${ZIP_REFUSED} : elle contient un lien symbolique (« ${name.slice(0, 80)} »).`, 'Les liens ne sont pas autorisés dans une archive importée.');
+        if (mode === 0o120000) throw new UserError(t('{0} : elle contient un lien symbolique (« {1} »).', t(ZIP_REFUSED), name.slice(0, 80)), t('Les liens ne sont pas autorisés dans une archive importée.'));
         if (parts.length === 0) return;
         const isDir = name.endsWith('/');
         const target = path.join(dest, ...parts);
-        if (!isInside(dest, target)) throw new UserError(`${ZIP_REFUSED} : chemin hors du dossier.`, 'N\'utilise pas cette archive.');
+        if (!isInside(dest, target)) throw new UserError(t('{0} : chemin hors du dossier.', ZIP_REFUSED), t('N\'utilise pas cette archive.'));
         const key = parts.join('/').toLowerCase();
-        if (seen.has(key) && !isDir) throw new UserError(`${ZIP_REFUSED} : fichier en double (« ${name.slice(0, 80)} »).`, 'Cette archive est incohérente.');
+        if (seen.has(key) && !isDir) throw new UserError(t('{0} : fichier en double (« {1} »).', t(ZIP_REFUSED), name.slice(0, 80)), t('Cette archive est incohérente.'));
         seen.add(key);
         if (isDir) {
           await fsp.mkdir(target, { recursive: true });
           return;
         }
         declaredTotal += entry.uncompressedSize;
-        if (declaredTotal > limits.maxTotalBytes) throw new UserError(`${ZIP_REFUSED} : elle serait trop volumineuse une fois décompressée.`, 'Cette archive dépasse les limites de sécurité (zip bomb possible).');
+        if (declaredTotal > limits.maxTotalBytes) throw new UserError(t('{0} : elle serait trop volumineuse une fois décompressée.', ZIP_REFUSED), t('Cette archive dépasse les limites de sécurité (zip bomb possible).'));
         if (entry.uncompressedSize > 1024 * 1024 && entry.compressedSize > 0 && entry.uncompressedSize / entry.compressedSize > limits.maxRatio) {
-          throw new UserError(`${ZIP_REFUSED} : taux de compression anormal (zip bomb possible).`, 'N\'utilise pas cette archive.');
+          throw new UserError(t('{0} : taux de compression anormal (zip bomb possible).', ZIP_REFUSED), t('N\'utilise pas cette archive.'));
         }
         await fsp.mkdir(path.dirname(target), { recursive: true });
         const rs = await new Promise<NodeJS.ReadableStream>((res, rej) => zip.openReadStream(entry, (e, s) => (e ? rej(e) : res(s!))));
@@ -100,7 +101,7 @@ export async function extractZipSafe(zipFile: string, dest: string, limits: Extr
             entryBytes += chunk.length;
             realTotal += chunk.length;
             if (entryBytes > entry.uncompressedSize || realTotal > limits.maxTotalBytes) {
-              cb(new UserError(`${ZIP_REFUSED} : taille réelle supérieure à la taille annoncée.`, 'N\'utilise pas cette archive.'));
+              cb(new UserError(t('{0} : taille réelle supérieure à la taille annoncée.', ZIP_REFUSED), t('N\'utilise pas cette archive.')));
               return;
             }
             cb(null, chunk);
@@ -153,7 +154,7 @@ export function readZipEntryText(zipFile: string, entryName: string, maxBytes = 
         found = true;
         if (entry.uncompressedSize > maxBytes) {
           zip.close();
-          return reject(new Error('entrée trop grosse'));
+          return reject(new Error(t('entrée trop grosse')));
         }
         zip.openReadStream(entry, async (e, s) => {
           if (e || !s) return reject(e);

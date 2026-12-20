@@ -1,4 +1,5 @@
 import type { UserFacingError } from '../../shared/types';
+import { t } from '../../shared/i18n';
 
 /**
  * Erreur destinée à l'utilisateur : un message en français clair
@@ -18,31 +19,31 @@ export function toUserFacing(err: unknown): UserFacingError {
   // fetch() de Node : « fetch failed » avec la vraie cause dans err.cause ; délai dépassé = TimeoutError.
   const name = (err as Error | undefined)?.name;
   if (name === 'TimeoutError' || name === 'AbortError') {
-    return { message: 'La source de téléchargement met trop de temps à répondre.', hint: 'Vérifie ta connexion Internet, puis réessaie.' };
+    return { message: t('La source de téléchargement met trop de temps à répondre.'), hint: t('Vérifie ta connexion Internet, puis réessaie.') };
   }
   const cause = (err as { cause?: NodeJS.ErrnoException } | undefined)?.cause;
   const code = (err as NodeJS.ErrnoException | undefined)?.code ?? cause?.code ?? (err instanceof TypeError && /fetch failed/.test(err.message) ? 'ECONNRESET' : undefined);
   switch (code) {
     case 'ENOSPC':
-      return { message: 'Le disque est plein.', hint: 'Libère de la place sur le disque (ou choisis un autre dossier), puis réessaie.' };
+      return { message: t('Le disque est plein.'), hint: t('Libère de la place sur le disque (ou choisis un autre dossier), puis réessaie.') };
     case 'EACCES':
     case 'EPERM':
       return {
-        message: 'Windows a refusé l\'accès à un fichier.',
-        hint: 'Un fichier est peut-être ouvert dans un autre programme (éditeur, antivirus). Ferme-le et réessaie.',
+        message: t('Windows a refusé l\'accès à un fichier.'),
+        hint: t('Un fichier est peut-être ouvert dans un autre programme (éditeur, antivirus). Ferme-le et réessaie.'),
       };
     case 'EBUSY':
-      return { message: 'Un fichier est utilisé par un autre programme.', hint: 'Ferme les programmes qui utilisent les fichiers du serveur, puis réessaie.' };
+      return { message: t('Un fichier est utilisé par un autre programme.'), hint: t('Ferme les programmes qui utilisent les fichiers du serveur, puis réessaie.') };
     case 'ENOTFOUND':
     case 'EAI_AGAIN':
     case 'ECONNRESET':
     case 'ETIMEDOUT':
     case 'ECONNREFUSED':
-      return { message: 'Impossible de joindre le serveur de téléchargement.', hint: 'Vérifie ta connexion Internet, puis réessaie.' };
+      return { message: t('Impossible de joindre le serveur de téléchargement.'), hint: t('Vérifie ta connexion Internet, puis réessaie.') };
     default:
       return {
-        message: 'Une erreur inattendue est survenue.',
-        hint: 'Réessaie. Si ça recommence, regarde le journal de l\'application (menu Aide) et note le message.',
+        message: t('Une erreur inattendue est survenue.'),
+        hint: t('Réessaie. Si ça recommence, regarde le journal de l\'application (menu Aide) et note le message.'),
       };
   }
 }

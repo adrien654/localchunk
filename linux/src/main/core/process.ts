@@ -4,6 +4,7 @@ import { StringDecoder } from 'node:string_decoder';
 import type { LogLine } from '../../shared/types';
 import { sanitizeCommand } from './validate';
 import { system32 } from './winpaths';
+import { t } from '../../shared/i18n';
 
 const ANSI = /\x1b\[[0-9;?]*[ -\/]*[@-~]/g;
 const MAX_LOG_LINES = 3000;
@@ -52,7 +53,7 @@ export class ServerProcess extends EventEmitter {
     this.child = child;
     this.exitPromise = new Promise<ProcExit>((resolve) => {
       child.on('error', (err) => {
-        this.pushLine(`Impossible de lancer Java : ${err.message}`, 'app');
+        this.pushLine(t('Impossible de lancer Java : {0}', err.message), 'app');
       });
       child.on('close', (code, signal) => {
         this.state = 'exited';
@@ -164,7 +165,7 @@ export class ServerProcess extends EventEmitter {
     const exit = this.waitExit();
     const timedOut = await Promise.race([exit.then(() => false), new Promise<boolean>((r) => setTimeout(() => r(true), timeoutMs))]);
     if (timedOut) {
-      this.pushLine('Le serveur ne répond pas à la commande stop : arrêt forcé (le monde peut ne pas être entièrement sauvegardé).', 'app');
+      this.pushLine(t('Le serveur ne répond pas à la commande stop : arrêt forcé (le monde peut ne pas être entièrement sauvegardé).'), 'app');
       this.kill();
     }
     return exit;
