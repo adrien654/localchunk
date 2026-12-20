@@ -61,6 +61,21 @@ Un réseau P2P public (HyperDHT) sert uniquement à ce que vos deux PC se trouve
 | **Protections anti-triche** | **LocalChunk Client : rejoindre avec un code** |
 | ![Protections anti-triche](docs/images/serveur-protections.png) | ![Client LocalChunk](docs/images/client-rejoindre.png) |
 
+## Notifications Discord (nouveau en 1.2)
+
+Relie chaque serveur à son propre salon Discord avec un **webhook**. Ta communauté voit qui joue et si le serveur est en ligne, sans rien ouvrir.
+
+<p align="center">
+  <img src="docs/images/discord-notifications-fr.png" alt="Notifications Discord : réglage dans LocalChunk et messages dans un salon Discord" width="820">
+</p>
+
+- 🟢 / 🔴 **Arrivées et départs des joueurs**, avec le **nombre de connectés**.
+- ✅ / ⏹️ / ⚠️ **Serveur allumé, arrêté ou planté**.
+- **Un webhook différent pour chaque serveur**, réglable dès la création du serveur ou plus tard dans l'onglet **Aperçu**, avec un bouton **Envoyer un test**.
+- Sécurisé : seules les vraies adresses de webhook Discord sont acceptées, aucune mention `@everyone` n'est possible, et l'URL complète n'est jamais affichée ni écrite dans les journaux.
+
+**Créer un webhook :** dans Discord, *Modifier le salon › Intégrations › Webhooks › Nouveau webhook › Copier l'URL du webhook*, puis colle-la dans LocalChunk.
+
 ## Fonctionnalités
 
 **LocalChunk Serveur** (pour l'hôte)

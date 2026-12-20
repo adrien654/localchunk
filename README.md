@@ -61,6 +61,21 @@ A public P2P network (HyperDHT) is only used so that both PCs can find each othe
 | **Anti-cheat protections** | **LocalChunk Client: join with a code** |
 | ![Anti-cheat protections](docs/images/serveur-protections.png) | ![LocalChunk Client](docs/images/client-rejoindre.png) |
 
+## Discord notifications (new in 1.2)
+
+Link each server to its own Discord channel with a **webhook**. Your community sees who is playing and whether the server is up, without opening anything.
+
+<p align="center">
+  <img src="docs/images/discord-notifications.png" alt="Discord notifications: settings in LocalChunk and messages in a Discord channel" width="820">
+</p>
+
+- 🟢 / 🔴 **Players joining and leaving**, with the **number of players online**.
+- ✅ / ⏹️ / ⚠️ **Server started, stopped or crashed**.
+- **A different webhook for each server**, set when creating the server or later in the **Overview** tab, with a **Send a test** button.
+- Safe by design: only real Discord webhook URLs are accepted, no `@everyone` mention is possible, and the full URL is never shown or written to logs.
+
+**Create a webhook:** in Discord, *Edit Channel › Integrations › Webhooks › New Webhook › Copy Webhook URL*, then paste it into LocalChunk.
+
 ## Features
 
 **LocalChunk Serveur** (for the host)
