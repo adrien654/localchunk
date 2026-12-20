@@ -18,6 +18,7 @@ import * as path from 'node:path';
 import { downloadFile, getJson, getText } from '../core/download';
 import { GITHUB_REPO, UPDATE_PUBLIC_KEY } from '../../shared/project';
 import { t } from '../../shared/i18n';
+import { powershellExe } from '../core/winpaths';
 
 export type UpdateStatus = 'disabled' | 'idle' | 'checking' | 'up-to-date' | 'downloading' | 'ready' | 'error';
 export interface UpdateView {
@@ -45,6 +46,53 @@ const MANIFEST = 'localchunk-update.json';
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.(exe|AppImage|deb)$/;
 const VERSION_RE = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 const CHECK_EVERY = 6 * 3600_000;
+
+/**
+ * Remplacement de l'exe portable. Le lanceur portable garde son .exe ouvert tant que l'app tourne :
+ * Windows refuse alors de le renommer. Ce script attend la fin de l'app (et du lanceur), remplace l'exe
+ * (avec retour à l'ancien en cas d'échec), puis relance l'app. Chemins passés en paramètres, jamais
+ * insérés dans le texte du script.
+ */
+export const PORTABLE_APPLY_PS = [
+  'param([int]$AppPid, [int]$StubPid, [string]$Src, [string]$Dst, [string]$Log)',
+  "function L($m) { try { Add-Content -LiteralPath $Log -Value ((Get-Date -Format o) + ' ' + $m) -Encoding UTF8 } catch {} }",
+  "L 'attente de la fermeture de LocalChunk'",
+  'try { $p = Get-Process -Id $AppPid -ErrorAction SilentlyContinue; if ($p) { [void]$p.WaitForExit(60000) } } catch {}',
+  // Le lanceur n'est attendu que s'il s'agit bien de l'exe à remplacer (un PID peut être réutilisé).
+  'try { $s = Get-Process -Id $StubPid -ErrorAction SilentlyContinue; if ($s -and $s.Path -eq $Dst) { [void]$s.WaitForExit(60000) } } catch {}',
+  '$new = "$Dst.new"; $old = "$Dst.old"; $ok = $false',
+  'for ($i = 0; $i -lt 40 -and -not $ok; $i++) {',
+  '  try {',
+  '    Copy-Item -LiteralPath $Src -Destination $new -Force -ErrorAction Stop',
+  '    if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force -ErrorAction Stop }',
+  '    Move-Item -LiteralPath $Dst -Destination $old -ErrorAction Stop',
+  '    try { Move-Item -LiteralPath $new -Destination $Dst -ErrorAction Stop } catch { Move-Item -LiteralPath $old -Destination $Dst; throw }',
+  '    $ok = $true',
+  '  } catch { L ("essai " + $i + " : " + $_.Exception.Message); Start-Sleep -Milliseconds 500 }',
+  '}',
+  'if ($ok) { L \'exe remplacé\'; Remove-Item -LiteralPath $old -Force -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $Src -Force -ErrorAction SilentlyContinue }',
+  "else { L 'remplacement impossible : ancienne version conservée'; Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue }",
+  'Start-Process -FilePath $Dst',
+].join('\r\n');
+
+/**
+ * Lanceur portable avec cache (voir scripts/patch-portable-template.mjs) : l'app est décompressée une fois
+ * par version dans %LOCALAPPDATA%\\LocalChunk-portable\\<app>\\<id de build>. Supprime les versions
+ * précédentes de CETTE app (le témoin d'abord : une copie incomplète sera re-décompressée, jamais lancée à moitié).
+ */
+export async function cleanOldPortableCaches(execPath = process.execPath): Promise<number> {
+  const mine = path.dirname(execPath);
+  const appDir = path.dirname(mine);
+  if (path.basename(path.dirname(appDir)).toLowerCase() !== 'localchunk-portable') return 0;
+  let n = 0;
+  for (const d of await fsp.readdir(appDir).catch(() => [] as string[])) {
+    const p = path.join(appDir, d);
+    if (p.toLowerCase() === mine.toLowerCase()) continue;
+    await fsp.rm(path.join(p, '.lc-unpacked'), { force: true }).catch(() => undefined);
+    await fsp.rm(p, { recursive: true, force: true }).then(() => n++).catch(() => undefined);
+  }
+  return n;
+}
 
 /** Exe portable lancé (variable posée par le lanceur portable), validé : un .exe qui existe. */
 export function portableExePath(): string | null {
@@ -126,7 +174,11 @@ export class Updater extends EventEmitter {
 
   /** Démarrage : nettoie l'ancienne version portable, puis vérifie après un délai (le lancement reste rapide). */
   start(delayMs = 15_000): void {
-    if (this.o.portableExe) void fsp.rm(`${this.o.portableExe}.old`, { force: true }).catch(() => undefined);
+    if (this.o.portableExe) {
+      void fsp.rm(`${this.o.portableExe}.old`, { force: true }).catch(() => undefined);
+      // Anciennes versions décompressées : nettoyées plus tard, pour ne pas ralentir le démarrage.
+      setTimeout(() => void cleanOldPortableCaches().then((n) => n && this.o.log(`portable : ${n} ancienne(s) version(s) décompressée(s) supprimée(s)`)), 60_000).unref();
+    }
     if (!this.repo) return;
     setTimeout(() => void this.check(), delayMs).unref();
     this.timer = setInterval(() => void this.check(), CHECK_EVERY);
@@ -195,17 +247,13 @@ export class Updater extends EventEmitter {
     if (!this.isReady()) return false;
     const file = this.readyFile!;
     if (this.o.portableExe) {
-      const exe = this.o.portableExe;
-      // Windows autorise à renommer un exe en cours d'exécution : l'ancien est supprimé au prochain lancement.
-      await fsp.rm(`${exe}.old`, { force: true }).catch(() => undefined);
-      await fsp.rename(exe, `${exe}.old`);
-      try {
-        await fsp.copyFile(file, exe);
-      } catch (e) {
-        await fsp.rename(`${exe}.old`, exe).catch(() => undefined);
-        throw e;
-      }
-      spawn(exe, [], { detached: true, stdio: 'ignore', windowsHide: false }).unref();
+      // Le .exe portable est verrouillé tant que l'app tourne : un script le remplace une fois l'app fermée,
+      // puis relance la nouvelle version.
+      const script = path.join(this.dir, 'apply-portable.ps1');
+      await fsp.writeFile(script, '\ufeff' + PORTABLE_APPLY_PS, 'utf8'); // BOM : PowerShell 5 lit alors le fichier en UTF-8
+      const args = ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script];
+      args.push('-AppPid', String(process.pid), '-StubPid', String(process.ppid), '-Src', file, '-Dst', this.o.portableExe, '-Log', path.join(this.dir, 'apply-portable.log'));
+      spawn(powershellExe(), args, { detached: true, stdio: 'ignore', windowsHide: true }).unref();
     } else {
       spawn(file, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
     }

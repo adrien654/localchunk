@@ -13,6 +13,7 @@
     "dist/main/core/download.js",
     "dist/main/core/errors.js",
     "dist/main/core/fsSafe.js",
+    "dist/main/core/winpaths.js",
     "dist/main/langStore.js",
     "dist/shared/**/*.js",
     "!**/node_modules/{yaml,yauzl,yazl}/**",
@@ -71,7 +72,8 @@
     "artifactName": "LocalChunk-Client-Setup-${version}.exe",
     "license": "LICENSE",
     "installerIcon": "build/icon.ico",
-    "uninstallerIcon": "build/icon.ico"
+    "uninstallerIcon": "build/icon.ico",
+    "include": "build/installer.nsh"
   },
   "electronLanguages": [
     "fr",
@@ -81,7 +83,7 @@
     "main": "dist/client/main.js",
     "productName": "LocalChunk Client",
     "name": "localchunk-client",
-    "version": "1.1.0"
+    "version": "1.1.1"
   },
   "extraResources": [
     {
