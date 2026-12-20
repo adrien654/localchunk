@@ -74,6 +74,16 @@ export interface ServerConfig {
   /** Dernier backup complet. */
   lastBackupAt?: string;
   securityAlerts?: SecurityAlert[];
+  /** Notifications Discord (webhook). L'URL complète n'est jamais envoyée à l'interface (masquée). */
+  discord?: DiscordSettings;
+}
+
+export interface DiscordSettings {
+  url: string;
+  /** Arrivées et départs de joueurs, avec le nombre de connectés. */
+  players: boolean;
+  /** Serveur allumé, arrêté ou planté. */
+  status: boolean;
 }
 
 export type LaunchSpec =
@@ -129,6 +139,8 @@ export interface CreateServerInput {
   loaderVersion: string | null;
   ramMb: number;
   acceptEula: boolean;
+  /** Webhook Discord facultatif (notifications de ce serveur uniquement). */
+  discordWebhook?: string | null;
 }
 
 export interface AppInfo {

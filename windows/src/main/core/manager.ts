@@ -40,6 +40,7 @@ import { restorePartialFrom, type BackupPart } from './backups';
 import { listDir, readTextFile, writeTextFile, readPlayerLists, PROPS_FIELDS, LOCKED_KEYS, validatePropValue } from './serverFiles';
 import { extractZipSafe } from './zip';
 import { BackupStore, isExcluded } from './backups';
+import { assertWebhookUrl, DiscordNotifier, escapeMd, maskWebhook } from './discord';
 import { findFreePort, isJavaPidAlive, isPortFree, RESERVED_RAM_MB, totalRamMb } from './system';
 import { validateNote, validatePlayerName, validateServerName } from './validate';
 import { applyProtections, readProtections } from './protections';
@@ -81,6 +82,7 @@ export class ServerManager extends EventEmitter {
   readonly backups: BackupStore;
   readonly deployLog: DeploymentLog;
   private readonly registryFile: string;
+  readonly discordOut: DiscordNotifier;
 
   constructor(
     readonly paths: ManagerPaths,
@@ -94,6 +96,7 @@ export class ServerManager extends EventEmitter {
     this.backups = new BackupStore(paths.backupsRoot, path.join(paths.serversRoot, '.travail'));
     this.deployLog = new DeploymentLog(path.join(paths.dataDir, 'deployments'));
     this.registryFile = path.join(paths.dataDir, 'servers.json');
+    this.discordOut = new DiscordNotifier((msg) => this.hooks.log(msg));
     this.settingsFile = path.join(paths.dataDir, 'settings.json');
     this.settings = { backupsRoot: paths.backupsRoot, playitEnabled: false, retention: 10, notifications: true };
   }
@@ -149,7 +152,7 @@ export class ServerManager extends EventEmitter {
   view(id: string): ServerView {
     const s = this.get(id);
     const proc = this.procs.get(id);
-    return { ...s, status: this.status.get(id) ?? 'stopped', extraPorts: this.extraPorts.get(id) ?? [], crashSuspects: this.crashSuspects.get(id) ?? [], whitelist: this.whitelist.get(id) ?? true, players: proc ? [...proc.players] : [], orphanPid: this.orphans.get(id) ?? null };
+    return { ...s, status: this.status.get(id) ?? 'stopped', extraPorts: this.extraPorts.get(id) ?? [], crashSuspects: this.crashSuspects.get(id) ?? [], whitelist: this.whitelist.get(id) ?? true, players: proc ? [...proc.players] : [], orphanPid: this.orphans.get(id) ?? null, discord: s.discord ? { ...s.discord, url: maskWebhook(s.discord.url) } : undefined };
   }
 
   get(id: string): ServerConfig {
@@ -235,6 +238,8 @@ export class ServerManager extends EventEmitter {
     if (input.loaderVersion !== null) assertVersionString(input.loaderVersion);
     const ramMb = this.validateRam(input.ramMb);
     if (!input.acceptEula) throw new UserError(tx('Tu dois accepter l\'EULA de Minecraft pour créer un serveur.'), tx('Lis l\'EULA (lien dans l\'assistant) et coche la case si tu l\'acceptes.'));
+    // Webhook Discord facultatif, propre à ce serveur (vérifié AVANT le téléchargement des fichiers).
+    const webhook = input.discordWebhook?.trim() ? assertWebhookUrl(input.discordWebhook) : null;
 
     const resolved = await resolveInstall(input.type, input.mcVersion, input.loaderVersion);
     const id = crypto.randomUUID();
@@ -260,6 +265,7 @@ export class ServerManager extends EventEmitter {
       // Par défaut : Wi-Fi local (IP privée). playit n'est jamais activé par défaut.
       network: 'lan',
       firewall: null,
+      ...(webhook ? { discord: { url: webhook, players: true, status: true } } : {}),
     };
     this.servers.set(id, cfg);
     this.status.set(id, 'installing');
@@ -519,7 +525,22 @@ export class ServerManager extends EventEmitter {
         proc.pushLine(tx('Le serveur ne démarre plus depuis le déploiement « {0} ». Tu peux revenir à l\'état d\'avant en un clic (onglet Monde › Déploiements).', pendingDeploy.summary), 'app');
       }
     });
-    proc.on('players', () => this.emit('changed'));
+    proc.on('players', (ev?: { kind: 'join' | 'leave'; name: string }) => {
+      this.emit('changed');
+      if (ev && cfg.discord?.players) {
+        const n = proc.players.size;
+        const msg = ev.kind === 'join' ? tx('🟢 **{0}** a rejoint le serveur · {1} connecté(s)', escapeMd(ev.name), n) : tx('🔴 **{0}** a quitté le serveur · {1} connecté(s)', escapeMd(ev.name), n);
+        this.discordOut.post(cfg.discord.url, { description: msg, color: ev.kind === 'join' ? 0x5bb450 : 0x9c5a54 }, cfg.name);
+      }
+    });
+    proc.on('ready', () => {
+      if (cfg.discord?.status) this.discordOut.post(cfg.discord.url, { description: tx('✅ **{0}** est en ligne', escapeMd(cfg.name)), color: 0x6fb3a0 }, `${cfg.type} ${cfg.mcVersion}`);
+    });
+    proc.on('exit', (exit: { requested: boolean }) => {
+      if (!cfg.discord?.status) return;
+      const msg = exit.requested ? tx('⏹️ **{0}** est arrêté', escapeMd(cfg.name)) : tx('⚠️ **{0}** s\'est arrêté de façon inattendue', escapeMd(cfg.name));
+      this.discordOut.post(cfg.discord.url, { description: msg, color: exit.requested ? 0x7a7f8a : 0xc9a13b }, `${cfg.type} ${cfg.mcVersion}`);
+    });
     proc.on('exit', (exit) => {
       if (watch) clearInterval(watch);
       this.extraPorts.delete(id);
@@ -1663,6 +1684,27 @@ export class ServerManager extends EventEmitter {
   stopScheduler(): void {
     if (this.scheduleTimer) clearInterval(this.scheduleTimer);
     this.scheduleTimer = null;
+  }
+
+  /** Notifications Discord du serveur. url : nouvelle adresse, null = garder l'actuelle, '' = désactiver. */
+  async setDiscord(id: string, p: { url: string | null; players: boolean; status: boolean }): Promise<void> {
+    const cfg = this.get(id);
+    if (p.url === '') cfg.discord = undefined;
+    else {
+      const url = p.url === null ? cfg.discord?.url : assertWebhookUrl(p.url);
+      if (!url) throw new UserError(tx('Colle d\'abord l\'URL du webhook Discord.'), tx('Dans Discord : Paramètres du salon › Intégrations › Webhooks › Nouveau webhook › Copier l\'URL du webhook.'));
+      cfg.discord = { url, players: !!p.players, status: !!p.status };
+    }
+    await this.save();
+    this.emit('changed');
+  }
+
+  /** Message de test vers le webhook enregistré (ou une nouvelle URL pas encore enregistrée). */
+  async testDiscord(id: string, url: string | null): Promise<void> {
+    const cfg = this.get(id);
+    const target = url ?? cfg.discord?.url;
+    if (!target) throw new UserError(tx('Colle d\'abord l\'URL du webhook Discord.'), tx('Dans Discord : Paramètres du salon › Intégrations › Webhooks › Nouveau webhook › Copier l\'URL du webhook.'));
+    await this.discordOut.test(target, tx('✅ LocalChunk est bien connecté à ce salon pour le serveur « {0} ».', escapeMd(cfg.name)));
   }
 
   async setSchedule(id: string, tasks: ScheduleTask[]): Promise<void> {

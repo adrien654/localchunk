@@ -13,6 +13,7 @@ const DeploymentsCard = lazy(() => phase3().then((m) => ({ default: m.Deployment
 const HybridTab = lazy(() => phase3().then((m) => ({ default: m.HybridTab })));
 const ScheduleTab = lazy(() => phase3().then((m) => ({ default: m.ScheduleTab })));
 const VanillaPluginsTab = lazy(() => phase3().then((m) => ({ default: m.VanillaPluginsTab })));
+const DiscordCard = lazy(() => phase3().then((m) => ({ default: m.DiscordCard })));
 const VersionCard = lazy(() => phase3().then((m) => ({ default: m.VersionCard })));
 import { SERVER_TYPE_INFO } from '../shared/types';
 import { call, errorText, fmtBytes, fmtDate, on } from './api';
@@ -142,7 +143,12 @@ export function ServerPanel(props: Props) {
       </div>
       <div className="content">
         <Suspense fallback={<div className="muted">{t('Chargement…')}</div>}>
-        {tab === 'overview' && <OverviewTab {...props} />}
+        {tab === 'overview' && (
+          <>
+            <OverviewTab {...props} />
+            <DiscordCard key={JSON.stringify(s.discord ?? null)} {...props} />
+          </>
+        )}
         {tab === 'console' && <ConsoleTab {...props} />}
         {tab === 'players' && <PlayersTab {...props} />}
         {tab === 'content' && (s.type === 'vanilla' ? <VanillaPluginsTab {...props} /> : <ContentTab {...props} />)}

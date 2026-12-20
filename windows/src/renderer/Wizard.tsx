@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react';
+
+/** Même contrôle que le processus principal (core/discord.ts). */
+const WEBHOOK_RE = /^https:\/\/(?:(?:ptb|canary)\.)?(?:discord\.com|discordapp\.com)\/api\/webhooks\/\d{17,20}\/[A-Za-z0-9_-]{60,100}$/;
 import type { AppInfo, ProgressEvent, ServerType, ServerView, VersionOption } from '../shared/types';
 import { SERVER_TYPES, SERVER_TYPE_INFO } from '../shared/types';
 import { call, errorText } from './api';
@@ -35,6 +38,8 @@ export function Wizard(props: { info: AppInfo; servers: ServerView[]; onClose: (
   const [ramGb, setRamGb] = useState(Math.min(4, Math.floor(maxRam / 1024)));
   const [preview, setPreview] = useState<Preview | null>(null);
   const [eula, setEula] = useState(false);
+  const [webhook, setWebhook] = useState('');
+  const webhookOk = !webhook.trim() || WEBHOOK_RE.test(webhook.trim());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ message: string; hint: string } | null>(null);
 
@@ -86,7 +91,7 @@ export function Wizard(props: { info: AppInfo; servers: ServerView[]; onClose: (
     setBusy(true);
     setError(null);
     try {
-      const s = await call<ServerView>('servers:create', { name: name.trim(), type, mcVersion: mc, loaderVersion: loader || null, ramMb: ramGb * 1024, acceptEula: eula });
+      const s = await call<ServerView>('servers:create', { name: name.trim(), type, mcVersion: mc, loaderVersion: loader || null, ramMb: ramGb * 1024, acceptEula: eula, discordWebhook: webhook.trim() || null });
       props.onCreated(s);
     } catch (e) {
       setError(errorText(e));
@@ -95,7 +100,7 @@ export function Wizard(props: { info: AppInfo; servers: ServerView[]; onClose: (
     }
   }
 
-  const canNext = [true, !!mc, name.trim().length > 0 && name.trim().length <= 40, eula && !!preview][step];
+  const canNext = [true, !!mc, name.trim().length > 0 && name.trim().length <= 40 && webhookOk, eula && !!preview][step];
 
   return (
     <div className="overlay">
@@ -172,6 +177,13 @@ export function Wizard(props: { info: AppInfo; servers: ServerView[]; onClose: (
             </label>
             <input type="range" min={1} max={Math.floor(maxRam / 1024)} value={ramGb} onChange={(e) => setRamGb(Number(e.target.value))} />
             <div className="muted small">{t('2 à 4 Go pour Vanilla ou Paper, 6 Go ou plus pour un serveur moddé.')}</div>
+            <label>{t('Webhook Discord (facultatif)')}</label>
+            <input type="password" autoComplete="off" spellCheck={false} placeholder="https://discord.com/api/webhooks/…" value={webhook} onChange={(e) => setWebhook(e.target.value)} />
+            <div className={webhookOk ? 'muted small' : 'small'} style={webhookOk ? undefined : { color: 'var(--bad, #d36b5f)' }}>
+              {webhookOk
+                ? t('Ce serveur enverra ses notifications (joueurs connectés, serveur allumé ou arrêté) dans ce salon. Modifiable plus tard dans l\'onglet Aperçu.')
+                : t('Adresse de webhook Discord invalide.')}
+            </div>
           </>
         )}
 

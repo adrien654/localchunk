@@ -71,6 +71,7 @@ Un réseau P2P public (HyperDHT) sert uniquement à ce que vos deux PC se trouve
 - Sauvegardes à chaud vérifiées, restauration complète ou partielle, déploiements avec retour arrière en un clic, planning de redémarrages et de sauvegardes.
 - Protections décochables : anti-xray, anti-AFK, anti-vol, chat signé, limiteur de paquets, masquage des objets, anti-seed-cracking, GrimAC, CoreProtect.
 - Modes de connexion : ce PC, Wi-Fi local, LocalChunk P2P (et playit.gg sous Windows).
+- **Notifications Discord** (nouveau en 1.2) : relie chaque serveur à un salon Discord avec un webhook, pour voir qui arrive ou part, combien de joueurs sont connectés, et quand le serveur s'allume, s'arrête ou plante.
 
 **LocalChunk Client** (pour les amis)
 - Rejoindre avec le code, serveurs mémorisés, test automatique « serveur joignable » qui affiche la version à lancer.

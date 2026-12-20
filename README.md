@@ -71,6 +71,7 @@ A public P2P network (HyperDHT) is only used so that both PCs can find each othe
 - Verified hot backups, full or partial restore, deployments with one-click rollback, scheduled restarts and backups.
 - Toggleable protections: anti-xray, anti-AFK, anti-fly, signed chat, packet limiter, item obfuscation, anti-seed-cracking, GrimAC, CoreProtect.
 - Connection modes: this PC, local Wi-Fi, LocalChunk P2P (and playit.gg on Windows).
+- **Discord notifications** (new in 1.2): link each server to a Discord channel with a webhook, to see who joins or leaves, how many players are online, and when the server starts, stops or crashes.
 
 **LocalChunk Client** (for friends)
 - Join with the code, remembered servers, automatic "server reachable" check that shows which Minecraft version to launch.

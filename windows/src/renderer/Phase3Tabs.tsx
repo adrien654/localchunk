@@ -697,6 +697,57 @@ export function ScheduleTab({ server: s, notify, notifyError }: TabProps) {
   );
 }
 
+
+// ---------------------------------------------------------------------------
+// Notifications Discord (webhook) — onglet Joueurs
+// ---------------------------------------------------------------------------
+export function DiscordCard({ server: s, notify, notifyError }: TabProps) {
+  const cur = s.discord;
+  const [url, setUrl] = useState('');
+  const [players, setPlayers] = useState(cur?.players ?? true);
+  const [status, setStatus] = useState(cur?.status ?? true);
+  const { busy, run } = useRunner(notify, notifyError);
+  const newUrl = url.trim() ? url.trim() : null;
+  const dirty = !!newUrl || (!!cur && (players !== cur.players || status !== cur.status));
+
+  return (
+    <div className="card">
+      <h3>{tx('Notifications Discord')}</h3>
+      <div className="muted small" style={{ marginBottom: 8 }}>
+        {tx('Envoie un message dans un salon Discord quand un joueur arrive ou part (avec le nombre de connectés) et quand le serveur s\'allume ou s\'arrête.')}
+      </div>
+      {cur ? (
+        <div className="row small" style={{ marginBottom: 8 }}>
+          <span className="badge on">{tx('Connecté')}</span>
+          <span className="muted grow" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{cur.url}</span>
+        </div>
+      ) : (
+        <div className="muted small" style={{ marginBottom: 8 }}>
+          {tx('Dans Discord : Paramètres du salon › Intégrations › Webhooks › Nouveau webhook › Copier l\'URL du webhook, puis colle-la ici.')}
+        </div>
+      )}
+      <label className="label">{cur ? tx('Changer d\'URL de webhook (facultatif)') : tx('URL du webhook')}</label>
+      <input type="password" autoComplete="off" spellCheck={false} placeholder="https://discord.com/api/webhooks/…" value={url} onChange={(e) => setUrl(e.target.value)} />
+      <label className="switch" style={{ marginTop: 10 }}>
+        <input type="checkbox" checked={players} onChange={(e) => setPlayers(e.target.checked)} />
+        {tx('Arrivées et départs des joueurs (avec le nombre de connectés)')}
+      </label>
+      <label className="switch">
+        <input type="checkbox" checked={status} onChange={(e) => setStatus(e.target.checked)} />
+        {tx('Serveur allumé, arrêté ou planté')}
+      </label>
+      <div className="row" style={{ marginTop: 10 }}>
+        <button disabled={busy || (!cur && !newUrl)} onClick={() => void run(() => call('discord:test', { id: s.id, url: newUrl }), tx('Message de test envoyé : regarde ton salon Discord.'))}>{tx('Envoyer un test')}</button>
+        {cur && (
+          <button className="ghost" disabled={busy} onClick={() => void run(() => call('discord:set', { id: s.id, url: '', players, status }), tx('Notifications Discord désactivées.'))}>{tx('Déconnecter')}</button>
+        )}
+        <span className="grow" />
+        <button className="primary" disabled={busy || !dirty || (!cur && !newUrl)} onClick={() => void run(async () => { await call('discord:set', { id: s.id, url: newUrl, players, status }); setUrl(''); }, tx('Notifications Discord enregistrées.'))}>{tx('Enregistrer')}</button>
+      </div>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Changement de version (onglet Gestion)
 // ---------------------------------------------------------------------------

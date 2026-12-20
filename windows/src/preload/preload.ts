@@ -88,6 +88,8 @@ const INVOKE = new Set<string>([
   'p2p:ban',
   'p2p:accepting',
   'schedule:set',
+  'discord:set',
+  'discord:test',
   'hybrid:options',
   'hybrid:test',
   'hybrid:apply',

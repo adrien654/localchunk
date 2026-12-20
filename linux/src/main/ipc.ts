@@ -39,6 +39,7 @@ const schemas = {
     loaderVersion: version.nullable(),
     ramMb: z.number().int().min(512).max(1024 * 1024),
     acceptEula: z.boolean(),
+    discordWebhook: z.string().max(300).nullable().optional(),
   }),
   'servers:rename': z.strictObject({ id, name }),
   'servers:setRam': z.strictObject({ id, ramMb: z.number().int().min(512).max(1024 * 1024) }),
@@ -135,6 +136,8 @@ const schemas = {
       paperConfigReady: z.boolean().optional(),
     }),
   }),
+  'discord:set': z.strictObject({ id, url: z.string().max(300).nullable(), players: z.boolean(), status: z.boolean() }),
+  'discord:test': z.strictObject({ id, url: z.string().max(300).nullable() }),
   'schedule:set': z.strictObject({
     id,
     tasks: z.array(z.strictObject({ id: z.string().max(8), kind: z.enum(['restart', 'backup']), days: z.array(z.number().int().min(0).max(6)).max(7), time: z.string().max(5), enabled: z.boolean(), lastRun: z.string().max(40).optional(), lastResult: z.string().max(200).optional() })).max(20),
@@ -331,6 +334,8 @@ export function registerIpc(
   handle('p2p:accepting', (p) => opts.p2p.setAccepting(manager.get(p.id).id, p.on));
   handle('ac:setProtections', (p) => manager.setProtections(p.id, p.p));
   handle('schedule:set', (p) => manager.setSchedule(p.id, p.tasks));
+  handle('discord:set', (p) => manager.setDiscord(p.id, p));
+  handle('discord:test', (p) => manager.testDiscord(p.id, p.url));
 
   handle('security:resolve', (p) => manager.resolveSecurityAlert(p.id, p.alertId, p.decision));
   handle('settings:setNotifications', (p) => manager.setNotifications(p.enabled));

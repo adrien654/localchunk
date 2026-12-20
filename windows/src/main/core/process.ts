@@ -99,12 +99,12 @@ export class ServerProcess extends EventEmitter {
     const joined = /\]: ([A-Za-z0-9_]{3,16}) joined the game/.exec(text);
     if (joined) {
       this.players.add(joined[1]!);
-      this.emit('players');
+      this.emit('players', { kind: 'join', name: joined[1]! });
     }
     const left = /\]: ([A-Za-z0-9_]{3,16}) left the game/.exec(text);
     if (left) {
       this.players.delete(left[1]!);
-      this.emit('players');
+      this.emit('players', { kind: 'leave', name: left[1]! });
     }
   }
 
