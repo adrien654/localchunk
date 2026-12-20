@@ -56,7 +56,7 @@ Autres corrections faites avant publication : playit exposé sur le Wi-Fi, comma
 - **63 composants livrés** : 27 MIT, 4 ISC, 32 Apache-2.0 (famille HyperDHT, chiffrement, réseau). Tous compatibles avec la GPL-3.0. Leurs textes de licence et fichiers NOTICE (exigés par Apache-2.0) sont regroupés dans `THIRD_PARTY_NOTICES.txt`, livré avec les apps. Le script de génération **bloque le build** si une licence non validée apparaît. Un paquet ISC sans fichier de licence (`noise-curve-ed`) reçoit le texte ISC standard.
 - Electron / Chromium : leurs licences (`LICENSE.electron.txt`, `LICENSES.chromium.html`) sont livrées à côté de l'exe.
 - **Rien n'est redistribué de Mojang** : le serveur Minecraft est téléchargé depuis Mojang sur le PC de l'utilisateur, qui accepte l'EULA dans l'app. Même chose pour Java (Adoptium), Paper, Purpur, Fabric, Forge, NeoForge, playit et les mods/plugins (GrimAC, CoreProtect…) : rien n'est inclus dans les installeurs.
-- **Marque Minecraft** : mention « pas un produit officiel… » dans les deux apps et le README ; nom (LocalChunk) et logo (cube « chunk » original, généré par `scripts/icon.cjs`) sans reprise des visuels de Minecraft. Les noms Paper, Fabric, etc. sont utilisés seulement pour désigner ces logiciels.
+- **Marque Minecraft** : mention « pas un produit officiel… » dans les deux apps et le README ; nom (LocalChunk) et logo original (`build/logo.svg`, icônes générées par `scripts/icon.cjs`) sans reprise des visuels de Minecraft. Les noms Paper, Fabric, etc. sont utilisés seulement pour désigner ces logiciels.
 - Les outils de compilation (electron-builder, TypeScript, Vite) ne sont pas livrés : leurs licences n'imposent rien aux utilisateurs.
 
 ## 5. Sécurité générale (vérifié, inchangé)
