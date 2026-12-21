@@ -46,8 +46,9 @@ test('F6 : mise à jour du portable sans fichier script ; exe altéré refusé',
     await applyPortable({ appPid: 0x7ffffff0, stubPid: 0x7ffffff0, src, dst, log, sha512, size: real.length });
     for (let i = 0; i < 160 && !/exe remplac|impossible/.test(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : ''); i++) await new Promise((r) => setTimeout(r, 250));
     assert.deepEqual(fs.readdirSync(root).filter((f) => f.endsWith('.ps1')), []);
-    return fs.readFileSync(dst).equals(real);
+    return { ok: fs.readFileSync(dst).equals(real), log: fs.existsSync(log) ? fs.readFileSync(log, 'utf8').slice(0, 600) : 'aucun journal' };
   };
-  assert.equal(await run(createHash('sha512').update(real).digest('hex')), true);
-  assert.equal(await run('0'.repeat(128)), false, 'empreinte fausse : ancien exe gardé');
+  const good = await run(createHash('sha512').update(real).digest('hex'));
+  assert.equal(good.ok, true, good.log);
+  assert.equal((await run('0'.repeat(128))).ok, false, 'empreinte fausse : ancien exe gardé');
 });

@@ -58,6 +58,7 @@ export const PORTABLE_APPLY_PS = [
   '$AppPid = [int]$env:LC_APP_PID; $StubPid = [int]$env:LC_STUB_PID; $Src = $env:LC_SRC; $Dst = $env:LC_DST; $Log = $env:LC_LOG; $Hash = $env:LC_HASH; $Size = [long]$env:LC_SIZE',
   'Get-ChildItem env:LC_* | Remove-Item',
   "function L($m) { try { Add-Content -LiteralPath $Log -Value ((Get-Date -Format o) + ' ' + $m) -Encoding UTF8 } catch {} }",
+  'function Get-Sha512($f) { $s = [IO.File]::OpenRead($f); try { return [BitConverter]::ToString((New-Object Security.Cryptography.SHA512CryptoServiceProvider).ComputeHash($s)).Replace("-", "") } finally { $s.Close() } }',
   "L 'attente de la fermeture de LocalChunk'",
   'try { $p = Get-Process -Id $AppPid -ErrorAction SilentlyContinue; if ($p) { [void]$p.WaitForExit(60000) } } catch {}',
   // Le lanceur n'est attendu que s'il s'agit bien de l'exe à remplacer (un PID peut être réutilisé).
@@ -66,7 +67,7 @@ export const PORTABLE_APPLY_PS = [
   'for ($i = 0; $i -lt 40 -and -not $ok; $i++) {',
   '  try {',
   '    Copy-Item -LiteralPath $Src -Destination $new -Force -ErrorAction Stop',
-  '    if ((Get-Item -LiteralPath $new).Length -ne $Size -or (Get-FileHash -LiteralPath $new -Algorithm SHA512).Hash -ne $Hash) { throw "Mise a jour modifiee" }',
+  '    if ((Get-Item -LiteralPath $new).Length -ne $Size -or (Get-Sha512 $new) -ne $Hash) { throw "Mise a jour modifiee" }',
   '    if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force -ErrorAction Stop }',
   '    Move-Item -LiteralPath $Dst -Destination $old -ErrorAction Stop',
   '    try { Move-Item -LiteralPath $new -Destination $Dst -ErrorAction Stop } catch { Move-Item -LiteralPath $old -Destination $Dst; throw }',
@@ -93,7 +94,9 @@ const LAUNCH_PS = [
 ].join('; ');
 
 export function applyPortable(p: { appPid: number; stubPid: number; src: string; dst: string; log: string; sha512: string; size: number }): Promise<void> {
-  const env = { ...process.env, LC_SCRIPT: PORTABLE_APPLY_PS, LC_APP_PID: String(p.appPid), LC_STUB_PID: String(p.stubPid), LC_SRC: p.src, LC_DST: p.dst, LC_LOG: p.log, LC_HASH: p.sha512, LC_SIZE: String(p.size) };
+  // PSModulePath hérité de PowerShell 7 : Windows PowerShell ne trouverait plus ses propres commandes.
+  const inherited = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toLowerCase() !== 'psmodulepath'));
+  const env = { ...inherited, LC_SCRIPT: PORTABLE_APPLY_PS, LC_APP_PID: String(p.appPid), LC_STUB_PID: String(p.stubPid), LC_SRC: p.src, LC_DST: p.dst, LC_LOG: p.log, LC_HASH: p.sha512, LC_SIZE: String(p.size) };
   return new Promise((resolve, reject) => {
     execFile(powershellExe(), ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', LAUNCH_PS], { windowsHide: true, timeout: 30_000, env }, (e) => (e ? reject(e) : resolve()));
   });
