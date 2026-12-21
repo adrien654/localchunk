@@ -1185,7 +1185,7 @@ export class ServerManager extends EventEmitter {
       }
       if (d.added.length) {
         this.addSecurityAlert(cfg, 'content-changed', tx('Des mods ou plugins ont été ajoutés en dehors de l\'application (sans vérification).'), d.added);
-        throw new UserError(tx('Démarrage bloqué : des mods ou plugins ont été ajoutés sans vérification.'), tx('Vérifie leur origine et accepte explicitement la modification dans l’alerte de sécurité.'));
+        throw new UserError(tx('Démarrage bloqué : des mods ou plugins ont été ajoutés sans vérification.'), tx('Si tu les as ajoutés toi-même, accepte la modification dans l\'alerte de l\'onglet Aperçu, puis redémarre.'));
       }
       // Fichiers retirés à la main : simple mise à jour de la référence.
       for (const k of Object.keys(cfg.contentSnapshot)) if (!(k in snap)) delete cfg.contentSnapshot[k];

@@ -1,5 +1,6 @@
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
+import { UserError } from './errors';
 import { writeFileAtomic } from './fsSafe';
 import { t } from '../../shared/i18n';
 
@@ -24,15 +25,30 @@ export class Properties {
 
   set(key: string, value: string): void {
     if (/[\r\n]/.test(value) || /[\r\n=:]/.test(key)) throw new Error(t('valeur de propriété invalide'));
-    // Drop EVERY previous logical definition of the canonical key (including escaped keys).
+    const line = encodeProperty(key, true) + '=' + encodeProperty(value, false);
+    // La première définition est remplacée sur place (ordre conservé) ; toutes les autres sont retirées.
     const kept: string[] = [];
+    let placed = false;
     for (const group of logicalLines(this.lines)) {
       if (parseLine(group.text)?.[0] !== key) kept.push(...this.lines.slice(group.start, group.end));
+      else if (!placed) {
+        kept.push(line);
+        placed = true;
+      }
     }
-    while (kept.length && kept.at(-1) === '') kept.pop();
-    // A blank separator also terminates a trailing continuation in malformed input.
-    kept.push('', encodeProperty(key, true) + '=' + encodeProperty(value, false));
+    if (!placed) {
+      while (kept.length && kept.at(-1) === '') kept.pop();
+      // Dernière ligne terminée par « \\ » : une ligne vide ferme la continuation, sinon la clé serait avalée.
+      if (kept.length && continues(kept.at(-1)!)) kept.push('');
+      kept.push(line);
+    }
     this.lines = kept;
+  }
+
+  /** Première ligne que Java refuserait de lire (« \\u » mal formé), sinon null. */
+  malformed(): string | null {
+    for (const group of logicalLines(this.lines)) if (!/^[ \t\f]*[#!]/.test(group.text) && BAD_UNICODE.test(group.text)) return group.text;
+    return null;
   }
 
   toString(): string {
@@ -40,6 +56,11 @@ export class Properties {
     return text.endsWith('\n') ? text : text + '\n';
   }
 }
+
+/** « \\u » (non échappé) qui n'est pas suivi de 4 chiffres hexadécimaux : Java refuse tout le fichier. */
+const BAD_UNICODE = /(?:^|[^\\])(?:\\\\)*\\u(?![0-9a-fA-F]{4})/;
+
+const continues = (l: string): boolean => !/^[ \t\f]*[#!]/.test(l) && (l.match(/\\+$/)?.[0].length ?? 0) % 2 === 1;
 
 // Match the Java properties grammar, rather than treating it as simple key=value.
 function* logicalLines(lines: string[]): Generator<{ start: number; end: number; text: string }> {
@@ -65,7 +86,11 @@ function decodeProperty(s: string): string {
       ch = s[++i] ?? '';
       if (ch === 'u') {
         const hex = s.slice(i + 1, i + 5);
-        if (!/^[a-fA-F0-9]{4}$/.test(hex)) throw new Error(t('Propriété Java Unicode invalide.'));
+        if (!/^[a-fA-F0-9]{4}$/.test(hex)) {
+          // Mal formé : gardé tel quel à la lecture (applyProperties refuse ensuite de démarrer avec ce fichier).
+          out += '\\u';
+          continue;
+        }
         out += String.fromCharCode(parseInt(hex, 16));
         i += 4;
         continue;
@@ -148,6 +173,9 @@ export async function applyProperties(serverDir: string, values: Record<string, 
   }
   const p = new Properties(text);
   for (const [k, v] of Object.entries(values)) p.set(k, v);
+  // Java abandonnerait la lecture de TOUT le fichier (whitelist et online-mode compris).
+  const bad = p.malformed();
+  if (bad) throw new UserError(t('Le fichier server.properties est mal écrit : Minecraft ne pourrait pas le lire.'), t('Corrige cette ligne dans l\'onglet Fichiers : {0}', bad.slice(0, 80)));
   const result = p.toString();
   const checked = new Properties(result);
   for (const [k, v] of Object.entries(values)) if (checked.get(k) !== v) throw new Error(t('Impossible de garantir la propriété de sécurité : {0}', k));

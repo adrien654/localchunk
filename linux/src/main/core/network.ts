@@ -9,7 +9,7 @@ import { t } from '../../shared/i18n';
 // ---------------------------------------------------------------------------
 // Adresses IP privées (pour jouer en Wi-Fi local)
 // ---------------------------------------------------------------------------
-const VIRTUAL = /vEthernet|VirtualBox|VMware|Hyper-V|WSL|Loopback|Tailscale|ZeroTier|vpn|TAP|Bluetooth/i;
+const VIRTUAL = /^(?:docker|br-|virbr|veth|tun|wg|lxc|podman)|vEthernet|VirtualBox|VMware|Hyper-V|WSL|Loopback|Tailscale|ZeroTier|vpn|TAP|Bluetooth/i;
 
 export function isPrivateIPv4(ip: string): boolean {
   const p = ip.split('.').map(Number);

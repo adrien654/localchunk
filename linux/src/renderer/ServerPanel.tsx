@@ -207,8 +207,10 @@ function OverviewTab({ server: s, info, playit, metrics, notify, notifyError }: 
   if (s.network === 'localhost') addrs.push({ label: t('Depuis ce PC'), value: `localhost:${s.port}` });
   else if (s.network === 'p2p') addrs.push({ label: t('Pour toi, sur ce PC'), value: `127.0.0.1:${s.port}` });
   else {
-    for (const ip of net?.privateIps.slice(0, 2) ?? []) addrs.push({ label: t('Depuis ton Wi-Fi'), value: `${ip}:${s.port}` });
-    addrs.push({ label: t('Depuis ce PC'), value: `localhost:${s.port}` });
+    // Linux en mode Wi-Fi local : le serveur écoute sur une seule adresse privée, « localhost » ne répond pas.
+    const single = s.network === 'lan' && /Linux/.test(navigator.userAgent);
+    for (const ip of net?.privateIps.slice(0, single ? 1 : 2) ?? []) addrs.push({ label: t('Depuis ton Wi-Fi'), value: `${ip}:${s.port}` });
+    if (!single) addrs.push({ label: t('Depuis ce PC'), value: `localhost:${s.port}` });
   }
   const publicNet = s.network === 'lan' && net && net.categories.length > 0 && !net.categories.some((c) => c !== 'Public');
 

@@ -27,10 +27,10 @@ export async function backupAppConfig(dataDir: string, destDir: string, label: s
   // Even encrypted webhook tokens are unnecessary in a portable config backup.
   const registry = path.join(dataDir, 'servers.json');
   if (await pathExists(registry)) {
-    const records = JSON.parse(await fsp.readFile(registry, 'utf8')) as unknown;
-    if (!Array.isArray(records)) throw new Error('Invalid server registry');
-    const clean = records.filter(r => r && typeof r === 'object').map(({ discord: _secret, ...rest }) => rest);
-    extra.push({ rel: 'servers.json', data: Buffer.from(JSON.stringify(clean)) });
+    // Registre abîmé : laissé de côté (il pourrait contenir un secret), sans empêcher la sauvegarde du reste.
+    const records = await readJson<unknown>(registry, null).catch(() => null);
+    const clean = (Array.isArray(records) ? records : []).filter(r => r && typeof r === 'object').map(({ discord: _secret, ...rest }) => rest);
+    if (Array.isArray(records)) extra.push({ rel: 'servers.json', data: Buffer.from(JSON.stringify(clean)) });
   }
   for (const f of INCLUDED_FILES) if (await pathExists(path.join(dataDir, f))) entries.push({ abs: path.join(dataDir, f), rel: f });
   for (const d of INCLUDED_DIRS) {

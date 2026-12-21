@@ -33,6 +33,8 @@ const MAX_STREAMS = 64;
 const MAX_PENDING = 16;
 /** Au-delà de N échecs d'authentification par minute (tous invités confondus) : accueil suspendu 60 s. */
 const MAX_FAILS_PER_MIN = 20;
+/** Toutes identités confondues : une clé P2P est gratuite, le plafond par identité se contourne en en changeant. */
+const MAX_FAILS_TOTAL_PER_MIN = 60;
 const ANNOUNCE_EVERY = 8 * 60_000;
 
 /**
@@ -48,6 +50,10 @@ export class P2PHost extends EventEmitter {
   private readonly fails = new Map<string, number[]>();
   private readonly pending = new Map<string, Set<NoiseStream>>();
   private readonly lastLogged = new Map<string, number>();
+  private allFails: number[] = [];
+  private pausedUntil = 0;
+  /** Identités ayant déjà donné le bon code : jamais bloquées par la pause générale. */
+  private readonly known = new Set<string>();
   private closed = false;
   accepting = true;
 
@@ -90,7 +96,7 @@ export class P2PHost extends EventEmitter {
     const now = Date.now();
     const recent = (this.fails.get(remote) ?? []).filter((t) => now - t < 60_000);
     if (!recent.length) this.fails.delete(remote);
-    return recent.length >= MAX_FAILS_PER_MIN;
+    return recent.length >= MAX_FAILS_PER_MIN || (now < this.pausedUntil && !this.known.has(remote));
   }
 
   private failed(remote: string, why: string): void {
@@ -100,6 +106,14 @@ export class P2PHost extends EventEmitter {
     this.fails.set(remote, recent.slice(-MAX_FAILS_PER_MIN));
     if (this.fails.size > 2000) this.fails.delete(this.fails.keys().next().value!);
     if (recent.length === MAX_FAILS_PER_MIN) this.o.log(`p2p: tentatives suspendues pour ${shortKey(remote)}`);
+    this.allFails = this.allFails.filter((t) => now - t < 60_000);
+    this.allFails.push(now);
+    if (this.allFails.length >= MAX_FAILS_TOTAL_PER_MIN && now >= this.pausedUntil) {
+      this.pausedUntil = now + 60_000;
+      this.allFails = [];
+      this.o.log(`p2p: trop de mauvais codes (${why}), nouvelles identités refusées 1 minute`);
+      this.emit('warn', 'Beaucoup de tentatives avec un mauvais code : nouvelles connexions suspendues 1 minute. Si ça se répète, régénère le code.');
+    }
   }
 
   private pendingCount(): number {
@@ -137,6 +151,7 @@ export class P2PHost extends EventEmitter {
       }
       if (this.closed || !this.accepting || this.o.banned.has(remote) || this.count() >= MAX_STREAMS || (this.streams.get(remote)?.size ?? 0) >= MAX_STREAMS_PER_PEER) return void s.destroy();
       this.fails.delete(remote);
+      if (this.known.size < 500) this.known.add(remote);
       authenticated = true;
       this.track(remote, s, cleanName(msg.name));
       sendLine(s, { t: 'welcome', v: PROTOCOL_VERSION, proof: proof(d.authKey, 'server', this.o.keyPair.publicKey, s.remotePublicKey), name: this.o.serverName });
