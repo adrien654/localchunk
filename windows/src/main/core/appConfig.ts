@@ -8,7 +8,7 @@ import { createZip } from './zip';
  * Contenu : registre des serveurs, paramètres, historiques (déploiements, alertes).
  * JAMAIS : la clé playit (dossier playit/), Java, les journaux.
  */
-const INCLUDED_FILES = ['servers.json', 'settings.json'];
+const INCLUDED_FILES = ['settings.json'];
 const INCLUDED_DIRS = ['deployments', 'anticheat'];
 
 export async function backupAppConfigIfUpgraded(dataDir: string, backupsRoot: string, currentVersion: string): Promise<string | null> {
@@ -23,16 +23,25 @@ export async function backupAppConfigIfUpgraded(dataDir: string, backupsRoot: st
 
 export async function backupAppConfig(dataDir: string, destDir: string, label: string): Promise<string | null> {
   const entries: { abs: string; rel: string }[] = [];
+  const extra: { rel: string; data: Buffer }[] = [];
+  // Even encrypted webhook tokens are unnecessary in a portable config backup.
+  const registry = path.join(dataDir, 'servers.json');
+  if (await pathExists(registry)) {
+    const records = JSON.parse(await fsp.readFile(registry, 'utf8')) as unknown;
+    if (!Array.isArray(records)) throw new Error('Invalid server registry');
+    const clean = records.filter(r => r && typeof r === 'object').map(({ discord: _secret, ...rest }) => rest);
+    extra.push({ rel: 'servers.json', data: Buffer.from(JSON.stringify(clean)) });
+  }
   for (const f of INCLUDED_FILES) if (await pathExists(path.join(dataDir, f))) entries.push({ abs: path.join(dataDir, f), rel: f });
   for (const d of INCLUDED_DIRS) {
     const dir = path.join(dataDir, d);
     if (!(await pathExists(dir))) continue;
     for (const w of await walkFiles(dir, () => false)) entries.push({ abs: w.abs, rel: `${d}/${w.rel}` });
   }
-  if (!entries.length) return null;
+  if (!entries.length && !extra.length) return null;
   await fsp.mkdir(destDir, { recursive: true });
   const safeLabel = label.replace(/[^0-9A-Za-z.-]/g, '_').slice(0, 30);
   const file = path.join(destDir, `config-app-v${safeLabel}-${new Date().toISOString().replace(/[:.]/g, '-')}.zip`);
-  await createZip(entries, [], file);
+  await createZip(entries, extra, file);
   return file;
 }

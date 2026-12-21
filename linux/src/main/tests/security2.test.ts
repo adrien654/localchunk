@@ -50,11 +50,14 @@ test('jar du serveur modifié : démarrage bloqué + alerte ; acceptable si c\'e
   await check(m); // nouvelle référence acceptée
 });
 
-test('plugin modifié en dehors de l\'app : bloqué ; plugin ajouté : simple alerte', async () => {
+test('plugin modifié en dehors de l\'app : bloqué ; plugin ajouté : bloqué avant acceptation', async () => {
   const { m, dir } = await setup();
   await fsp.writeFile(path.join(dir, 'plugins', 'b.jar'), 'ajout manuel');
+  await assert.rejects(check(m), /ajoutés sans vérification/);
+  const alert = m.get(ID).securityAlerts!.find((a) => a.kind === 'content-changed' && a.detail.includes('plugins/b.jar'))!;
+  assert.ok(alert);
+  await m.resolveSecurityAlert(ID, alert.id, 'trust');
   await check(m);
-  assert.ok(m.get(ID).securityAlerts!.some((a) => a.kind === 'content-changed' && a.detail.includes('plugins/b.jar')));
   await fsp.writeFile(path.join(dir, 'plugins', 'a.jar'), 'modifie');
   await assert.rejects(check(m), /modifiés en dehors/);
 });

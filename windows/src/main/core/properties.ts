@@ -5,51 +5,104 @@ import { t } from '../../shared/i18n';
 
 /**
  * Lecture / écriture de server.properties en conservant l'ordre et les commentaires.
- * Format Java .properties simplifié (clé=valeur, une par ligne), suffisant pour Minecraft.
+ * Règles Java .properties : continuations, échappements, séparateurs et clés en double.
  */
 export class Properties {
   private lines: string[];
   constructor(text: string) {
-    this.lines = text.split(/\r?\n/);
+    this.lines = text.split(/\r\n|\n|\r/);
   }
 
   get(key: string): string | undefined {
-    for (const l of this.lines) {
-      const kv = parseLine(l);
-      if (kv && kv[0] === key) return kv[1];
+    let value: string | undefined;
+    for (const group of logicalLines(this.lines)) {
+      const kv = parseLine(group.text);
+      if (kv?.[0] === key) value = kv[1]; // java.util.Properties: last definition wins
     }
-    return undefined;
+    return value;
   }
 
   set(key: string, value: string): void {
     if (/[\r\n]/.test(value) || /[\r\n=:]/.test(key)) throw new Error(t('valeur de propriété invalide'));
-    const escaped = value.replace(/\\/g, '\\\\');
-    for (let i = 0; i < this.lines.length; i++) {
-      const kv = parseLine(this.lines[i]!);
-      if (kv && kv[0] === key) {
-        this.lines[i] = `${key}=${escaped}`;
-        return;
-      }
+    // Drop EVERY previous logical definition of the canonical key (including escaped keys).
+    const kept: string[] = [];
+    for (const group of logicalLines(this.lines)) {
+      if (parseLine(group.text)?.[0] !== key) kept.push(...this.lines.slice(group.start, group.end));
     }
-    // insérer avant les lignes vides finales
-    let end = this.lines.length;
-    while (end > 0 && this.lines[end - 1] === '') end--;
-    this.lines.splice(end, 0, `${key}=${escaped}`);
+    while (kept.length && kept.at(-1) === '') kept.pop();
+    // A blank separator also terminates a trailing continuation in malformed input.
+    kept.push('', encodeProperty(key, true) + '=' + encodeProperty(value, false));
+    this.lines = kept;
   }
 
   toString(): string {
-    let s = this.lines.join('\n');
-    if (!s.endsWith('\n')) s += '\n';
-    return s;
+    const text = this.lines.join('\n');
+    return text.endsWith('\n') ? text : text + '\n';
   }
 }
 
-function parseLine(l: string): [string, string] | null {
-  const t = l.trimStart();
-  if (t === '' || t.startsWith('#') || t.startsWith('!')) return null;
-  const i = t.indexOf('=');
-  if (i < 0) return null;
-  return [t.slice(0, i).trim(), t.slice(i + 1).trim().replace(/\\\\/g, '\\')];
+// Match the Java properties grammar, rather than treating it as simple key=value.
+function* logicalLines(lines: string[]): Generator<{ start: number; end: number; text: string }> {
+  for (let i = 0; i < lines.length;) {
+    const start = i;
+    let text = lines[i++]!;
+    if (!/^[ \t\f]*[#!]/.test(text)) {
+      while ((text.match(/\\+$/)?.[0].length ?? 0) % 2 === 1) {
+        text = text.slice(0, -1);
+        if (i >= lines.length) break;
+        text += lines[i++]!.replace(/^[ \t\f]+/, '');
+      }
+    }
+    yield { start, end: i, text };
+  }
+}
+
+function decodeProperty(s: string): string {
+  let out = '';
+  for (let i = 0; i < s.length; i++) {
+    let ch = s[i]!;
+    if (ch === '\\') {
+      ch = s[++i] ?? '';
+      if (ch === 'u') {
+        const hex = s.slice(i + 1, i + 5);
+        if (!/^[a-fA-F0-9]{4}$/.test(hex)) throw new Error(t('Propriété Java Unicode invalide.'));
+        out += String.fromCharCode(parseInt(hex, 16));
+        i += 4;
+        continue;
+      }
+      ch = ({ t: '\t', r: '\r', n: '\n', f: '\f' } as Record<string, string>)[ch] ?? ch;
+    }
+    out += ch;
+  }
+  return out;
+}
+
+function encodeProperty(s: string, key: boolean): string {
+  let out = '';
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i]!;
+    if (ch === '\\' || (key && /[ =:#!]/.test(ch)) || (!key && i === 0 && ch === ' ')) out += '\\' + ch;
+    else if (ch === '\t') out += '\\t';
+    else if (ch === '\f') out += '\\f';
+    else if (ch.charCodeAt(0) < 32 || ch.charCodeAt(0) > 126) out += '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0');
+    else out += ch;
+  }
+  return out;
+}
+
+function parseLine(line: string): [string, string] | null {
+  const text = line.replace(/^[ \t\f]+/, '');
+  if (!text || /^[#!]/.test(text)) return null;
+  let i = 0;
+  for (; i < text.length; i++) {
+    if (text[i] === '\\') { i++; continue; }
+    if (/[=:\t\f ]/.test(text[i]!)) break;
+  }
+  const key = text.slice(0, i);
+  while (/[ \t\f]/.test(text[i] ?? '')) i++;
+  if (text[i] === '=' || text[i] === ':') i++;
+  while (/[ \t\f]/.test(text[i] ?? '')) i++;
+  return [decodeProperty(key), decodeProperty(text.slice(i))];
 }
 
 /**
@@ -95,7 +148,10 @@ export async function applyProperties(serverDir: string, values: Record<string, 
   }
   const p = new Properties(text);
   for (const [k, v] of Object.entries(values)) p.set(k, v);
-  await writeFileAtomic(file, p.toString());
+  const result = p.toString();
+  const checked = new Properties(result);
+  for (const [k, v] of Object.entries(values)) if (checked.get(k) !== v) throw new Error(t('Impossible de garantir la propriété de sécurité : {0}', k));
+  await writeFileAtomic(file, result);
 }
 
 export async function readProperties(serverDir: string): Promise<Properties> {

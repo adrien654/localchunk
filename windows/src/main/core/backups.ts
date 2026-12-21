@@ -198,7 +198,8 @@ export class BackupStore {
         manifestFiles.push({ p: f.rel, size: f.size, sha256: await sha256File(f.abs) });
         if (++i % 100 === 0) opts.onProgress?.(t('Calcul des empreintes'), i / files.length);
       }
-      const { dir: _omit, ...config } = cfg;
+      // Never serialize credentials into portable backup archives.
+      const { dir: _omit, discord: _secret, ...config } = cfg;
       const manifest: Manifest = {
         format: FORMAT,
         createdAt: new Date().toISOString(),

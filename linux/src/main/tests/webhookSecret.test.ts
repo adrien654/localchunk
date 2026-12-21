@@ -48,7 +48,9 @@ test('webhook : une adresse en clair est chiffrée au chargement, et reste utili
     assert.equal(m.get(ID).discord?.status, false);
     assert.ok(!JSON.stringify(m.view(ID)).includes(TOKEN), 'jeton envoyé à l\'interface');
     const zip = await backupAppConfig(paths.dataDir, path.join(root, 'cfg'), '1.0.0');
-    assert.ok(!(await readZipEntryText(zip!, 'servers.json'))!.includes(TOKEN), 'jeton en clair dans la sauvegarde');
+    const saved = (await readZipEntryText(zip!, 'servers.json'))!;
+    assert.ok(!saved.includes(TOKEN), 'jeton en clair dans la sauvegarde');
+    assert.equal(JSON.parse(saved)[0].discord, undefined);
   } finally {
     await rmrf(root);
   }

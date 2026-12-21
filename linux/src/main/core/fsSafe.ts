@@ -75,7 +75,7 @@ export function safeFolderName(name: string): string {
 export async function writeFileAtomic(file: string, data: string | Buffer): Promise<void> {
   const tmp = `${file}.${crypto.randomBytes(6).toString('hex')}.tmp`;
   await fsp.mkdir(path.dirname(file), { recursive: true });
-  const fh = await fsp.open(tmp, 'w');
+  const fh = await fsp.open(tmp, 'wx', 0o600);
   try {
     await fh.writeFile(data);
     await fh.sync();

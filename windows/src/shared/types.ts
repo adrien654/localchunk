@@ -46,7 +46,7 @@ export interface ServerConfig {
   dir: string;
   network: NetworkMode;
   /** Règle de pare-feu créée par l'app (port + java), pour savoir quand la refaire. */
-  firewall: { port: number; javaExe: string } | null;
+  firewall: { port: number; javaExe: string; scopeVersion?: number } | null;
   eulaAcceptedAt: string | null;
   createdAt: string;
   /** Comment lancer le serveur, déterminé à l'installation. */

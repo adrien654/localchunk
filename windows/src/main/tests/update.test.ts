@@ -42,3 +42,22 @@ test('Mises à jour : uniquement vers une version plus récente', () => {
   assert.ok(!newer('1.0.0', '1.0.0'));
   assert.ok(!newer('0.9.9', '1.0.0'), 'pas de retour en arrière');
 });
+
+
+test('update: altered file is rejected at apply time', async () => {
+  const fs = await import('node:fs/promises');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const crypto = await import('node:crypto');
+  const { assertUpdateFile } = await import('../update/updater');
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'lc-update-test-'));
+  try {
+    const file = path.join(root, 'update.bin');
+    const content = Buffer.from('trusted content');
+    const expected = { size: content.length, sha512: crypto.createHash('sha512').update(content).digest('hex') };
+    await fs.writeFile(file, content);
+    await assertUpdateFile(file, expected);
+    await fs.writeFile(file, Buffer.alloc(content.length, 1));
+    await assert.rejects(assertUpdateFile(file, expected));
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});

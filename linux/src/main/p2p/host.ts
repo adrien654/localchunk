@@ -45,10 +45,9 @@ export class P2PHost extends EventEmitter {
   private announceTimer: NodeJS.Timeout | null = null;
   private readonly streams = new Map<string, Set<NoiseStream>>();
   private readonly names = new Map<string, { name: string | null; since: string }>();
-  private fails: number[] = [];
-  private pending = 0;
+  private readonly fails = new Map<string, number[]>();
+  private readonly pending = new Map<string, Set<NoiseStream>>();
   private readonly lastLogged = new Map<string, number>();
-  private pausedUntil = 0;
   private closed = false;
   accepting = true;
 
@@ -67,7 +66,7 @@ export class P2PHost extends EventEmitter {
         // Refus AVANT le chiffrement : bannis, accueil fermé, ou trop d'échecs récents.
         firewall: (remote) => {
           const k = remote.toString('hex');
-          return this.closed || !this.accepting || this.o.banned.has(k) || Date.now() < this.pausedUntil;
+          return this.closed || !this.accepting || this.o.banned.has(k) || this.isBlocked(k);
         },
       },
       (s) => void this.onConnection(s),
@@ -87,15 +86,24 @@ export class P2PHost extends EventEmitter {
     }
   }
 
+  private isBlocked(remote: string): boolean {
+    const now = Date.now();
+    const recent = (this.fails.get(remote) ?? []).filter((t) => now - t < 60_000);
+    if (!recent.length) this.fails.delete(remote);
+    return recent.length >= MAX_FAILS_PER_MIN;
+  }
+
   private failed(remote: string, why: string): void {
     const now = Date.now();
-    this.fails = this.fails.filter((t) => now - t < 60_000);
-    this.fails.push(now);
-    this.o.log(`p2p: connexion refusée ${shortKey(remote)} (${why})`);
-    if (this.fails.length >= MAX_FAILS_PER_MIN && now >= this.pausedUntil) {
-      this.pausedUntil = now + 60_000;
-      this.emit('warn', 'Beaucoup de tentatives avec un mauvais code : nouvelles connexions suspendues 1 minute. Si ça se répète, régénère le code.');
-    }
+    const recent = (this.fails.get(remote) ?? []).filter((t) => now - t < 60_000);
+    recent.push(now);
+    this.fails.set(remote, recent.slice(-MAX_FAILS_PER_MIN));
+    if (this.fails.size > 2000) this.fails.delete(this.fails.keys().next().value!);
+    if (recent.length === MAX_FAILS_PER_MIN) this.o.log(`p2p: tentatives suspendues pour ${shortKey(remote)}`);
+  }
+
+  private pendingCount(): number {
+    return [...this.pending.values()].reduce((n, set) => n + set.size, 0);
   }
 
   private count(): number {
@@ -107,14 +115,16 @@ export class P2PHost extends EventEmitter {
   private async onConnection(s: NoiseStream): Promise<void> {
     const remote = s.remotePublicKey.toString('hex');
     s.on('error', () => undefined);
-    if (this.pending >= MAX_PENDING || this.count() >= MAX_STREAMS || (this.streams.get(remote)?.size ?? 0) >= MAX_STREAMS_PER_PEER) {
+    if (this.closed || !this.accepting || this.isBlocked(remote) || this.o.banned.has(remote) || this.pendingCount() >= MAX_PENDING || this.count() >= MAX_STREAMS || (this.pending.get(remote)?.size ?? 0) >= 2 || (this.streams.get(remote)?.size ?? 0) >= MAX_STREAMS_PER_PEER) {
       s.destroy();
       return;
     }
     const d = this.derived!;
+    let authenticated = false;
     try {
-      this.pending++;
-      const { msg } = await readLine(s, HELLO_TIMEOUT).finally(() => this.pending--);
+      const pending = this.pending.get(remote) ?? new Set<NoiseStream>();
+      pending.add(s); this.pending.set(remote, pending);
+      const { msg } = await readLine(s, HELLO_TIMEOUT).finally(() => { pending.delete(s); if (!pending.size) this.pending.delete(remote); });
       if (msg.t !== 'hello' || msg.v !== PROTOCOL_VERSION) {
         sendLine(s, { t: 'deny', reason: 'version' });
         s.end();
@@ -125,7 +135,9 @@ export class P2PHost extends EventEmitter {
         s.end();
         return this.failed(remote, t('mauvais code'));
       }
-      if (this.o.banned.has(remote)) return void s.destroy();
+      if (this.closed || !this.accepting || this.o.banned.has(remote) || this.count() >= MAX_STREAMS || (this.streams.get(remote)?.size ?? 0) >= MAX_STREAMS_PER_PEER) return void s.destroy();
+      this.fails.delete(remote);
+      authenticated = true;
       this.track(remote, s, cleanName(msg.name));
       sendLine(s, { t: 'welcome', v: PROTOCOL_VERSION, proof: proof(d.authKey, 'server', this.o.keyPair.publicKey, s.remotePublicKey), name: this.o.serverName });
 
@@ -146,6 +158,7 @@ export class P2PHost extends EventEmitter {
       mc.pipe(s as unknown as NodeJS.WritableStream);
       s.resume();
     } catch {
+      if (!authenticated && !this.closed) this.failed(remote, 'invalid');
       s.destroy();
     }
   }
@@ -192,6 +205,8 @@ export class P2PHost extends EventEmitter {
     if (this.closed) return;
     this.closed = true;
     if (this.announceTimer) clearInterval(this.announceTimer);
+    for (const set of this.pending.values()) for (const s of set) s.destroy();
+    this.pending.clear();
     for (const set of this.streams.values()) for (const s of set) s.destroy();
     this.streams.clear();
     if (this.derived) await this.o.dht.unannounce(this.derived.topic, this.o.keyPair).catch(() => undefined);

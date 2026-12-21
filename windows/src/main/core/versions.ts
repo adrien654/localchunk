@@ -284,7 +284,7 @@ export async function resolveInstall(type: ServerType, mc: string, loader: strin
 
   switch (type) {
     case 'vanilla':
-      return { type, mcVersion: mc, loaderVersion: null, javaMajor, mode: 'jar', artifacts: [await mojangServerArtifact(mc)], warnings: [] };
+      return { type, mcVersion: mc, loaderVersion: null, javaMajor, mode: 'jar', artifacts: [await mojangServerArtifact(mc)], warnings: [t('Mojang publie une empreinte SHA-1 : vérification plus faible que SHA-256, téléchargement limité à la source officielle HTTPS.')] };
 
     case 'paper': {
       const info = await getJson<{ version: { java?: { version?: { minimum?: number } } } }>(`${PAPER}/versions/${encodeURIComponent(mc)}`);
@@ -311,17 +311,19 @@ export async function resolveInstall(type: ServerType, mc: string, loader: strin
       const v = await getJson<{ builds: { latest: string } }>(`${PURPUR}/${encodeURIComponent(mc)}`);
       const buildId = loader ?? v.builds.latest;
       assertVersionString(buildId);
-      const b = await getJson<{ result: string; md5?: string; metadata?: { type?: string } }>(`${PURPUR}/${encodeURIComponent(mc)}/${encodeURIComponent(buildId)}`);
+      const b = await getJson<{ result: string; md5?: string; sha256?: string; sha512?: string; metadata?: { type?: string } }>(`${PURPUR}/${encodeURIComponent(mc)}/${encodeURIComponent(buildId)}`);
       if (b.result !== 'SUCCESS') throw new UserError(t('Ce build Purpur a échoué à la compilation.'), t('Choisis un autre build.'));
-      const warnings = [t('Purpur ne publie qu\'une empreinte MD5 : la vérification protège contre un fichier abîmé, mais c\'est une vérification faible.')];
-      if (b.metadata?.type === 'experimental') warnings.push(t('Ce build Purpur est marqué « expérimental » par ses auteurs.'));
+      const hash: ExpectedHash | null = b.sha512 && /^[a-f0-9]{128}$/i.test(b.sha512) ? { algo: 'sha512', value: b.sha512 } : b.sha256 && /^[a-f0-9]{64}$/i.test(b.sha256) ? { algo: 'sha256', value: b.sha256 } : b.md5 && /^[a-f0-9]{32}$/i.test(b.md5) ? { algo: 'md5', value: b.md5 } : null;
+  if (!hash) throw new UserError(t('Empreinte officielle Purpur manquante ou invalide.'), '');
+  const warnings = hash.algo === 'md5' ? [t('Purpur ne publie qu\'une empreinte MD5 : la vérification protège contre un fichier abîmé, mais c\'est une vérification faible.')] : [];
+  if (b.metadata?.type === 'experimental') warnings.push(t('Ce build Purpur est marqué « expérimental » par ses auteurs.'));
       return {
         type,
         mcVersion: mc,
         loaderVersion: buildId,
         javaMajor,
         mode: 'jar',
-        artifacts: [{ url: `${PURPUR}/${encodeURIComponent(mc)}/${encodeURIComponent(buildId)}/download`, file: 'server.jar', expected: b.md5 ? { algo: 'md5', value: b.md5 } : null }],
+        artifacts: [{ url: `${PURPUR}/${encodeURIComponent(mc)}/${encodeURIComponent(buildId)}/download`, file: 'server.jar', expected: hash }],
         warnings,
       };
     }

@@ -11,7 +11,7 @@
  */
 import { EventEmitter } from 'node:events';
 import { spawn } from 'node:child_process';
-import { verify } from 'node:crypto';
+import { verify, createHash, randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
@@ -54,7 +54,7 @@ const CHECK_EVERY = 6 * 3600_000;
  * insérés dans le texte du script.
  */
 export const PORTABLE_APPLY_PS = [
-  'param([int]$AppPid, [int]$StubPid, [string]$Src, [string]$Dst, [string]$Log)',
+  'param([int]$AppPid, [int]$StubPid, [string]$Src, [string]$Dst, [string]$Log, [string]$Hash, [long]$Size)',
   "function L($m) { try { Add-Content -LiteralPath $Log -Value ((Get-Date -Format o) + ' ' + $m) -Encoding UTF8 } catch {} }",
   "L 'attente de la fermeture de LocalChunk'",
   'try { $p = Get-Process -Id $AppPid -ErrorAction SilentlyContinue; if ($p) { [void]$p.WaitForExit(60000) } } catch {}',
@@ -64,6 +64,7 @@ export const PORTABLE_APPLY_PS = [
   'for ($i = 0; $i -lt 40 -and -not $ok; $i++) {',
   '  try {',
   '    Copy-Item -LiteralPath $Src -Destination $new -Force -ErrorAction Stop',
+  '    if ((Get-Item -LiteralPath $new).Length -ne $Size -or (Get-FileHash -LiteralPath $new -Algorithm SHA512).Hash -ne $Hash) { throw "Mise a jour modifiee" }',
   '    if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force -ErrorAction Stop }',
   '    Move-Item -LiteralPath $Dst -Destination $old -ErrorAction Stop',
   '    try { Move-Item -LiteralPath $new -Destination $Dst -ErrorAction Stop } catch { Move-Item -LiteralPath $old -Destination $Dst; throw }',
@@ -119,6 +120,15 @@ export function verifyManifest(text: string, sigB64: string, publicKey = UPDATE_
   return m;
 }
 
+/** Reject any changed, missing or linked file just before it can be executed. */
+export async function assertUpdateFile(file: string, expected: { size: number; sha512: string }): Promise<void> {
+  const stat = await fsp.lstat(file);
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.size !== expected.size) throw new Error(t('Fichier de mise à jour modifié.'));
+  const h = createHash('sha512');
+  for await (const chunk of fs.createReadStream(file)) h.update(chunk);
+  if (h.digest('hex') !== expected.sha512.toLowerCase()) throw new Error(t('Empreinte de mise à jour invalide.'));
+}
+
 interface GhRelease {
   tag_name: string;
   draft: boolean;
@@ -129,6 +139,7 @@ interface GhRelease {
 export class Updater extends EventEmitter {
   private view: UpdateView;
   private readyFile: string | null = null;
+  private readyHash: { size: number; sha512: string } | null = null;
   private timer: NodeJS.Timeout | null = null;
   private readonly settingsFile: string;
   private readonly dir: string;
@@ -231,12 +242,13 @@ export class Updater extends EventEmitter {
     const dest = path.join(this.dir, f.name);
     await downloadFile({ url: a.browser_download_url, dest, expected: { algo: 'sha512', value: f.sha512 }, expectedSize: f.size, onProgress: (r) => this.set({ progress: r }) });
     this.readyFile = dest;
+    this.readyHash = { size: f.size, sha512: f.sha512 };
     this.o.log(`mise à jour ${m.version} téléchargée et vérifiée (signature + SHA-512)`);
     this.set({ status: 'ready', progress: 1 });
   }
 
   isReady(): boolean {
-    return this.view.status === 'ready' && !!this.readyFile;
+    return this.view.status === 'ready' && !!this.readyFile && !!this.readyHash;
   }
 
   /**
@@ -246,13 +258,20 @@ export class Updater extends EventEmitter {
   async apply(): Promise<boolean> {
     if (!this.isReady()) return false;
     const file = this.readyFile!;
+    const expected = this.readyHash!;
+    try { await assertUpdateFile(file, expected); }
+    catch {
+      this.readyFile = null; this.readyHash = null;
+      this.set({ status: 'error', error: t('Le fichier de mise à jour a été modifié. Téléchargement à refaire.') });
+      return false;
+    }
     if (this.o.portableExe) {
       // Le .exe portable est verrouillé tant que l'app tourne : un script le remplace une fois l'app fermée,
       // puis relance la nouvelle version.
       const script = path.join(this.dir, 'apply-portable.ps1');
       await fsp.writeFile(script, '\ufeff' + PORTABLE_APPLY_PS, 'utf8'); // BOM : PowerShell 5 lit alors le fichier en UTF-8
       const args = ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script];
-      args.push('-AppPid', String(process.pid), '-StubPid', String(process.ppid), '-Src', file, '-Dst', this.o.portableExe, '-Log', path.join(this.dir, 'apply-portable.log'));
+      args.push('-AppPid', String(process.pid), '-StubPid', String(process.ppid), '-Src', file, '-Dst', this.o.portableExe, '-Log', path.join(this.dir, 'apply-portable.log'), '-Hash', expected.sha512, '-Size', String(expected.size));
       spawn(powershellExe(), args, { detached: true, stdio: 'ignore', windowsHide: true }).unref();
     } else {
       spawn(file, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref();

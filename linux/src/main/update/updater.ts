@@ -11,7 +11,7 @@
  */
 import { EventEmitter } from 'node:events';
 import { spawn } from 'node:child_process';
-import { verify } from 'node:crypto';
+import { verify, createHash, randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
@@ -80,6 +80,15 @@ export function verifyManifest(text: string, sigB64: string, publicKey = UPDATE_
   return m;
 }
 
+/** Reject any changed, missing or linked file just before it can be executed. */
+export async function assertUpdateFile(file: string, expected: { size: number; sha512: string }): Promise<void> {
+  const stat = await fsp.lstat(file);
+  if (!stat.isFile() || stat.isSymbolicLink() || stat.size !== expected.size) throw new Error(t('Fichier de mise à jour modifié.'));
+  const h = createHash('sha512');
+  for await (const chunk of fs.createReadStream(file)) h.update(chunk);
+  if (h.digest('hex') !== expected.sha512.toLowerCase()) throw new Error(t('Empreinte de mise à jour invalide.'));
+}
+
 interface GhRelease {
   tag_name: string;
   draft: boolean;
@@ -90,6 +99,7 @@ interface GhRelease {
 export class Updater extends EventEmitter {
   private view: UpdateView;
   private readyFile: string | null = null;
+  private readyHash: { size: number; sha512: string } | null = null;
   private timer: NodeJS.Timeout | null = null;
   private readonly settingsFile: string;
   private readonly dir: string;
@@ -193,12 +203,13 @@ export class Updater extends EventEmitter {
     const dest = path.join(this.dir, f.name);
     await downloadFile({ url: a.browser_download_url, dest, expected: { algo: 'sha512', value: f.sha512 }, expectedSize: f.size, onProgress: (r) => this.set({ progress: r }) });
     this.readyFile = dest;
+    this.readyHash = { size: f.size, sha512: f.sha512 };
     this.o.log(`mise à jour ${m.version} téléchargée et vérifiée (signature + SHA-512)`);
     this.set({ status: 'ready', progress: 1 });
   }
 
   isReady(): boolean {
-    return this.view.status === 'ready' && !!this.readyFile;
+    return this.view.status === 'ready' && !!this.readyFile && !!this.readyHash;
   }
 
   /**
@@ -208,18 +219,26 @@ export class Updater extends EventEmitter {
   async apply(): Promise<boolean> {
     if (!this.isReady()) return false;
     const file = this.readyFile!;
+    const expected = this.readyHash!;
+    try { await assertUpdateFile(file, expected); }
+    catch {
+      this.readyFile = null; this.readyHash = null;
+      this.set({ status: 'error', error: t('Le fichier de mise à jour a été modifié. Téléchargement à refaire.') });
+      return false;
+    }
     if (this.o.portableExe) {
       const exe = this.o.portableExe;
-      // Windows autorise à renommer un exe en cours d'exécution : l'ancien est supprimé au prochain lancement.
-      await fsp.rm(`${exe}.old`, { force: true }).catch(() => undefined);
-      await fsp.rename(exe, `${exe}.old`);
+      const candidate = `${exe}.${randomBytes(8).toString('hex')}.new`;
+      // Prepare and validate the replacement before changing the old executable.
+      await fsp.copyFile(file, candidate, fs.constants.COPYFILE_EXCL);
       try {
-        await fsp.copyFile(file, exe);
-        if (process.platform !== 'win32') await fsp.chmod(exe, 0o755);
-      } catch (e) {
-        await fsp.rename(`${exe}.old`, exe).catch(() => undefined);
-        throw e;
-      }
+        await assertUpdateFile(candidate, expected);
+        if (process.platform !== 'win32') await fsp.chmod(candidate, 0o755);
+        await fsp.rm(`${exe}.old`, { force: true }).catch(() => undefined);
+        await fsp.rename(exe, `${exe}.old`);
+        try { await fsp.rename(candidate, exe); }
+        catch (e) { await fsp.rename(`${exe}.old`, exe).catch(() => undefined); throw e; }
+      } finally { await fsp.rm(candidate, { force: true }).catch(() => undefined); }
       spawn(exe, [], { detached: true, stdio: 'ignore', windowsHide: false }).unref();
     } else {
       spawn(file, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref();

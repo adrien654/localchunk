@@ -12,6 +12,7 @@ import { z } from 'zod';
 import type { P2PGuest as GuestT, GuestView } from '../main/p2p/guest';
 import { cleanName, parseInvite, type Invite } from '../main/p2p/protocol';
 import { DiscordPresence } from '../main/core/discordPresence';
+import { secureStorageAvailable } from '../main/core/secureStorage';
 import { portableExePath, Updater } from '../main/update/updater';
 import { COPYRIGHT, MOJANG_DISCLAIMER, PROJECT_URL, LICENSE_NAME } from '../shared/project';
 import { LANGS, t } from '../shared/i18n';
@@ -69,13 +70,14 @@ interface ClientConfig {
 }
 
 const cfgFile = () => path.join(app.getPath('userData'), 'client.json');
-const enc = (t: string) => (safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(t).toString('base64') : '');
-const dec = (b: string) => {
+const enc = (value: string) => secureStorageAvailable() ? safeStorage.encryptString(value).toString('base64') : '';
+const dec = (value: string) => {
   try {
-    return b ? safeStorage.decryptString(Buffer.from(b, 'base64')) : '';
-  } catch {
-    return '';
-  }
+    if (!value || !secureStorageAvailable()) return '';
+    // Legacy Linux plaintext is read only for migration into a real keyring.
+    if (process.platform === 'linux' && value.startsWith('plain:')) return value.slice(6);
+    return safeStorage.decryptString(Buffer.from(value, 'base64'));
+  } catch { return ''; }
 };
 
 function loadCfg(): ClientConfig {
@@ -84,7 +86,7 @@ function loadCfg(): ClientConfig {
     return {
       playerName: cleanName(c.playerName) ?? '',
       identity: typeof c.identity === 'string' ? c.identity : '',
-      servers: Array.isArray(c.servers) ? c.servers.filter((s) => s && /^[0-9a-f]{64}$/.test(s.serverKey) && typeof s.id === 'string').slice(0, 50) : [],
+      servers: Array.isArray(c.servers) ? c.servers.filter((s) => s && /^[0-9a-f]{64}$/.test(s.serverKey) && typeof s.id === 'string' && typeof s.code === 'string').slice(0, 50) : [],
     };
   } catch {
     return { playerName: '', identity: '', servers: [] };
@@ -92,6 +94,12 @@ function loadCfg(): ClientConfig {
 }
 let cfg: ClientConfig;
 function saveCfg(): void {
+  // Without a secure storage provider, never write legacy/plaintext credentials.
+  if (!secureStorageAvailable()) throw new ClientError(t('Stockage sécurisé indisponible.'), t('Les modifications ne seront pas enregistrées tant que le trousseau est indisponible.'));
+  if (process.platform === 'linux') {
+    if (cfg.identity.startsWith('plain:')) cfg.identity = enc(dec(cfg.identity));
+    for (const server of cfg.servers) if (server.code.startsWith('plain:')) server.code = enc(dec(server.code));
+  }
   fs.mkdirSync(path.dirname(cfgFile()), { recursive: true });
   fs.writeFileSync(`${cfgFile()}.tmp`, JSON.stringify(cfg, null, 2));
   fs.renameSync(`${cfgFile()}.tmp`, cfgFile());
@@ -226,6 +234,7 @@ function handle<C extends Ch>(ch: C, fn: (p: z.infer<(typeof schemas)[C]>) => un
 const publicServers = () => cfg.servers.map(({ code: _c, ...s }) => s);
 
 async function joinWith(code: string, serverKey: string | null, name: string | null, save: boolean): Promise<GuestView> {
+  if (save && !secureStorageAvailable()) throw new ClientError(t('Stockage sécurisé indisponible.'), t('Active le trousseau de clés ou rejoins sans enregistrer le serveur.'));
   const g = await getGuest();
   const v = await g.join(code, serverKey);
   if (save && v.serverKey) {
@@ -320,6 +329,8 @@ async function start(): Promise<void> {
   initLang();
   registerLangSync();
   cfg = loadCfg();
+  // Migrate explicit legacy plaintext immediately if a real keyring is available.
+  if (process.platform === 'linux' && secureStorageAvailable() && (cfg.identity.startsWith('plain:') || cfg.servers.some(s => s.code.startsWith('plain:')))) saveCfg();
   updater = new Updater({ app: 'client', current: app.getVersion(), dataDir: app.getPath('userData'), log, portableExe: portableExePath() });
   updater.on('changed', (v: unknown) => send('update:changed', v));
   updater.start();

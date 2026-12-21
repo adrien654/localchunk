@@ -4,7 +4,8 @@ import * as fsp from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import type { ServerConfig } from '../../shared/types';
-import { BackupStore, isExcluded } from '../core/backups';
+import { BackupStore, isExcluded, MANIFEST_PATH } from '../core/backups';
+import { readZipEntryText } from '../core/zip';
 
 async function setup() {
   const root = await fsp.mkdtemp(path.join(os.tmpdir(), 'mcm-bk-'));
@@ -100,4 +101,15 @@ test('backup d\'un autre serveur refusé à la restauration', async () => {
   const meta = await store.create(cfg, { kind: 'manual', label: 'Test', proc: null });
   const forged = { ...meta, serverId: '0b1c2d3e-0000-4000-8000-000000000002' };
   await assert.rejects(store.restore(forged, dir));
+});
+
+test('backup: credentials never reach the manifest', async () => {
+  const { cfg, store, root } = await setup();
+  try {
+    cfg.discord = { url: 'AUDIT_FAKE_TOKEN', players: true, status: true };
+    const meta = await store.create(cfg, { kind: 'manual', label: 'Test', proc: null });
+    const text = await readZipEntryText(path.join(root, 'backups', cfg.id, meta.file), MANIFEST_PATH);
+    assert.ok(text && !text.includes('AUDIT_FAKE_TOKEN'));
+    assert.equal(JSON.parse(text!).config.discord, undefined);
+  } finally { await fsp.rm(root, { recursive: true, force: true }); }
 });

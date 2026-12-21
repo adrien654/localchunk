@@ -8,6 +8,7 @@ import { MetricsSampler } from './core/metrics';
 import { backupAppConfigIfUpgraded } from './core/appConfig';
 import { PlayitService, type SecretBox } from './core/playit';
 import { P2PService } from './p2p/service';
+import { secureStorageAvailable } from './core/secureStorage';
 import { DiscordPresence } from './core/discordPresence';
 import { portableExePath, Updater } from './update/updater';
 import { UserError } from './core/errors';
@@ -268,13 +269,13 @@ async function startApp(): Promise<void> {
   const secretFile = path.join(paths.dataDir, 'playit', 'secret.bin');
   const box: SecretBox = {
     async save(secret) {
-      if (!safeStorage.isEncryptionAvailable()) throw new UserError(tx('Le chiffrement Windows n\'est pas disponible : la clé playit ne peut pas être enregistrée.'), tx('Redémarre ton PC puis réessaie.'));
+      if (!secureStorageAvailable()) throw new UserError(tx('Le chiffrement Windows n\'est pas disponible : la clé playit ne peut pas être enregistrée.'), tx('Redémarre ton PC puis réessaie.'));
       fs.mkdirSync(path.dirname(secretFile), { recursive: true });
       fs.writeFileSync(`${secretFile}.tmp`, safeStorage.encryptString(secret));
       fs.renameSync(`${secretFile}.tmp`, secretFile);
     },
     async load() {
-      if (!fs.existsSync(secretFile) || !safeStorage.isEncryptionAvailable()) return null;
+      if (!fs.existsSync(secretFile) || !secureStorageAvailable()) return null;
       return safeStorage.decryptString(fs.readFileSync(secretFile));
     },
     async clear() {
@@ -287,8 +288,8 @@ async function startApp(): Promise<void> {
     log,
     playitLinked: () => playit.getView().linked,
     // Webhooks Discord : chiffrés par le système dans servers.json (et donc dans les sauvegardes de configuration).
-    seal: (s) => (safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(s).toString('base64') : null),
-    unseal: (s) => (safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(Buffer.from(s, 'base64')) : null),
+    seal: (s) => (secureStorageAvailable() ? safeStorage.encryptString(s).toString('base64') : null),
+    unseal: (s) => (secureStorageAvailable() ? safeStorage.decryptString(Buffer.from(s, 'base64')) : null),
   });
   playit = new PlayitService(path.join(paths.dataDir, 'playit'), box, () => manager.playitPorts(), log);
   stopPlayit = () => playit.stop();
@@ -297,12 +298,15 @@ async function startApp(): Promise<void> {
     path.join(paths.dataDir, 'p2p'),
     {
       encrypt: (t) => {
-        if (safeStorage.isEncryptionAvailable()) return safeStorage.encryptString(t);
-        // Linux sans trousseau (gnome-keyring/KWallet absent) : fichier lisible par toi seul (mode 600).
-        if (process.platform !== 'win32') return Buffer.from(`LCPLAIN1:${t}`, 'utf8');
-        throw new UserError(tx('Le chiffrement Windows n\'est pas disponible.'), tx('Redémarre ton PC puis réessaie.'));
+        if (secureStorageAvailable()) return safeStorage.encryptString(t);
+        // Linux: a missing keyring must not downgrade encryption.
+        // Fail closed: no persistent identity without a real keyring.
+        throw new UserError(tx('Trousseau sécurisé indisponible.'), tx('Active le trousseau de clés du système.'));
       },
-      decrypt: (b) => (process.platform !== 'win32' && b.subarray(0, 9).toString('latin1') === 'LCPLAIN1:' ? b.subarray(9).toString('utf8') : safeStorage.decryptString(b)),
+      decrypt: (b) => {
+        if (!secureStorageAvailable()) throw new UserError(tx('Trousseau sécurisé indisponible.'), tx('Active le trousseau de clés du système.'));
+        return b.subarray(0, 9).toString('latin1') === 'LCPLAIN1:' ? b.subarray(9).toString('utf8') : safeStorage.decryptString(b);
+      },
     },
     log,
   );

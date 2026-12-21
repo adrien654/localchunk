@@ -37,7 +37,7 @@ Testé sur Ubuntu 26.04 (x64). Deux formats par app :
 - **.deb** (installé, recommandé) : `sudo apt install ./localchunk-serveur_X.Y.Z_amd64.deb`. Mises à jour : l'app prévient et ouvre la page de téléchargement (l'installation système demande ton mot de passe).
 - **AppImage** (portable) : `chmod +x LocalChunk-*.AppImage` puis lancer. Mises à jour automatiques. Si rien ne se passe : installe `libfuse2` (`sudo apt install libfuse2t64`) ou lance avec `--appimage-extract-and-run`. Sur Ubuntu 24.04+, si l'AppImage refuse de démarrer (« No usable sandbox »), préfère le .deb, qui installe le profil AppArmor nécessaire.
 
-Différences avec Windows : pas d'intégration playit.gg (utilise LocalChunk P2P), pas de règle de pare-feu automatique en mode « Wi-Fi local » (autorise le port dans ufw/firewalld si besoin), pas de mesure GPU. Sans trousseau de clés de bureau (gnome-keyring, KWallet), l'identité P2P et les codes sont stockés dans des fichiers lisibles par toi seul (mode 600).
+Différences avec Windows : pas d'intégration playit.gg (utilise LocalChunk P2P), pas de règle de pare-feu automatique en mode « Wi-Fi local » (autorise le port dans ufw/firewalld si besoin), pas de mesure GPU. Le serveur P2P et l’enregistrement durable des codes exigent un trousseau de clés de bureau fonctionnel (GNOME Keyring ou KWallet). Sans trousseau réel, le client peut rejoindre sans enregistrer, mais aucun secret n’est écrit en clair. Les anciennes données en clair sont migrées lorsque le trousseau est disponible ; régénérez les codes précédemment exposés. En mode Wi-Fi local sous Linux, LocalChunk se lie à une adresse IPv4 privée et exige une liste blanche active. Le pare-feu système reste à configurer par l’utilisateur.
 
 ## Compiler depuis les sources
 

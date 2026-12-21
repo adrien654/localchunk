@@ -204,6 +204,11 @@ export interface DownloadOptions {
  * compare au hash attendu, puis déplace vers `dest`. En cas d'écart, le fichier est supprimé.
  */
 export function downloadFile(opts: DownloadOptions): Promise<DownloadResult> {
+  // Executable components must have a well-formed official checksum.
+  const lengths = { sha256: 64, sha512: 128, sha1: 40, md5: 32 };
+  if (!opts.expected || !Object.hasOwn(lengths, opts.expected.algo) || opts.expected.value.length !== lengths[opts.expected.algo] || !/^[a-f0-9]+$/i.test(opts.expected.value)) {
+    return Promise.reject(new UserError(t('Empreinte officielle manquante ou invalide.'), t('Téléchargement refusé par sécurité.')));
+  }
   return withRetry(() => downloadFileOnce(opts));
 }
 

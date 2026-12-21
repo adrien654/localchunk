@@ -45,8 +45,12 @@ export class P2PService extends EventEmitter {
 
   private async identity(id: string): Promise<Identity> {
     try {
-      const v = JSON.parse(this.crypt.decrypt(await fsp.readFile(this.file(id, 'bin')))) as Identity;
-      if (/^[0-9a-f]{64}$/.test(v.seed) && normalizeCode(v.code)) return v;
+      const raw = await fsp.readFile(this.file(id, 'bin'));
+      const v = JSON.parse(this.crypt.decrypt(raw)) as Identity;
+      if (/^[0-9a-f]{64}$/.test(v.seed) && normalizeCode(v.code)) {
+        if (raw.subarray(0, 9).toString('latin1') === 'LCPLAIN1:') await this.saveIdentity(id, v);
+        return v;
+      }
     } catch {
       /* absent ou illisible : nouvelle identité */
     }

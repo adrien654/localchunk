@@ -55,3 +55,12 @@ test('Fabric : chemins Maven sûrs uniquement', () => {
   assert.equal(mavenPath('net.fabricmc:fabric-loader:0.20.1'), 'net/fabricmc/fabric-loader/0.20.1/fabric-loader-0.20.1.jar');
   for (const bad of ['a:b', '..:b:c', 'a:b:../../x', 'a/b:c:d', 'a:b:c:d:e', 'a:b:c\\d']) assert.throws(() => mavenPath(bad), bad);
 });
+
+test('P2P: authentication failures do not lock out other identities', async () => {
+  const { P2PHost } = await import('../p2p/host');
+  const host = new P2PHost({ log: () => undefined } as unknown as ConstructorParameters<typeof P2PHost>[0]);
+  const h = host as unknown as { failed(key: string, reason: string): void; isBlocked(key: string): boolean };
+  for (let i = 0; i < 20; i++) h.failed('peer-a', 'test');
+  assert.equal(h.isBlocked('peer-a'), true);
+  assert.equal(h.isBlocked('peer-b'), false);
+});

@@ -208,3 +208,12 @@ test('IPC : listes blanches du preload identiques à celles du main', async () =
   assert.deepEqual(block('const INVOKE'), [...INVOKE_CHANNELS]);
   assert.deepEqual(block('const EVENTS'), [...EVENT_CHANNELS]);
 });
+
+test('properties: canonical keys, duplicate definitions, separators and escaped keys', () => {
+  const p = new Properties('sample=first\nsample:second\nsam\\u0070le third\nother=kept\n');
+  assert.equal(p.get('sample'), 'third');
+  p.set('sample', 'safe');
+  assert.equal(new Properties(p.toString()).get('sample'), 'safe');
+  assert.equal(p.toString().split('\n').filter(l => /^sample[=: ]/.test(l)).length, 1);
+  assert.equal(p.get('other'), 'kept');
+});

@@ -108,12 +108,12 @@ export async function ensureFirewallRule(serverId: string, port: number, javaExe
   // La sortie de netsh (sans aucun secret) est écrite dans un journal pour diagnostiquer un échec.
   const script = [
     `& ${psQuote(NETSH())} advfirewall firewall delete rule ${psQuote(`name=${name}`)} | Out-Null`,
-    `$out = & ${psQuote(NETSH())} advfirewall firewall add rule ${psQuote(`name=${name}`)} dir=in action=allow ${psQuote(`program=${javaExe}`)} protocol=TCP localport=${port} profile=private enable=yes 2>&1 | Out-String`,
+    `$out = & ${psQuote(NETSH())} advfirewall firewall add rule ${psQuote(`name=${name}`)} dir=in action=allow ${psQuote(`program=${javaExe}`)} protocol=TCP localport=${port} remoteip=localsubnet profile=private enable=yes 2>&1 | Out-String`,
     '$code = $LASTEXITCODE',
-    logFile ? `Set-Content -LiteralPath ${psQuote(logFile)} -Encoding UTF8 -Value ((Get-Date).ToString('s') + ' code=' + $code + [Environment]::NewLine + $out)` : '',
+    // No elevated writes to user-writable filesystem paths.
     'exit $code',
   ].join('\n');
-  await runElevated(script, logFile);
+  await runElevated(script);
   if (!(await ruleExists(serverId))) throw new UserError(t('La règle de pare-feu n\'a pas été créée.'), t('Réessaie ; si ça recommence, passe le serveur en mode « Ce PC uniquement ».'));
 }
 

@@ -153,7 +153,7 @@ export class ServerManager extends EventEmitter {
   private unsealDiscord(s: ServerConfig): boolean {
     const raw = typeof s.discord?.url === 'string' ? s.discord.url : '';
     if (!raw.startsWith(SEALED)) {
-      if (isWebhookUrl(raw)) return true;
+      if (isWebhookUrl(raw)) return true; // onDisk always removes it if encryption fails
       s.discord = undefined;
       return false;
     }
@@ -181,7 +181,7 @@ export class ServerManager extends EventEmitter {
     } catch {
       /* chiffrement indisponible */
     }
-    return sealed ? { ...s, discord: { ...s.discord, url: SEALED + sealed } } : s;
+    return sealed ? { ...s, discord: { ...s.discord, url: SEALED + sealed } } : { ...s, discord: undefined };
   }
 
   private async save(): Promise<void> {
@@ -285,6 +285,7 @@ export class ServerManager extends EventEmitter {
     if (!input.acceptEula) throw new UserError(tx('Tu dois accepter l\'EULA de Minecraft pour créer un serveur.'), tx('Lis l\'EULA (lien dans l\'assistant) et coche la case si tu l\'acceptes.'));
     // Webhook Discord facultatif, propre à ce serveur (vérifié AVANT le téléchargement des fichiers).
     const webhook = input.discordWebhook?.trim() ? assertWebhookUrl(input.discordWebhook) : null;
+    if (webhook && !this.hooks.seal?.(webhook)) throw new UserError(tx('Stockage sécurisé indisponible : webhook non enregistré.'), '');
 
     const resolved = await resolveInstall(input.type, input.mcVersion, input.loaderVersion);
     const id = crypto.randomUUID();
@@ -463,7 +464,16 @@ export class ServerManager extends EventEmitter {
       await this.refreshWhitelist(cfg);
       if (this.whitelist.get(id) === false) throw new UserError(tx('La whitelist est désactivée : le tunnel playit ne sera pas ouvert.'), tx('Réactive la whitelist dans l\'onglet Aperçu avant de démarrer en mode playit.'));
     }
-    await applyProperties(cfg.dir, secureDefaults(cfg.port, cfg.network));
+    const defaults = secureDefaults(cfg.port, cfg.network);
+    if (process.platform === 'linux' && cfg.network === 'lan') {
+      const address = privateAddresses()[0];
+      if (!address) throw new UserError(tx('Aucune adresse IPv4 privée disponible pour le réseau local.'), '');
+      defaults['server-ip'] = address;
+      // Linux has no automatic firewall: require Minecraft account whitelist too.
+      await this.refreshWhitelist(cfg);
+      if (!this.whitelist.get(id)) throw new UserError(tx('La liste blanche doit être activée pour le réseau local sous Linux.'), '');
+    }
+    await applyProperties(cfg.dir, defaults);
     if (cfg.hybrid?.kind === 'youer') await hardenYouer(cfg.dir);
 
     this.setStatus(id, 'starting');
@@ -734,17 +744,17 @@ export class ServerManager extends EventEmitter {
   // -------------------------------------------------------------------------
   private async refreshWhitelist(cfg: ServerConfig): Promise<void> {
     const p = await readProperties(cfg.dir);
-    this.whitelist.set(cfg.id, p.get('white-list') !== 'false');
+    this.whitelist.set(cfg.id, p.get('white-list')?.toLowerCase() === 'true' && p.get('enforce-whitelist')?.toLowerCase() === 'true');
   }
 
   private async ensureFirewall(cfg: ServerConfig, javaExe: string): Promise<void> {
-    const ok = cfg.firewall && cfg.firewall.port === cfg.port && cfg.firewall.javaExe === javaExe && (await ruleExists(cfg.id));
+    const ok = cfg.firewall && cfg.firewall.scopeVersion === 2 && cfg.firewall.port === cfg.port && cfg.firewall.javaExe === javaExe && (await ruleExists(cfg.id));
     if (ok) return;
     this.progress(cfg.id, tx('Autorisation du pare-feu Windows : accepte la fenêtre « administrateur » qui s\'ouvre'), null);
     this.appLine(cfg.id, tx('Création d\'une règle de pare-feu : Java, port TCP {0}, réseaux privés uniquement. Windows va demander ton accord.', cfg.port));
     await fsp.mkdir(path.join(this.paths.dataDir, 'logs'), { recursive: true });
     await ensureFirewallRule(cfg.id, cfg.port, javaExe, path.join(this.paths.dataDir, 'runtimes'), path.join(this.paths.dataDir, 'logs', 'pare-feu.log'));
-    cfg.firewall = { port: cfg.port, javaExe };
+    cfg.firewall = { port: cfg.port, javaExe, scopeVersion: 2 };
     await this.save();
   }
 
@@ -1185,7 +1195,7 @@ export class ServerManager extends EventEmitter {
       }
       if (d.added.length) {
         this.addSecurityAlert(cfg, 'content-changed', tx('Des mods ou plugins ont été ajoutés en dehors de l\'application (sans vérification).'), d.added);
-        cfg.contentSnapshot = { ...cfg.contentSnapshot, ...Object.fromEntries(d.added.map((k) => [k, snap[k]!])) };
+        throw new UserError(tx('Démarrage bloqué : des mods ou plugins ont été ajoutés sans vérification.'), tx('Vérifie leur origine et accepte explicitement la modification dans l’alerte de sécurité.'));
       }
       // Fichiers retirés à la main : simple mise à jour de la référence.
       for (const k of Object.keys(cfg.contentSnapshot)) if (!(k in snap)) delete cfg.contentSnapshot[k];
@@ -1739,6 +1749,7 @@ export class ServerManager extends EventEmitter {
     else {
       const url = p.url === null ? cfg.discord?.url : assertWebhookUrl(p.url);
       if (!url) throw new UserError(tx('Colle d\'abord l\'URL du webhook Discord.'), tx('Dans Discord : Paramètres du salon › Intégrations › Webhooks › Nouveau webhook › Copier l\'URL du webhook.'));
+      if (!this.hooks.seal?.(url)) throw new UserError(tx('Stockage sécurisé indisponible : webhook non enregistré.'), '');
       cfg.discord = { url, players: !!p.players, status: !!p.status };
     }
     await this.save();
