@@ -5,15 +5,19 @@ import { P2PHost } from '../p2p/host';
 import { P2PGuest } from '../p2p/guest';
 import { generateCode, makeLink, parseInvite } from '../p2p/protocol';
 
-async function roundtrip(port: number, msg: string): Promise<string> {
+/** Premier paquet Minecraft (« handshake », état 2) : exigé par l'hôte avant de relier au serveur. */
+const HS = Buffer.from([0x10, 0, 0xff, 0x05, 9, ...Buffer.from('localhost'), 0x63, 0xdd, 2]).toString('latin1');
+
+async function roundtrip(port: number, text: string): Promise<string> {
+  const msg = HS + text;
   return new Promise((resolve, reject) => {
-    const c = net.connect(port, '127.0.0.1', () => c.write(msg));
+    const c = net.connect(port, '127.0.0.1', () => c.write(msg, 'latin1'));
     let got = '';
     c.on('data', (d) => {
-      got += d.toString();
+      got += d.toString('latin1');
       if (got.length >= msg.length) {
         c.end();
-        resolve(got);
+        resolve(got.slice(HS.length));
       }
     });
     c.on('error', reject);

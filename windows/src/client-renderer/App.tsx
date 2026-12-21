@@ -12,6 +12,7 @@ interface GuestView {
   localPort: number | null;
   error: string | null;
   connections: number;
+  pinned: boolean;
   mc: { ok: boolean; version: string | null; online: number | null; max: number | null; error: string | null } | null;
 }
 interface Saved {
@@ -211,7 +212,7 @@ export function App() {
         <div className="header">
           <div className="grow">
             <h2>{connected ? (view?.serverName ?? t('Serveur LocalChunk')) : t('Rejoindre un serveur')}</h2>
-            <div className="meta">{connected ? t('Identité du serveur : {0}', view?.serverShort) : t('Avec le code « XXXX-XXXX » donné par l\'hôte.')}</div>
+            <div className="meta">{connected ? t('Identité du serveur : {0}', view?.serverShort) : t('Avec le lien ou le code donné par l\'hôte.')}</div>
           </div>
           {connected && <span className="badge on">{t('Connecté')}</span>}
         </div>
@@ -231,6 +232,7 @@ export function App() {
 
           {connected ? (
             <>
+              {view && !view.pinned && <div className="alert warn small">{t('Tu as rejoint avec le code seul. Pour être sûr que c\'est le bon serveur, demande à l\'hôte son lien d\'invitation : il contient l\'identité du serveur.')}</div>}
               <div className="card">
                 <h3>{t('Adresse à mettre dans Minecraft')}</h3>
                 <div className="row">
@@ -276,8 +278,8 @@ export function App() {
           ) : (
             <div className="card" style={{ maxWidth: 620 }}>
               {linkFrom && <div className="alert info small">{tj('Invitation reçue de « {0} ». Vérifie que tu fais confiance à l\'hôte, puis clique sur Rejoindre.', linkFrom)}</div>}
-              <label style={{ marginTop: 0 }}>{t('Code du serveur')}</label>
-              <input value={input} placeholder="AB12-CD34" maxLength={400} spellCheck={false} autoFocus onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && input && !busy && join()} />
+              <label style={{ marginTop: 0 }}>{t('Lien ou code du serveur')}</label>
+              <input value={input} placeholder="localchunk://join?…  /  AB12-CD34" maxLength={400} spellCheck={false} autoFocus onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && input && !busy && join()} />
               <label>{t('Ton nom (facultatif, visible par l\'hôte)')}</label>
               <input value={name} placeholder={t('Pseudo')} maxLength={40} onChange={(e) => setName(e.target.value)} />
               <label className="check">

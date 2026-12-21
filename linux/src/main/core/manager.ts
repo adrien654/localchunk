@@ -17,6 +17,7 @@ import type {
 } from '../../shared/types';
 import { SERVER_TYPES } from '../../shared/types';
 import { UserError, describeForLog } from './errors';
+import { javaArgsFile, jvmGuard } from './jvmGuard';
 import { copyDir, isInside, pathExists, readJson, rmrf, safeFolderName, walkFiles, writeFileAtomic, writeJsonAtomic } from './fsSafe';
 import { downloadFile } from './download';
 import { resolveInstall, assertVersionString, compareVersions, mojangServerArtifact, type ResolvedInstall } from './versions';
@@ -487,8 +488,10 @@ export class ServerManager extends EventEmitter {
       throw e;
     }
     let launch: LaunchSpec;
+    let guard: string[];
     try {
       launch = await validateLaunch(cfg);
+      guard = await jvmGuard(cfg.type, cfg.mcVersion, path.join(this.paths.dataDir, 'protection'));
       await this.integrityChecks(cfg, launch);
     } catch (e) {
       this.setStatus(id, 'stopped');
@@ -504,8 +507,8 @@ export class ServerManager extends EventEmitter {
       '-Dfile.encoding=UTF-8',
       '-Dstdout.encoding=UTF-8',
       '-Dstderr.encoding=UTF-8',
-      '-Dlog4j2.formatMsgNoLookups=true',
-      ...(launch.kind === 'jar' ? ['-jar', launch.jar] : [`@${launch.argsFile}`]),
+      ...guard,
+      ...(launch.kind === 'jar' ? ['-jar', launch.jar] : javaArgsFile(launch.argsFile, cfg.javaMajor, cfg.dir)),
       'nogui',
     ];
 
@@ -1301,7 +1304,7 @@ export class ServerManager extends EventEmitter {
           if (tail.length > 60) tail.shift();
           if (/ERROR|Exception|FATAL|Done \(|Enabling/.test(l.text)) this.appLine(id, tx('[test hybride] {0}', l.text.slice(0, 300)));
         });
-        proc.start(javaExe, [`-Xms${Math.min(1024, cfg.ramMb)}M`, `-Xmx${cfg.ramMb}M`, '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dlog4j2.formatMsgNoLookups=true', '-jar', jar, 'nogui'], work);
+        proc.start(javaExe, [`-Xms${Math.min(1024, cfg.ramMb)}M`, `-Xmx${cfg.ramMb}M`, '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', ...(await jvmGuard(cfg.type, cfg.mcVersion, path.join(this.paths.dataDir, 'protection'))), '-jar', jar, 'nogui'], work);
         const ready = await Promise.race([
           new Promise<boolean>((r) => proc.once('ready', () => r(true))),
           proc.waitExit().then(() => false),

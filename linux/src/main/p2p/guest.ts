@@ -15,6 +15,8 @@ export interface GuestView {
   localPort: number | null;
   error: string | null;
   connections: number;
+  /** Identité de l'hôte connue d'avance (lien ou serveur enregistré). false = rejoint avec le code seul. */
+  pinned: boolean;
   /** Dernier test du serveur Minecraft de l'hôte à travers le tunnel. */
   mc: McStatus | null;
 }
@@ -29,6 +31,9 @@ export interface McStatus {
 
 const CONNECT_TIMEOUT = 25_000;
 const LOOKUP_TIMEOUT = 20_000;
+const MAX_CANDIDATES = 12;
+/** Après une 1re réponse valide (code seul), délai laissé à un éventuel second hôte pour se montrer. */
+const RIVAL_WAIT = 3_000;
 
 /** Erreur lisible par l'interface (message + conseil). */
 export class JoinError extends Error {
@@ -48,7 +53,7 @@ export class P2PGuest extends EventEmitter {
   private authKey: Buffer | null = null;
   private serverKey: Buffer | null = null;
   private readonly seed: Buffer;
-  private view: GuestView = { state: 'idle', serverKey: null, serverShort: null, serverName: null, localPort: null, error: null, connections: 0, mc: null };
+  private view: GuestView = { state: 'idle', serverKey: null, serverShort: null, serverName: null, localPort: null, error: null, connections: 0, pinned: false, mc: null };
   private live = new Set<net.Socket>();
 
   constructor(
@@ -109,14 +114,14 @@ export class P2PGuest extends EventEmitter {
       }
       this.set({ state: 'connecting' });
       let lastErr: unknown = null;
-      for (const k of candidates.slice(0, 5)) {
+      for (const k of serverKey ? candidates : [await this.onlyHost(candidates)]) {
         try {
           const { stream, name } = await this.openAuthed(k);
           this.serverKey = k;
           this.spare = stream;
           this.watchSpare(stream);
           const port = await this.listen(preferredPort);
-          this.set({ state: 'connected', serverKey: k.toString('hex'), serverShort: shortKey(k.toString('hex')), serverName: name, localPort: port });
+          this.set({ state: 'connected', serverKey: k.toString('hex'), serverShort: shortKey(k.toString('hex')), serverName: name, localPort: port, pinned: !!serverKey });
           this.log(`p2p: connecté à ${shortKey(k.toString('hex'))}, Minecraft -> 127.0.0.1:${port}`);
           void this.probe();
           return this.getView();
@@ -132,6 +137,43 @@ export class P2PGuest extends EventEmitter {
     }
   }
 
+  /**
+   * Code seul : TOUS les hôtes trouvés sont testés. Deux hôtes qui prouvent connaître le code = l'un des deux
+   * est un imposteur (quelqu'un qui a déjà reçu le code) : on refuse, seul le lien permet de savoir lequel.
+   */
+  private onlyHost(keys: Buffer[]): Promise<Buffer> {
+    return new Promise((resolve, reject) => {
+      const good: Buffer[] = [];
+      let left = keys.length;
+      let lastErr: unknown = null;
+      let over = false;
+      let timer: NodeJS.Timeout | null = null;
+      const finish = () => {
+        if (over) return;
+        over = true;
+        if (timer) clearTimeout(timer);
+        if (good.length === 1) resolve(good[0]!);
+        else if (good.length) reject(new JoinError(tx('Plusieurs serveurs répondent à ce code : connexion refusée.'), tx('Quelqu\'un se fait peut-être passer pour l\'hôte. Demande-lui son lien d\'invitation et utilise-le à la place du code.')));
+        else reject(lastErr);
+      };
+      for (const k of keys) {
+        this.openAuthed(k)
+          .then(
+            ({ stream }) => {
+              stream.destroy();
+              good.push(k);
+              if (good.length > 1) finish();
+              else timer = setTimeout(finish, RIVAL_WAIT);
+            },
+            (e) => (lastErr = e),
+          )
+          .finally(() => {
+            if (--left === 0) finish();
+          });
+      }
+    });
+  }
+
   private async lookup(dht: DHT, topic: Buffer): Promise<Buffer[]> {
     const found = new Map<string, Buffer>();
     const q = dht.lookup(topic);
@@ -139,14 +181,14 @@ export class P2PGuest extends EventEmitter {
     try {
       for await (const r of q) {
         for (const p of r.peers ?? []) found.set(p.publicKey.toString('hex'), p.publicKey);
-        if (found.size >= 5) break;
+        if (found.size >= MAX_CANDIDATES) break;
       }
     } catch {
       /* fin de la recherche */
     } finally {
       clearTimeout(timer);
     }
-    return [...found.values()];
+    return [...found.values()].slice(0, MAX_CANDIDATES);
   }
 
   /** Ouvre un flux chiffré vers l'hôte et fait l'authentification mutuelle. */

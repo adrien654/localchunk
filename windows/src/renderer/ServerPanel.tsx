@@ -326,6 +326,7 @@ function OverviewTab({ server: s, info, playit, metrics, notify, notifyError }: 
 function P2PBlock({ server: s, notify, notifyError }: { server: ServerView; notify: Notify; notifyError: NotifyError }) {
   const [p, setP] = useState<P2PInfo | null>(null);
   const [confirmNew, setConfirmNew] = useState(false);
+  const [afterBan, setAfterBan] = useState(false);
   const load = () => call<P2PInfo>('p2p:info', { id: s.id }).then(setP, notifyError);
   useEffect(() => {
     void load();
@@ -339,6 +340,11 @@ function P2PBlock({ server: s, notify, notifyError }: { server: ServerView; noti
       <div className="row" style={{ marginTop: 10 }}>
         <span className={`badge ${p.online ? 'on' : p.starting ? 'warn' : ''}`}>{p.online ? (p.accepting ? t('En ligne') : t('Fermé aux nouveaux')) : p.starting ? t('Connexion au réseau…') : t('Hors ligne (démarre le serveur)')}</span>
         <span className="muted small grow">{t('Identité du serveur :')}{' '}{p.keyShort}</span>
+      </div>
+      <label>{t('Lien d\'invitation (conseillé)')}</label>
+      <div className="row">
+        <span className="muted small grow">{t('Le lien contient l\'identité de ton serveur : personne ne peut se faire passer pour lui. Envoie-le en message privé.')}</span>
+        <button className="primary" onClick={() => copy(p.link, t('Lien'))}>{t('Copier le lien')}</button>
       </div>
       <label>{t('Code à donner à tes amis')}</label>
       <div className="row">
@@ -362,7 +368,7 @@ function P2PBlock({ server: s, notify, notifyError }: { server: ServerView; noti
                 {x.name ?? t('Sans nom')} <span className="muted">({x.short})</span>
               </span>
               <button onClick={() => act(() => call('p2p:kick', { id: s.id, key: x.key }), t('Appareil déconnecté.'))}>{t('Déconnecter')}</button>
-              <button className="danger" onClick={() => act(() => call('p2p:ban', { id: s.id, key: x.key, on: true }), t('Appareil banni.'))}>{t('Bannir')}</button>
+              <button className="danger" onClick={() => act(() => call('p2p:ban', { id: s.id, key: x.key, on: true }).then(() => setAfterBan(true)), t('Appareil banni.'))}>{t('Bannir')}</button>
             </div>
           ))}
         </>
@@ -376,6 +382,9 @@ function P2PBlock({ server: s, notify, notifyError }: { server: ServerView; noti
         </div>
       )}
       <div className="muted small" style={{ marginTop: 6 }}>{t('Tes amis installent')}{' '}<b>{t('LocalChunk Client')}</b>{t(', collent le code, puis ajoutent l\'adresse affichée dans Minecraft. Connexion directe et chiffrée entre vos PC ; le réseau P2P public sert seulement à vous mettre en relation.')}</div>
+      {afterBan && (
+        <Confirm title={t('Créer aussi un nouveau code ?')} confirmLabel={t('Nouveau code')} onCancel={() => setAfterBan(false)} onConfirm={() => { setAfterBan(false); act(() => call('p2p:regenerate', { id: s.id }), t('Nouveau code créé : l\'ancien ne marche plus.')); }}>{t('L\'appareil est banni, mais cette personne connaît encore le code : elle pourrait revenir avec une autre identité. Un nouveau code l\'en empêche ; les joueurs connectés seront déconnectés et tu devras leur renvoyer le lien. Retire aussi son pseudo de la whitelist.')}</Confirm>
+      )}
       {confirmNew && (
         <Confirm title={t('Générer un nouveau code ?')} confirmLabel={t('Nouveau code')} onCancel={() => setConfirmNew(false)} onConfirm={() => { setConfirmNew(false); act(() => call('p2p:regenerate', { id: s.id }), t('Nouveau code créé : l\'ancien ne marche plus.')); }}>{t('L\'ancien code ne fonctionnera plus, et les joueurs connectés en P2P seront déconnectés.')}</Confirm>
       )}

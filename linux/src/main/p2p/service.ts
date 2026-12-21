@@ -29,6 +29,7 @@ export class P2PService extends EventEmitter {
   private readonly hosts = new Map<string, P2PHost>();
   private readonly starting = new Map<string, Promise<void>>();
   private readonly warnings = new Map<string, string>();
+  private saving: Promise<unknown> = Promise.resolve();
 
   constructor(
     private readonly dir: string,
@@ -75,6 +76,24 @@ export class P2PService extends EventEmitter {
     }
   }
 
+  private async known(id: string): Promise<string[]> {
+    try {
+      const l = JSON.parse(await fsp.readFile(this.file(id, 'known.json'), 'utf8')) as unknown;
+      return Array.isArray(l) ? l.filter((k): k is string => typeof k === 'string' && KEY_RE.test(k)) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /** Écritures l'une après l'autre : la dernière liste gagne. Vide = fichier supprimé. */
+  private saveKnown(id: string, keys: string[]): Promise<unknown> {
+    const file = this.file(id, 'known.json');
+    this.saving = this.saving
+      .then(() => (keys.length ? writeFileAtomic(file, JSON.stringify(keys)) : fsp.rm(file, { force: true })))
+      .catch((e) => this.log(`p2p: appareils connus non enregistrés (${(e as Error).message})`));
+    return this.saving;
+  }
+
   private async node(): Promise<DHT> {
     if (!this.dht) {
       // Chargé à la demande : le démarrage de l'application n'attend pas le réseau P2P.
@@ -118,7 +137,8 @@ export class P2PService extends EventEmitter {
     if (pending) return pending;
     const p = (async () => {
       const v = await this.identity(id);
-      const host = new P2PHost({ dht: await this.node(), keyPair: await this.keyPairFor(v.seed), code: v.code, mcPort, serverName, banned: await this.banned(id), log: this.log });
+      const host = new P2PHost({ dht: await this.node(), keyPair: await this.keyPairFor(v.seed), code: v.code, mcPort, serverName, banned: await this.banned(id), known: await this.known(id), log: this.log });
+      host.on('known', (keys: string[]) => void this.saveKnown(id, keys));
       host.on('peers', () => this.emit('changed', id));
       host.on('warn', (w: string) => {
         this.warnings.set(id, w);
@@ -129,7 +149,7 @@ export class P2PService extends EventEmitter {
     })()
       .catch((e) => {
         this.log(`p2p: démarrage impossible (${(e as Error).message})`);
-        this.warnings.set(id, 'Connexion au réseau P2P impossible. Vérifie ta connexion Internet ; l\'hôte réessaiera au prochain démarrage du serveur.');
+        this.warnings.set(id, t('Connexion au réseau P2P impossible. Vérifie ta connexion Internet ; l\'hôte réessaiera au prochain démarrage du serveur.'));
       })
       .finally(() => {
         this.starting.delete(id);
@@ -157,8 +177,9 @@ export class P2PService extends EventEmitter {
     this.warnings.delete(id);
     if (this.hosts.has(id)) {
       await this.stop(id);
+      await this.saveKnown(id, []);
       await this.start(id, mcPort, serverName);
-    }
+    } else await this.saveKnown(id, []);
     this.emit('changed', id);
   }
 
@@ -174,7 +195,9 @@ export class P2PService extends EventEmitter {
     else set.delete(key);
     await fsp.mkdir(this.dir, { recursive: true });
     await writeFileAtomic(this.file(id, 'banned.json'), JSON.stringify([...set]));
-    this.hosts.get(id)?.setBanned(key, on);
+    const h = this.hosts.get(id);
+    if (h) h.setBanned(key, on);
+    else if (on) await this.saveKnown(id, (await this.known(id)).filter((k) => k !== key));
     this.emit('changed', id);
   }
 
@@ -188,12 +211,13 @@ export class P2PService extends EventEmitter {
     await this.stop(id);
     await fsp.rm(this.file(id, 'bin'), { force: true });
     await fsp.rm(this.file(id, 'banned.json'), { force: true });
+    await this.saveKnown(id, []);
   }
 
   /** Supprime l'identité P2P des serveurs qui n'existent plus. */
   async prune(validIds: Set<string>): Promise<void> {
     const names = await fsp.readdir(this.dir).catch(() => [] as string[]);
-    const ids = new Set(names.map((n) => n.replace(/\.(bin|banned\.json)$/, '')).filter((n) => ID_RE.test(n)));
+    const ids = new Set(names.map((n) => n.replace(/\.(bin|banned\.json|known\.json)$/, '')).filter((n) => ID_RE.test(n)));
     for (const id of ids) if (!validIds.has(id)) await this.forget(id).catch(() => undefined);
   }
 

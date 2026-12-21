@@ -3,6 +3,7 @@ import * as net from 'node:net';
 import type DHT from 'hyperdht';
 import type { DhtServer, KeyPair, NoiseStream } from 'hyperdht';
 import { cleanName, deriveFromCode, proof, proofOk, PROTOCOL_VERSION, readLine, sendLine, shortKey, type Derived } from './protocol';
+import { Bucket, checkHandshake, throttle } from './gate';
 import { t } from '../../shared/i18n';
 
 export interface HostPeer {
@@ -21,6 +22,8 @@ export interface HostOptions {
   mcPort: number;
   serverName: string;
   banned: Set<string>;
+  /** Appareils déjà venus avec le bon code (gardés d'un démarrage à l'autre). */
+  known?: Iterable<string>;
   log: (m: string) => void;
 }
 
@@ -35,11 +38,19 @@ const MAX_PENDING = 16;
 const MAX_FAILS_PER_MIN = 20;
 /** Toutes identités confondues : une clé P2P est gratuite, le plafond par identité se contourne en en changeant. */
 const MAX_FAILS_TOTAL_PER_MIN = 60;
+/** Connexions ouvertes par un même invité (jeu, liste des serveurs) : au-delà, refus. */
+const MAX_OPENS_PER_MIN = 60;
+const HANDSHAKE_TIMEOUT = 10_000;
+/** Envoi d'un invité vers le serveur : un joueur normal envoie quelques Ko/s. */
+const GUEST_RATE = 2 * 1024 * 1024;
+const GUEST_BURST = 8 * 1024 * 1024;
+const MAX_KNOWN = 500;
 const ANNOUNCE_EVERY = 8 * 60_000;
 
 /**
  * Hôte P2P d'UN serveur Minecraft. Chaque connexion entrante doit prouver le code ; elle est ensuite
- * reliée à 127.0.0.1:<port>. Événements : 'peers' (liste), 'warn' (message pour l'interface).
+ * reliée à 127.0.0.1:<port>. Événements : 'peers' (liste), 'warn' (message pour l'interface),
+ * 'known' (liste des appareils déjà venus, à enregistrer).
  */
 export class P2PHost extends EventEmitter {
   private server: DhtServer | null = null;
@@ -54,11 +65,41 @@ export class P2PHost extends EventEmitter {
   private pausedUntil = 0;
   /** Identités ayant déjà donné le bon code : jamais bloquées par la pause générale. */
   private readonly known = new Set<string>();
+  private readonly opens = new Map<string, number[]>();
+  private readonly buckets = new Map<string, Bucket>();
   private closed = false;
   accepting = true;
 
   constructor(private readonly o: HostOptions) {
     super();
+    for (const k of o.known ?? []) if (this.known.size < MAX_KNOWN) this.known.add(k);
+  }
+
+  private remember(remote: string): void {
+    if (this.known.has(remote)) return;
+    if (this.known.size >= MAX_KNOWN) this.known.delete(this.known.values().next().value!);
+    this.known.add(remote);
+    this.emit('known', [...this.known]);
+  }
+
+  /** Trop de connexions ouvertes en une minute par le même invité. */
+  private tooManyOpens(remote: string): boolean {
+    const now = Date.now();
+    const recent = (this.opens.get(remote) ?? []).filter((t) => now - t < 60_000);
+    recent.push(now);
+    this.opens.set(remote, recent.slice(-MAX_OPENS_PER_MIN - 1));
+    if (this.opens.size > 2000) this.opens.delete(this.opens.keys().next().value!);
+    return recent.length > MAX_OPENS_PER_MIN;
+  }
+
+  private bucket(remote: string): Bucket {
+    let b = this.buckets.get(remote);
+    if (!b) {
+      b = new Bucket(GUEST_RATE, GUEST_BURST);
+      this.buckets.set(remote, b);
+      if (this.buckets.size > 500) this.buckets.delete(this.buckets.keys().next().value!);
+    }
+    return b;
   }
 
   get publicKeyHex(): string {
@@ -112,12 +153,16 @@ export class P2PHost extends EventEmitter {
       this.pausedUntil = now + 60_000;
       this.allFails = [];
       this.o.log(`p2p: trop de mauvais codes (${why}), nouvelles identités refusées 1 minute`);
-      this.emit('warn', 'Beaucoup de tentatives avec un mauvais code : nouvelles connexions suspendues 1 minute. Si ça se répète, régénère le code.');
+      this.emit('warn', t('Beaucoup de tentatives avec un mauvais code : les appareils inconnus sont refusés pendant 1 minute, ceux déjà venus passent toujours. Si ça se répète, crée un nouveau code.'));
     }
   }
 
-  private pendingCount(): number {
-    return [...this.pending.values()].reduce((n, set) => n + set.size, 0);
+  /** Les appareils connus ont leurs propres places : des inconnus ne peuvent pas toutes les occuper. */
+  private pendingFull(remote: string): boolean {
+    const mine = this.known.has(remote);
+    let n = 0;
+    for (const [k, set] of this.pending) if (this.known.has(k) === mine) n += set.size;
+    return n >= MAX_PENDING;
   }
 
   private count(): number {
@@ -129,7 +174,7 @@ export class P2PHost extends EventEmitter {
   private async onConnection(s: NoiseStream): Promise<void> {
     const remote = s.remotePublicKey.toString('hex');
     s.on('error', () => undefined);
-    if (this.closed || !this.accepting || this.isBlocked(remote) || this.o.banned.has(remote) || this.pendingCount() >= MAX_PENDING || this.count() >= MAX_STREAMS || (this.pending.get(remote)?.size ?? 0) >= 2 || (this.streams.get(remote)?.size ?? 0) >= MAX_STREAMS_PER_PEER) {
+    if (this.closed || !this.accepting || this.isBlocked(remote) || this.o.banned.has(remote) || this.pendingFull(remote) || this.count() >= MAX_STREAMS || (this.pending.get(remote)?.size ?? 0) >= 2 || (this.streams.get(remote)?.size ?? 0) >= MAX_STREAMS_PER_PEER) {
       s.destroy();
       return;
     }
@@ -151,14 +196,23 @@ export class P2PHost extends EventEmitter {
       }
       if (this.closed || !this.accepting || this.o.banned.has(remote) || this.count() >= MAX_STREAMS || (this.streams.get(remote)?.size ?? 0) >= MAX_STREAMS_PER_PEER) return void s.destroy();
       this.fails.delete(remote);
-      if (this.known.size < 500) this.known.add(remote);
+      this.remember(remote);
       authenticated = true;
+      if (this.tooManyOpens(remote)) {
+        this.o.log(`p2p: trop de connexions ouvertes par ${shortKey(remote)}`);
+        return void s.destroy();
+      }
       this.track(remote, s, cleanName(msg.name));
       sendLine(s, { t: 'welcome', v: PROTOCOL_VERSION, proof: proof(d.authKey, 'server', this.o.keyPair.publicKey, s.remotePublicKey), name: this.o.serverName });
 
       // Connexion en réserve : on attend « open » (l'invité l'utilise quand Minecraft se connecte).
       const { msg: open, rest } = await readLine(s, OPEN_TIMEOUT);
       if (open.t !== 'open') return void s.destroy();
+      const first = await this.handshake(s, rest);
+      if (!first) {
+        this.o.log(`p2p: ${shortKey(remote)} n'a pas parlé le protocole Minecraft, connexion coupée`);
+        return void s.destroy();
+      }
       const mc = net.connect({ host: '127.0.0.1', port: this.o.mcPort });
       mc.setNoDelay(true);
       const kill = () => {
@@ -168,14 +222,48 @@ export class P2PHost extends EventEmitter {
       mc.on('error', kill);
       mc.on('close', kill);
       s.on('close', kill);
-      if (rest.length) mc.write(rest);
-      s.pipe(mc);
+      const slow = throttle(this.bucket(remote));
+      slow.on('error', kill);
+      slow.pipe(mc);
+      slow.write(first);
+      s.pipe(slow);
       mc.pipe(s as unknown as NodeJS.WritableStream);
       s.resume();
     } catch {
       if (!authenticated && !this.closed) this.failed(remote, 'invalid');
       s.destroy();
     }
+  }
+
+  /** Attend le premier paquet Minecraft. null = autre chose que Minecraft : rien n'est transmis au serveur. */
+  private handshake(s: NoiseStream, start: Buffer): Promise<Buffer | null> {
+    return new Promise((resolve) => {
+      let buf = start;
+      let over = false;
+      const done = (v: Buffer | null) => {
+        if (over) return;
+        over = true;
+        clearTimeout(timer);
+        s.pause();
+        s.off('data', onData);
+        s.off('close', onClose);
+        resolve(v);
+      };
+      const check = () => {
+        const r = checkHandshake(buf);
+        if (r !== 'more') done(r === 'ok' ? buf : null);
+      };
+      const onData = (d: Buffer) => {
+        buf = Buffer.concat([buf, d]);
+        check();
+      };
+      const onClose = () => done(null);
+      const timer = setTimeout(() => done(null), HANDSHAKE_TIMEOUT);
+      s.on('data', onData);
+      s.on('close', onClose);
+      check();
+      if (!over) s.resume();
+    });
   }
 
   private track(remote: string, s: NoiseStream, name: string | null): void {
@@ -208,6 +296,7 @@ export class P2PHost extends EventEmitter {
   setBanned(key: string, on: boolean): void {
     if (on) {
       this.o.banned.add(key);
+      if (this.known.delete(key)) this.emit('known', [...this.known]);
       this.kick(key);
     } else this.o.banned.delete(key);
   }
