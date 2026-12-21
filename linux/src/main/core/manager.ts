@@ -40,7 +40,7 @@ import { restorePartialFrom, type BackupPart } from './backups';
 import { listDir, readTextFile, writeTextFile, readPlayerLists, PROPS_FIELDS, LOCKED_KEYS, validatePropValue } from './serverFiles';
 import { extractZipSafe } from './zip';
 import { BackupStore, isExcluded } from './backups';
-import { assertWebhookUrl, DiscordNotifier, escapeMd, maskWebhook } from './discord';
+import { assertWebhookUrl, DiscordNotifier, escapeMd, isWebhookUrl, maskWebhook } from './discord';
 import { findFreePort, isJavaPidAlive, isPortFree, RESERVED_RAM_MB, totalRamMb } from './system';
 import { validateNote, validatePlayerName, validateServerName } from './validate';
 import { applyProtections, readProtections } from './protections';
@@ -59,7 +59,13 @@ export interface ManagerHooks {
   log: (msg: string) => void;
   /** Vrai si un compte playit est lié (sinon un serveur en mode playit ne démarre pas). */
   playitLinked?: () => boolean;
+  /** Chiffrement du système (DPAPI, trousseau) pour les secrets de servers.json. Absent ou indisponible : null. */
+  seal?: (text: string) => string | null;
+  unseal?: (sealed: string) => string | null;
 }
+
+/** Préfixe d'un secret chiffré dans servers.json. */
+const SEALED = 'enc1:';
 
 const RUNTIME_DIR = '.mcmanager-runtime';
 export const MIN_RAM_MB = 1024;
@@ -120,8 +126,10 @@ export class ServerManager extends EventEmitter {
     };
     this.backups.setRoot(this.settings.backupsRoot);
     const list = await readJson<ServerConfig[]>(this.registryFile, []);
+    let reseal = false;
     for (const s of list) {
       if (!s || typeof s.id !== 'string' || !SERVER_TYPES.includes(s.type)) continue;
+      if (s.discord) reseal = this.unsealDiscord(s) || reseal;
       // Serveurs créés avant l'ajout des modes réseau : on garde « ce PC uniquement ».
       if (!['localhost', 'lan', 'playit', 'p2p'].includes(s.network)) s.network = 'localhost';
       s.firewall ??= null;
@@ -137,10 +145,47 @@ export class ServerManager extends EventEmitter {
       if (pid && (await isJavaPidAlive(pid))) this.orphans.set(s.id, pid);
     }
     await rmrf(path.join(this.paths.serversRoot, '.travail'));
+    // Webhook enregistré en clair par une version précédente : réécrit chiffré tout de suite.
+    if (reseal) await this.save();
+  }
+
+  /** Déchiffre le webhook lu sur le disque. Renvoie true s'il était en clair (à réécrire chiffré). */
+  private unsealDiscord(s: ServerConfig): boolean {
+    const raw = typeof s.discord?.url === 'string' ? s.discord.url : '';
+    if (!raw.startsWith(SEALED)) {
+      if (isWebhookUrl(raw)) return true;
+      s.discord = undefined;
+      return false;
+    }
+    let url: string | null = null;
+    try {
+      url = this.hooks.unseal?.(raw.slice(SEALED.length)) ?? null;
+    } catch {
+      /* chiffré par un autre PC ou un autre compte */
+    }
+    if (url && isWebhookUrl(url)) s.discord!.url = url;
+    else {
+      // Illisible ici (configuration copiée d'un autre PC) : à recoller par l'utilisateur.
+      s.discord = undefined;
+      this.hooks.log(`webhook Discord illisible sur ce PC, retiré du serveur ${s.id}`);
+    }
+    return false;
+  }
+
+  /** Copie à écrire sur le disque : le webhook contient un jeton, il n'y figure que chiffré. */
+  private onDisk(s: ServerConfig): ServerConfig {
+    if (!s.discord) return s;
+    let sealed: string | null = null;
+    try {
+      sealed = this.hooks.seal?.(s.discord.url) ?? null;
+    } catch {
+      /* chiffrement indisponible */
+    }
+    return sealed ? { ...s, discord: { ...s.discord, url: SEALED + sealed } } : s;
   }
 
   private async save(): Promise<void> {
-    await writeJsonAtomic(this.registryFile, [...this.servers.values()]);
+    await writeJsonAtomic(this.registryFile, [...this.servers.values()].map((s) => this.onDisk(s)));
   }
 
   list(): ServerView[] {

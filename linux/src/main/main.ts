@@ -285,6 +285,9 @@ async function startApp(): Promise<void> {
     trash: (p) => shell.trashItem(p),
     log,
     playitLinked: () => playit.getView().linked,
+    // Webhooks Discord : chiffrés par le système dans servers.json (et donc dans les sauvegardes de configuration).
+    seal: (s) => (safeStorage.isEncryptionAvailable() ? safeStorage.encryptString(s).toString('base64') : null),
+    unseal: (s) => (safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(Buffer.from(s, 'base64')) : null),
   });
   playit = new PlayitService(path.join(paths.dataDir, 'playit'), box, () => manager.playitPorts(), log);
   stopPlayit = () => playit.stop();
