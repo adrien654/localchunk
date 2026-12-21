@@ -10,7 +10,7 @@
  *  - Téléchargements : HTTPS, liste blanche d'hôtes (api.github.com, github.com, stockage GitHub).
  */
 import { EventEmitter } from 'node:events';
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { verify, createHash, randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as fsp from 'node:fs/promises';
@@ -98,7 +98,10 @@ export function applyPortable(p: { appPid: number; stubPid: number; src: string;
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toLowerCase() !== 'psmodulepath'));
   const env = { ...inherited, LC_SCRIPT: PORTABLE_APPLY_PS, LC_APP_PID: String(p.appPid), LC_STUB_PID: String(p.stubPid), LC_SRC: p.src, LC_DST: p.dst, LC_LOG: p.log, LC_HASH: p.sha512, LC_SIZE: String(p.size) };
   return new Promise((resolve, reject) => {
-    execFile(powershellExe(), ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', LAUNCH_PS], { windowsHide: true, timeout: 30_000, env }, (e) => (e ? reject(e) : resolve()));
+    // Sans canal partagé (stdio) : sinon l'app attendrait la fin du script, qui attend lui-même celle de l'app.
+    const p = spawn(powershellExe(), ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', LAUNCH_PS], { windowsHide: true, timeout: 30_000, stdio: 'ignore', env });
+    p.once('error', reject);
+    p.once('exit', (code) => (code === 0 ? resolve() : reject(new Error(`PowerShell : code ${code}`))));
   });
 }
 

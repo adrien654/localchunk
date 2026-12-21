@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -43,7 +43,12 @@ test('F6 : mise à jour du portable sans fichier script ; exe altéré refusé',
     const log = path.join(root, 'maj.log');
     fs.writeFileSync(dst, Buffer.concat([real, Buffer.from('ancien')]));
     fs.writeFileSync(src, real);
-    await applyPortable({ appPid: 0x7ffffff0, stubPid: 0x7ffffff0, src, dst, log, sha512, size: real.length });
+    // L'app encore ouverte pendant l'appel : il doit rendre la main sans attendre la fin du remplacement.
+    const appli = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+    const t0 = Date.now();
+    await applyPortable({ appPid: appli.pid!, stubPid: 0x7ffffff0, src, dst, log, sha512, size: real.length });
+    assert.ok(Date.now() - t0 < 15_000, `lancement en ${Date.now() - t0} ms`);
+    appli.kill();
     for (let i = 0; i < 160 && !/exe remplac|impossible/.test(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : ''); i++) await new Promise((r) => setTimeout(r, 250));
     assert.deepEqual(fs.readdirSync(root).filter((f) => f.endsWith('.ps1')), []);
     return { ok: fs.readFileSync(dst).equals(real), log: fs.existsSync(log) ? fs.readFileSync(log, 'utf8').slice(0, 600) : 'aucun journal' };
