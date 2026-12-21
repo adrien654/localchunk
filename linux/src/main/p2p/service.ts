@@ -94,6 +94,15 @@ export class P2PService extends EventEmitter {
     return this.saving;
   }
 
+  /** Choix « accepter de nouveaux joueurs », gardé d'un démarrage à l'autre. */
+  private async accepting(id: string): Promise<boolean> {
+    try {
+      return (JSON.parse(await fsp.readFile(this.file(id, 'settings.json'), 'utf8')) as { accepting?: unknown }).accepting !== false;
+    } catch {
+      return true;
+    }
+  }
+
   private async node(): Promise<DHT> {
     if (!this.dht) {
       // Chargé à la demande : le démarrage de l'application n'attend pas le réseau P2P.
@@ -120,7 +129,7 @@ export class P2PService extends EventEmitter {
       keyShort: shortKey(key),
       online: !!h,
       starting: this.starting.has(id),
-      accepting: h ? h.accepting : true,
+      accepting: h ? h.accepting : await this.accepting(id),
       peers: h ? h.peers() : [],
       banned: [...(await this.banned(id))].map((k) => ({ key: k, short: shortKey(k) })),
       warning: this.warnings.get(id) ?? null,
@@ -137,7 +146,7 @@ export class P2PService extends EventEmitter {
     if (pending) return pending;
     const p = (async () => {
       const v = await this.identity(id);
-      const host = new P2PHost({ dht: await this.node(), keyPair: await this.keyPairFor(v.seed), code: v.code, mcPort, serverName, banned: await this.banned(id), known: await this.known(id), log: this.log });
+      const host = new P2PHost({ dht: await this.node(), keyPair: await this.keyPairFor(v.seed), code: v.code, mcPort, serverName, banned: await this.banned(id), known: await this.known(id), accepting: await this.accepting(id), log: this.log });
       host.on('known', (keys: string[]) => void this.saveKnown(id, keys));
       host.on('peers', () => this.emit('changed', id));
       host.on('warn', (w: string) => {
@@ -201,7 +210,9 @@ export class P2PService extends EventEmitter {
     this.emit('changed', id);
   }
 
-  setAccepting(id: string, on: boolean): void {
+  async setAccepting(id: string, on: boolean): Promise<void> {
+    await fsp.mkdir(this.dir, { recursive: true });
+    await writeFileAtomic(this.file(id, 'settings.json'), JSON.stringify({ accepting: on }));
     const h = this.hosts.get(id);
     if (h) h.accepting = on;
     this.emit('changed', id);
@@ -211,13 +222,14 @@ export class P2PService extends EventEmitter {
     await this.stop(id);
     await fsp.rm(this.file(id, 'bin'), { force: true });
     await fsp.rm(this.file(id, 'banned.json'), { force: true });
+    await fsp.rm(this.file(id, 'settings.json'), { force: true });
     await this.saveKnown(id, []);
   }
 
   /** Supprime l'identité P2P des serveurs qui n'existent plus. */
   async prune(validIds: Set<string>): Promise<void> {
     const names = await fsp.readdir(this.dir).catch(() => [] as string[]);
-    const ids = new Set(names.map((n) => n.replace(/\.(bin|banned\.json|known\.json)$/, '')).filter((n) => ID_RE.test(n)));
+    const ids = new Set(names.map((n) => n.replace(/\.(bin|banned\.json|known\.json|settings\.json)$/, '')).filter((n) => ID_RE.test(n)));
     for (const id of ids) if (!validIds.has(id)) await this.forget(id).catch(() => undefined);
   }
 

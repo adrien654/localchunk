@@ -27,11 +27,12 @@ export interface ProcExit {
  */
 /**
  * Arrivées et départs de joueurs dans la console. Vanilla/Paper : « ]: Sam joined the game ».
- * Forge/NeoForge : « ]: System chat: Sam joined the game ». Ancré en fin de ligne : un message de chat
- * (« <Sam> Bob joined the game ») ne peut pas se faire passer pour une arrivée.
+ * Forge/NeoForge : « ]: System chat: Sam joined the game ». La ligne est reconnue EN ENTIER, depuis
+ * l'en-tête du journal : un message de chat (« <Sam> ]: Bob joined the game ») ne peut pas se faire passer
+ * pour une arrivée.
  */
-export const PLAYER_JOINED = /\]: (?:System chat: )?([A-Za-z0-9_]{3,16}) joined the game\s*$/;
-export const PLAYER_LEFT = /\]: (?:System chat: )?([A-Za-z0-9_]{3,16}) left the game\s*$/;
+export const PLAYER_JOINED = /^(?:\[[^\]]*\] ?)+: (?:System chat: )?([A-Za-z0-9_]{3,16}) joined the game\s*$/;
+export const PLAYER_LEFT = /^(?:\[[^\]]*\] ?)+: (?:System chat: )?([A-Za-z0-9_]{3,16}) left the game\s*$/;
 
 export class ServerProcess extends EventEmitter {
   private child: ChildProcessWithoutNullStreams | null = null;

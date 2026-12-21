@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { UserError } from './errors';
 import { downloadFile, getJson } from './download';
 import { extractZipSafe } from './zip';
-import { pathExists, readJson, renameWithRetry, rmrf, sha256File, writeJsonAtomic } from './fsSafe';
+import { pathExists, readJson, renameWithRetry, rmrf, sha256File, walkFiles, writeJsonAtomic } from './fsSafe';
 import { t } from '../../shared/i18n';
 
 // API Eclipse Adoptium v3 (vérifiée le 16/12/2026) : JRE Windows x64 en zip, SHA-256 fourni.
@@ -26,21 +26,22 @@ interface RuntimeInfo {
   release: string;
   sha256: string;
   javaExe: string; // relatif au dossier du runtime
-  /** Empreintes des fichiers essentiels de Java, vérifiées à chaque démarrage d'un serveur. */
+  /** Empreintes des fichiers de Java, vérifiées à chaque démarrage d'un serveur. */
   files?: Record<string, string>;
+  /** true = « files » couvre tous les fichiers (avant la 1.2.8 : trois seulement). */
+  full?: boolean;
 }
 
-/** Fichiers vérifiés : le lanceur, la machine virtuelle et les classes de base de Java. */
-function coreFiles(javaExeRel: string): string[] {
-  const home = path.dirname(path.dirname(javaExeRel));
-  return [javaExeRel, path.join(home, 'bin', 'server', 'jvm.dll'), path.join(home, 'lib', 'modules')];
-}
-
-async function hashCore(dir: string, javaExeRel: string): Promise<Record<string, string>> {
+/** Empreintes de TOUS les fichiers de Java : une bibliothèque ajoutée ou remplacée serait chargée par chaque serveur. */
+async function hashAll(dir: string): Promise<Record<string, string>> {
+  const links: string[] = [];
+  const files = (await walkFiles(dir, () => false, (rel) => links.push(rel))).filter((f) => f.rel !== 'runtime.json');
   const out: Record<string, string> = {};
-  for (const rel of coreFiles(javaExeRel)) {
-    if (await pathExists(path.join(dir, rel))) out[rel.replace(/\\/g, '/')] = await sha256File(path.join(dir, rel));
-  }
+  // Quelques fichiers à la fois : ~200 fichiers, le disque et le processeur travaillent en parallèle.
+  await Promise.all([0, 1, 2, 3].map(async (n) => {
+    for (let i = n; i < files.length; i += 4) out[files[i]!.rel] = await sha256File(files[i]!.abs);
+  }));
+  for (const l of links) out[l] = `lien:${await fsp.readlink(path.join(dir, l)).catch(() => '')}`;
   return out;
 }
 
@@ -70,19 +71,17 @@ export class JavaManager {
     if (!info) return null;
     const exe = path.join(dir, info.javaExe);
     if (!(await pathExists(exe))) return null;
-    const now = await hashCore(dir, info.javaExe);
-    if (!info.files) {
-      // Installation d'une version précédente de l'app : on enregistre les empreintes actuelles.
-      await writeJsonAtomic(path.join(dir, 'runtime.json'), { ...info, files: now });
-      return exe;
-    }
-    const same = Object.keys(info.files).length > 0 && Object.entries(info.files).every(([k, v]) => now[k] === v);
+    const now = await hashAll(dir);
+    const ref = info.files ?? {};
+    const same = Object.entries(ref).every(([k, v]) => now[k] === v) && (!info.full || Object.keys(now).length === Object.keys(ref).length);
     if (!same) {
       // Java a été modifié depuis son installation : on ne l'utilise pas, on le réinstalle depuis la source officielle.
       this.onTampered(major);
       await rmrf(dir);
       return null;
     }
+    // Installation d'une version précédente de l'app : la liste complète est enregistrée maintenant.
+    if (!info.full) await writeJsonAtomic(path.join(dir, 'runtime.json'), { ...info, files: now, full: true });
     return exe;
   }
 
@@ -126,7 +125,7 @@ export class JavaManager {
       if (top.length !== 1) throw new UserError(t('Archive Java inattendue.'), t('Réessaie plus tard.'));
       const javaExe = path.join(top[0]!.name, 'bin', 'java.exe');
       if (!(await pathExists(path.join(tmpDir, javaExe)))) throw new UserError(t('Java est incomplet après installation.'), t('Réessaie.'));
-      const info: RuntimeInfo = { requested: major, major: used, release: asset.release_name, sha256: dl.sha256, javaExe, files: await hashCore(tmpDir, javaExe) };
+      const info: RuntimeInfo = { requested: major, major: used, release: asset.release_name, sha256: dl.sha256, javaExe, files: await hashAll(tmpDir), full: true };
       await writeJsonAtomic(path.join(tmpDir, 'runtime.json'), info);
       await rmrf(finalDir);
       await renameWithRetry(tmpDir, finalDir);

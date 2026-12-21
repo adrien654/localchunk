@@ -1,0 +1,53 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { powershellExe } from '../core/winpaths';
+import { applyPortable } from '../update/updater';
+
+const skip = process.platform !== 'win32';
+const VERIFY = path.join(__dirname, '..', '..', '..', 'scripts', 'portable-verify.ps1');
+
+test('F6 : cache du portable, fichier modifié, ajouté ou absent détecté', { skip }, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lc cache é-'));
+  const dir = path.join(root, 'app');
+  const list = path.join(root, 'liste.txt');
+  const files: Record<string, string> = { 'LocalChunk.exe': 'exe', 'resources\\app.asar': 'asar' };
+  for (const [f, c] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+    fs.writeFileSync(path.join(dir, f), c);
+  }
+  fs.writeFileSync(path.join(dir, '.lc-unpacked'), 'ok');
+  fs.writeFileSync(list, Object.entries(files).map(([f, c]) => `${createHash('sha256').update(c).digest('hex')} ${f}\r\n`).join(''));
+  const ok = () => spawnSync(powershellExe(), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', VERIFY, '-Dir', dir, '-List', list], { windowsHide: true }).status === 0;
+  assert.equal(ok(), true);
+  fs.writeFileSync(path.join(dir, 'version.dll'), 'PIEGE');
+  assert.equal(ok(), false, 'DLL ajoutée');
+  fs.rmSync(path.join(dir, 'version.dll'));
+  fs.writeFileSync(path.join(dir, 'resources', 'app.asar'), 'PIEGE');
+  assert.equal(ok(), false, 'fichier modifié');
+  fs.rmSync(path.join(dir, 'resources', 'app.asar'));
+  assert.equal(ok(), false, 'fichier absent');
+});
+
+test('F6 : mise à jour du portable sans fichier script ; exe altéré refusé', { skip }, async () => {
+  // Vrai petit programme Windows (il est relancé à la fin par le script).
+  const real = fs.readFileSync(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'whoami.exe'));
+  const run = async (sha512: string) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'lc maj é\'-'));
+    const dst = path.join(root, 'LocalChunk portable.exe');
+    const src = path.join(root, 'nouveau.exe');
+    const log = path.join(root, 'maj.log');
+    fs.writeFileSync(dst, Buffer.concat([real, Buffer.from('ancien')]));
+    fs.writeFileSync(src, real);
+    await applyPortable({ appPid: 0x7ffffff0, stubPid: 0x7ffffff0, src, dst, log, sha512, size: real.length });
+    for (let i = 0; i < 160 && !/exe remplac|impossible/.test(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : ''); i++) await new Promise((r) => setTimeout(r, 250));
+    assert.deepEqual(fs.readdirSync(root).filter((f) => f.endsWith('.ps1')), []);
+    return fs.readFileSync(dst).equals(real);
+  };
+  assert.equal(await run(createHash('sha512').update(real).digest('hex')), true);
+  assert.equal(await run('0'.repeat(128)), false, 'empreinte fausse : ancien exe gardé');
+});

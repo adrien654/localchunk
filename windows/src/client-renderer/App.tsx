@@ -41,6 +41,7 @@ interface UpdateView {
   available: string | null;
   auto: boolean;
   progress: number | null;
+  portable?: boolean;
 }
 type Res<T> = { ok: true; data: T } | { ok: false; error: { message: string; hint: string } };
 
@@ -192,6 +193,7 @@ export function App() {
                     : t('Rechercher une mise à jour')}
             </button>
           )}
+          {upd?.portable && <div style={{ marginTop: 6, overflowWrap: 'anywhere' }}>{t('Version portable : l\'application et ses données restent sur ce PC. Sur un PC partagé, supprime ces dossiers après usage : {0}', '%APPDATA%\\LocalChunk Client, %LOCALAPPDATA%\\LocalChunk-portable')}</div>}
           {upd?.status === 'error' && <div style={{ fontSize: 12, color: 'var(--bad, #d36b5f)', marginTop: 4 }}>{t('Vérification impossible pour le moment.')}</div>}
           {upd && upd.status !== 'disabled' && (
             <label className="check" style={{ fontSize: 12, color: 'var(--ash)', margin: '6px 0 0' }}>

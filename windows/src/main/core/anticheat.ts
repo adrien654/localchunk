@@ -150,8 +150,10 @@ export async function readGrimMode(serverDir: string): Promise<GrimMode | null> 
 // ---------------------------------------------------------------------------
 /** Format attendu « … NomJoueur failed NomCheck … » (non vérifié en conditions réelles : nécessite un tricheur). */
 export function parseGrimAlert(line: string): { player: string; check: string } | null {
-  if (!/grim/i.test(line)) return null;
-  const m = /\b([A-Za-z0-9_]{3,16}) failed ([A-Za-z][A-Za-z0-9 _-]{1,40}?)(?: \(|\s*$| x\d| VL)/.exec(line);
+  // Préfixe de Grim juste après l'en-tête du journal : un joueur ne peut pas imiter une alerte dans le chat.
+  const body = /^(?:\[[^\]]*\] ?)+:\s*[[(]?Grim(?:AC)?\b[^A-Za-z0-9_<]*(.*)$/i.exec(line)?.[1];
+  if (!body) return null;
+  const m = /^([A-Za-z0-9_]{3,16}) failed ([A-Za-z][A-Za-z0-9 _-]{1,40}?)(?: \(|\s*$| x\d| VL)/.exec(body);
   return m ? { player: m[1]!, check: m[2]!.trim() } : null;
 }
 

@@ -356,12 +356,11 @@ function P2PBlock({ server: s, notify, notifyError }: { server: ServerView; noti
         <span className="code-big grow">{p.code}</span>
         <button onClick={() => copy(p.code, t('Code'))}>{t('Copier')}</button>
       </div>
+      {!s.whitelist && <div className="alert warn small">{t('La whitelist est désactivée : toute personne qui obtient le code peut entrer. Réactive-la dans « Accès ».')}</div>}
       <div className="row" style={{ marginTop: 8 }}>
         <button onClick={() => setConfirmNew(true)}>{t('Nouveau code…')}</button>
-        {p.online && (
-          <label className="switch">
-            <input type="checkbox" checked={p.accepting} onChange={(e) => act(() => call('p2p:accepting', { id: s.id, on: e.target.checked }))} />{t('Accepter de nouveaux joueurs')}</label>
-        )}
+        <label className="switch">
+          <input type="checkbox" checked={p.accepting} onChange={(e) => act(() => call('p2p:accepting', { id: s.id, on: e.target.checked }))} />{t('Accepter de nouveaux joueurs')}</label>
       </div>
       {p.warning && <div className="alert warn small">{p.warning}</div>}
       {p.peers.length > 0 && (

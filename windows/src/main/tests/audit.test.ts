@@ -70,9 +70,9 @@ test('P2P : changer d\'identité ne contourne pas la limite, les joueurs connus 
   let warned = 0;
   host.on('warn', () => warned++);
   h.known.add('ami');
-  for (let i = 0; i < 59; i++) h.failed(`pirate-${i}`, 'test');
+  for (let i = 0; i < 599; i++) h.failed(`pirate-${i}`, 'test');
   assert.equal(h.isBlocked('nouveau'), false);
-  h.failed('pirate-59', 'test');
+  h.failed('pirate-599', 'test');
   assert.equal(h.isBlocked('nouveau'), true);
   assert.equal(h.isBlocked('ami'), false);
   assert.equal(warned, 1);

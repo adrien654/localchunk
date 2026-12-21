@@ -1828,11 +1828,20 @@ export class ServerManager extends EventEmitter {
         for (const e of await fsp.readdir(root, { withFileTypes: true })) {
           const lower = e.name.toLowerCase();
           if (e.isDirectory() && PACK_DIRS.has(lower)) {
-            const files = await walkFiles(path.join(root, e.name), (rel, isDir) => !isDir && BLOCKED_EXT.test(rel));
+            const files = await walkFiles(path.join(root, e.name), (rel, isDir) => {
+              const bad = !isDir && BLOCKED_EXT.test(rel);
+              if (bad) skipped.push(`${e.name}/${rel}`);
+              return bad;
+            });
             for (const f of files) {
+              if (await isProgram(f.abs)) {
+                skipped.push(`${e.name}/${f.rel}`);
+                continue;
+              }
               const dest = path.join(cfg.dir, e.name, ...f.rel.split('/'));
               await fsp.mkdir(path.dirname(dest), { recursive: true });
               await fsp.copyFile(f.abs, dest);
+              await fsp.chmod(dest, 0o644); // jamais exécutable
               copied++;
             }
           } else if (!e.isDirectory() && lower === 'server-icon.png') {
@@ -2059,7 +2068,20 @@ async function validateLaunch(cfg: ServerConfig): Promise<LaunchSpec> {
 /** Dossiers de contenu acceptés depuis un server pack. */
 const PACK_DIRS = new Set(['mods', 'config', 'defaultconfigs', 'kubejs', 'plugins', 'resourcepacks', 'global_packs', 'openloader', 'scripts', 'packmenu']);
 /** Jamais copiés : scripts et exécutables. */
-const BLOCKED_EXT = /\.(bat|cmd|sh|ps1|psm1|vbs|exe|msi|dll|com|scr|lnk|reg)$/i;
+const BLOCKED_EXT = /\.(bat|cmd|sh|bash|ps1|psm1|vbs|vbe|wsf|hta|exe|msi|dll|com|scr|pif|cpl|lnk|reg|so(\.\d+)*|dylib|run|appimage|desktop|deb|rpm|py|pl)$/i;
+
+/** Programme reconnu à son contenu, quel que soit son nom : Windows (MZ), Linux (ELF), macOS, script « #! ». */
+export async function isProgram(file: string): Promise<boolean> {
+  const f = await fsp.open(file, 'r');
+  try {
+    const b = Buffer.alloc(4);
+    const { bytesRead } = await f.read(b, 0, 4, 0);
+    const head = b.subarray(0, bytesRead).toString('latin1');
+    return head.startsWith('MZ') || head.startsWith('#!') || ['\x7fELF', '\xcf\xfa\xed\xfe', '\xce\xfa\xed\xfe'].includes(head);
+  } finally {
+    await f.close();
+  }
+}
 
 /** Dossier contenant level.dat (profondeur 3 max). */
 async function findWorldRoot(dir: string, depth = 0): Promise<string | null> {

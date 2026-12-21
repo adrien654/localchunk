@@ -2,6 +2,8 @@
 /* eslint-disable */
 export const DICT: Partial<Record<string, Record<string, string>>> = {
  "en": {
+  "La whitelist est désactivée : toute personne qui obtient le code peut entrer. Réactive-la dans « Accès ».": "The whitelist is off: anyone who gets the code can join. Turn it back on under “Access”.",
+  "Version portable : l'application et ses données restent sur ce PC. Sur un PC partagé, supprime ces dossiers après usage : {0}": "Portable version: the app and its data stay on this PC. On a shared PC, delete these folders after use: {0}",
   "Toujours accessible depuis ton réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarre-le pour appliquer le nouveau mode.": "Still reachable from your local network: this server was started in local Wi-Fi mode. Restart it to apply the new mode.",
   "Ce serveur est encore accessible depuis ton réseau local.": "This server is still reachable from your local network.",
   "Une protection du système est désactivée": "A system protection is turned off",
@@ -1386,6 +1388,8 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Connexion au réseau P2P impossible. Vérifie ta connexion Internet ; l'hôte réessaiera au prochain démarrage du serveur.": "Cannot connect to the P2P network. Check your Internet connection; the host will retry the next time the server starts."
  },
  "es": {
+  "La whitelist est désactivée : toute personne qui obtient le code peut entrer. Réactive-la dans « Accès ».": "La whitelist está desactivada: cualquiera que consiga el código puede entrar. Vuelve a activarla en «Acceso».",
+  "Version portable : l'application et ses données restent sur ce PC. Sur un PC partagé, supprime ces dossiers après usage : {0}": "Versión portable: la aplicación y sus datos se quedan en este PC. En un PC compartido, elimina estas carpetas después de usarla: {0}",
   "Toujours accessible depuis ton réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarre-le pour appliquer le nouveau mode.": "Sigue accesible desde tu red local: este servidor se inició en modo Wi-Fi local. Reinícialo para aplicar el nuevo modo.",
   "Ce serveur est encore accessible depuis ton réseau local.": "Este servidor sigue accesible desde tu red local.",
   "Une protection du système est désactivée": "Una protección del sistema está desactivada",
@@ -2770,6 +2774,8 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Connexion au réseau P2P impossible. Vérifie ta connexion Internet ; l'hôte réessaiera au prochain démarrage du serveur.": "No se puede conectar a la red P2P. Comprueba tu conexión a Internet; se reintentará en el próximo inicio del servidor."
  },
  "de": {
+  "La whitelist est désactivée : toute personne qui obtient le code peut entrer. Réactive-la dans « Accès ».": "Die Whitelist ist aus: Jeder, der den Code bekommt, kann beitreten. Schalte sie unter „Zugriff“ wieder ein.",
+  "Version portable : l'application et ses données restent sur ce PC. Sur un PC partagé, supprime ces dossiers après usage : {0}": "Portable Version: Die App und ihre Daten bleiben auf diesem PC. Lösche auf einem gemeinsam genutzten PC nach der Nutzung diese Ordner: {0}",
   "Toujours accessible depuis ton réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarre-le pour appliquer le nouveau mode.": "Weiterhin aus deinem lokalen Netzwerk erreichbar: Dieser Server wurde im lokalen WLAN-Modus gestartet. Starte ihn neu, um den neuen Modus anzuwenden.",
   "Ce serveur est encore accessible depuis ton réseau local.": "Dieser Server ist noch aus deinem lokalen Netzwerk erreichbar.",
   "Une protection du système est désactivée": "Ein Systemschutz ist deaktiviert",
@@ -4154,6 +4160,8 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Connexion au réseau P2P impossible. Vérifie ta connexion Internet ; l'hôte réessaiera au prochain démarrage du serveur.": "Verbindung zum P2P-Netzwerk nicht möglich. Prüfe deine Internetverbindung; beim nächsten Serverstart wird es erneut versucht."
  },
  "it": {
+  "La whitelist est désactivée : toute personne qui obtient le code peut entrer. Réactive-la dans « Accès ».": "La whitelist è disattivata: chiunque ottenga il codice può entrare. Riattivala in «Accesso».",
+  "Version portable : l'application et ses données restent sur ce PC. Sur un PC partagé, supprime ces dossiers après usage : {0}": "Versione portatile: l'app e i suoi dati restano su questo PC. Su un PC condiviso, elimina queste cartelle dopo l'uso: {0}",
   "Toujours accessible depuis ton réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarre-le pour appliquer le nouveau mode.": "Ancora accessibile dalla tua rete locale: questo server è stato avviato in modalità Wi-Fi locale. Riavvialo per applicare la nuova modalità.",
   "Ce serveur est encore accessible depuis ton réseau local.": "Questo server è ancora accessibile dalla tua rete locale.",
   "Une protection du système est désactivée": "Una protezione del sistema è disattivata",
@@ -5538,6 +5546,8 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Connexion au réseau P2P impossible. Vérifie ta connexion Internet ; l'hôte réessaiera au prochain démarrage du serveur.": "Impossibile connettersi alla rete P2P. Controlla la connessione Internet; si riproverà al prossimo avvio del server."
  },
  "pl": {
+  "La whitelist est désactivée : toute personne qui obtient le code peut entrer. Réactive-la dans « Accès ».": "Whitelista jest wyłączona: każdy, kto zdobędzie kod, może wejść. Włącz ją ponownie w sekcji „Dostęp”.",
+  "Version portable : l'application et ses données restent sur ce PC. Sur un PC partagé, supprime ces dossiers après usage : {0}": "Wersja przenośna: aplikacja i jej dane pozostają na tym komputerze. Na współdzielonym komputerze usuń po użyciu te foldery: {0}",
   "Toujours accessible depuis ton réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarre-le pour appliquer le nouveau mode.": "Nadal dostępny z twojej sieci lokalnej: ten serwer uruchomiono w trybie lokalnego Wi-Fi. Uruchom go ponownie, aby zastosować nowy tryb.",
   "Ce serveur est encore accessible depuis ton réseau local.": "Ten serwer jest nadal dostępny z twojej sieci lokalnej.",
   "Une protection du système est désactivée": "Jedno z zabezpieczeń systemu jest wyłączone",
@@ -6922,6 +6932,8 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Connexion au réseau P2P impossible. Vérifie ta connexion Internet ; l'hôte réessaiera au prochain démarrage du serveur.": "Nie można połączyć się z siecią P2P. Sprawdź połączenie z Internetem; ponowna próba nastąpi przy następnym uruchomieniu serwera."
  },
  "ru": {
+  "La whitelist est désactivée : toute personne qui obtient le code peut entrer. Réactive-la dans « Accès ».": "Белый список отключён: войти может любой, кто получит код. Включите его снова в разделе «Доступ».",
+  "Version portable : l'application et ses données restent sur ce PC. Sur un PC partagé, supprime ces dossiers après usage : {0}": "Портативная версия: приложение и его данные остаются на этом ПК. На общем ПК удалите после использования эти папки: {0}",
   "Toujours accessible depuis ton réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarre-le pour appliquer le nouveau mode.": "Всё ещё доступен из локальной сети: этот сервер был запущен в режиме локального Wi-Fi. Перезапустите его, чтобы применить новый режим.",
   "Ce serveur est encore accessible depuis ton réseau local.": "Этот сервер всё ещё доступен из локальной сети.",
   "Une protection du système est désactivée": "Одна из защит системы отключена",
@@ -8306,6 +8318,8 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Connexion au réseau P2P impossible. Vérifie ta connexion Internet ; l'hôte réessaiera au prochain démarrage du serveur.": "Не удаётся подключиться к сети P2P. Проверь интернет; попытка повторится при следующем запуске сервера."
  },
  "tr": {
+  "La whitelist est désactivée : toute personne qui obtient le code peut entrer. Réactive-la dans « Accès ».": "Whitelist kapalı: kodu ele geçiren herkes girebilir. “Erişim” bölümünden yeniden aç.",
+  "Version portable : l'application et ses données restent sur ce PC. Sur un PC partagé, supprime ces dossiers après usage : {0}": "Taşınabilir sürüm: uygulama ve verileri bu bilgisayarda kalır. Ortak bir bilgisayarda kullandıktan sonra bu klasörleri sil: {0}",
   "Toujours accessible depuis ton réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarre-le pour appliquer le nouveau mode.": "Yerel ağından hâlâ erişilebilir: bu sunucu yerel Wi-Fi modunda başlatıldı. Yeni modu uygulamak için yeniden başlat.",
   "Ce serveur est encore accessible depuis ton réseau local.": "Bu sunucuya yerel ağından hâlâ erişilebiliyor.",
   "Une protection du système est désactivée": "Bir sistem koruması devre dışı",
@@ -9690,6 +9704,8 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Connexion au réseau P2P impossible. Vérifie ta connexion Internet ; l'hôte réessaiera au prochain démarrage du serveur.": "P2P ağına bağlanılamıyor. İnternet bağlantını kontrol et; sunucu bir sonraki başlatmada yeniden dener."
  },
  "zh": {
+  "La whitelist est désactivée : toute personne qui obtient le code peut entrer. Réactive-la dans « Accès ».": "白名单已关闭：任何拿到代码的人都可以进入。请在“访问”中重新开启。",
+  "Version portable : l'application et ses données restent sur ce PC. Sur un PC partagé, supprime ces dossiers après usage : {0}": "便携版：应用及其数据会保留在这台电脑上。在共用电脑上，请在使用后删除这些文件夹：{0}",
   "Toujours accessible depuis ton réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarre-le pour appliquer le nouveau mode.": "仍可从你的局域网访问：此服务器是以本地 Wi-Fi 模式启动的。请重启服务器以应用新模式。",
   "Ce serveur est encore accessible depuis ton réseau local.": "此服务器仍可从你的局域网访问。",
   "Une protection du système est désactivée": "一项系统保护已关闭",
@@ -11074,6 +11090,8 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Connexion au réseau P2P impossible. Vérifie ta connexion Internet ; l'hôte réessaiera au prochain démarrage du serveur.": "无法连接 P2P 网络。请检查网络连接；下次启动服务器时会重试。"
  },
  "ja": {
+  "La whitelist est désactivée : toute personne qui obtient le code peut entrer. Réactive-la dans « Accès ».": "ホワイトリストがオフです: コードを入手した人は誰でも参加できます。「アクセス」でオンに戻してください。",
+  "Version portable : l'application et ses données restent sur ce PC. Sur un PC partagé, supprime ces dossiers après usage : {0}": "ポータブル版: アプリとそのデータはこの PC に残ります。共用 PC では、使用後に次のフォルダーを削除してください: {0}",
   "Toujours accessible depuis ton réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarre-le pour appliquer le nouveau mode.": "まだローカルネットワークからアクセスできます: このサーバーはローカル Wi-Fi モードで起動されました。新しいモードを適用するには再起動してください。",
   "Ce serveur est encore accessible depuis ton réseau local.": "このサーバーはまだローカルネットワークからアクセスできます。",
   "Une protection du système est désactivée": "システムの保護が 1 つ無効になっています",
@@ -12458,6 +12476,8 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Connexion au réseau P2P impossible. Vérifie ta connexion Internet ; l'hôte réessaiera au prochain démarrage du serveur.": "P2P ネットワークに接続できません。インターネット接続を確認してください。次回のサーバー起動時に再試行します。"
  },
  "ko": {
+  "La whitelist est désactivée : toute personne qui obtient le code peut entrer. Réactive-la dans « Accès ».": "화이트리스트가 꺼져 있습니다. 코드를 얻은 사람은 누구나 들어올 수 있습니다. ‘접근’에서 다시 켜세요.",
+  "Version portable : l'application et ses données restent sur ce PC. Sur un PC partagé, supprime ces dossiers après usage : {0}": "포터블 버전: 앱과 데이터가 이 PC에 남습니다. 공용 PC에서는 사용 후 다음 폴더를 삭제하세요: {0}",
   "Toujours accessible depuis ton réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarre-le pour appliquer le nouveau mode.": "아직 로컬 네트워크에서 접속할 수 있습니다. 이 서버는 로컬 Wi-Fi 모드로 시작되었습니다. 새 모드를 적용하려면 다시 시작하세요.",
   "Ce serveur est encore accessible depuis ton réseau local.": "이 서버는 아직 로컬 네트워크에서 접속할 수 있습니다.",
   "Une protection du système est désactivée": "시스템 보호 기능 하나가 꺼져 있습니다",
@@ -13842,6 +13862,8 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Connexion au réseau P2P impossible. Vérifie ta connexion Internet ; l'hôte réessaiera au prochain démarrage du serveur.": "P2P 네트워크에 연결할 수 없습니다. 인터넷 연결을 확인하세요. 다음 서버 시작 시 다시 시도합니다."
  },
  "hi": {
+  "La whitelist est désactivée : toute personne qui obtient le code peut entrer. Réactive-la dans « Accès ».": "व्हाइटलिस्ट बंद है: जिसे भी कोड मिल जाए वह अंदर आ सकता है। इसे “पहुँच” में फिर से चालू करें।",
+  "Version portable : l'application et ses données restent sur ce PC. Sur un PC partagé, supprime ces dossiers après usage : {0}": "पोर्टेबल संस्करण: ऐप और उसका डेटा इसी PC पर रहता है। साझा PC पर उपयोग के बाद ये फ़ोल्डर हटा दें: {0}",
   "Toujours accessible depuis ton réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarre-le pour appliquer le nouveau mode.": "अब भी आपके स्थानीय नेटवर्क से पहुँच योग्य: यह सर्वर स्थानीय Wi-Fi मोड में शुरू हुआ था। नया मोड लागू करने के लिए इसे पुनः आरंभ करें।",
   "Ce serveur est encore accessible depuis ton réseau local.": "यह सर्वर अब भी आपके स्थानीय नेटवर्क से पहुँच योग्य है।",
   "Une protection du système est désactivée": "एक सिस्टम सुरक्षा बंद है",
@@ -15226,6 +15248,8 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Connexion au réseau P2P impossible. Vérifie ta connexion Internet ; l'hôte réessaiera au prochain démarrage du serveur.": "P2P नेटवर्क से कनेक्ट नहीं हो सका। इंटरनेट जाँचें; अगली बार सर्वर शुरू होने पर फिर कोशिश होगी।"
  },
  "ar": {
+  "La whitelist est désactivée : toute personne qui obtient le code peut entrer. Réactive-la dans « Accès ».": "القائمة البيضاء معطّلة: يمكن لأي شخص يحصل على الرمز الدخول. أعد تفعيلها من «الوصول».",
+  "Version portable : l'application et ses données restent sur ce PC. Sur un PC partagé, supprime ces dossiers après usage : {0}": "الإصدار المحمول: يبقى التطبيق وبياناته على هذا الحاسوب. على حاسوب مشترك، احذف هذه المجلدات بعد الاستخدام: {0}",
   "Toujours accessible depuis ton réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarre-le pour appliquer le nouveau mode.": "لا يزال متاحًا من شبكتك المحلية: تم تشغيل هذا الخادم في وضع Wi-Fi المحلي. أعد تشغيله لتطبيق الوضع الجديد.",
   "Ce serveur est encore accessible depuis ton réseau local.": "لا يزال هذا الخادم متاحًا من شبكتك المحلية.",
   "Une protection du système est désactivée": "إحدى حمايات النظام معطّلة",
@@ -16610,6 +16634,8 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Connexion au réseau P2P impossible. Vérifie ta connexion Internet ; l'hôte réessaiera au prochain démarrage du serveur.": "تعذر الاتصال بشبكة P2P. تحقق من اتصال الإنترنت؛ ستُعاد المحاولة عند تشغيل الخادم المرة القادمة."
  },
  "fr": {
+  "La whitelist est désactivée : toute personne qui obtient le code peut entrer. Réactive-la dans « Accès ».": "La whitelist est désactivée : toute personne qui obtient le code peut entrer. Réactivez-la dans « Accès ».",
+  "Version portable : l'application et ses données restent sur ce PC. Sur un PC partagé, supprime ces dossiers après usage : {0}": "Version portable : l'application et ses données restent sur ce PC. Sur un PC partagé, supprimez ces dossiers après usage : {0}",
   "Toujours accessible depuis ton réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarre-le pour appliquer le nouveau mode.": "Toujours accessible depuis votre réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarrez-le pour appliquer le nouveau mode.",
   "Ce serveur est encore accessible depuis ton réseau local.": "Ce serveur est encore accessible depuis votre réseau local.",
   "Ton système Linux bloque l'isolation de l'interface dans la version AppImage. LocalChunk fonctionne, mais avec une protection en moins. Pour la retrouver, installe la version .deb (Ubuntu, Debian).": "Votre système Linux bloque l'isolation de l'interface dans la version AppImage. LocalChunk fonctionne, mais avec une protection en moins. Pour la retrouver, installez la version .deb (Ubuntu, Debian).",

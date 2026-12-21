@@ -6,7 +6,7 @@
  * d'un PC à l'autre, chiffré de bout en bout (Noise, clés Ed25519).
  *
  * Authentification : le code « XXXX-XXXX » (40 bits) généré par l'hôte.
- *  - Il est étiré par scrypt (lent, 32 Mo) : impossible de le retrouver par force brute à partir de ce
+ *  - Il est étiré par scrypt (lent, 32 Mo) : très coûteux à retrouver par force brute à partir de ce
  *    qui circule sur le DHT (le « sujet » publié).
  *  - Preuve MUTUELLE liée aux deux clés publiques du canal Noise : un invité prouve qu'il connaît le
  *    code, l'hôte aussi (un faux hôte qui ne connaît pas le code est rejeté). Rejouer une preuve sur
@@ -53,7 +53,9 @@ export function deriveFromCode(code: string): Promise<Derived> {
   let p = kdfCache.get(c);
   if (!p) {
     p = new Promise<Derived>((resolve, reject) => {
-      // N=2^15, r=8 : ~32 Mo et ~60-120 ms par essai -> 2^40 essais hors d'atteinte.
+      // N=2^15, r=8 : ~32 Mo et ~60-120 ms par essai. Même sel pour tous (l'invité n'a que le code) : une
+      // recherche vise tous les hôtes à la fois. Hors de portée d'un particulier, pas d'un gros parc de machines :
+      // code court choisi pour rester facile à dicter, la whitelist reste la vraie barrière.
       scryptCb(c, 'localchunk/v1/kdf', 64, { N: 1 << 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }, (err, key) => {
         if (err) return reject(err);
         resolve({

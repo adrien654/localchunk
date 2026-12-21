@@ -80,6 +80,15 @@ export function verifyManifest(text: string, sigB64: string, publicKey = UPDATE_
   return m;
 }
 
+/**
+ * Une publication signée plus ancienne que la dernière déjà vue = réponse périmée ou manipulée pour cacher
+ * une mise à jour. Renvoie la plus récente des deux.
+ */
+export function assertNotOlder(seen: string | null, version: string): string {
+  if (seen && VERSION_RE.test(seen) && newer(seen, version)) throw new Error(t('manifeste de mise à jour invalide'));
+  return version;
+}
+
 /** Reject any changed, missing or linked file just before it can be executed. */
 export async function assertUpdateFile(file: string, expected: { size: number; sha512: string }): Promise<void> {
   const stat = await fsp.lstat(file);
@@ -169,6 +178,10 @@ export class Updater extends EventEmitter {
       const sAsset = asset(`${MANIFEST}.sig`);
       if (rel.draft || rel.prerelease || !mAsset || !sAsset) throw new Error(t('aucune mise à jour publiée'));
       const manifest = verifyManifest(await getText(mAsset.browser_download_url, 256 * 1024), await getText(sAsset.browser_download_url, 1024), this.o.publicKey);
+      const seenFile = path.join(this.o.dataDir, 'update-seen.json');
+      const seen = await fsp.readFile(seenFile, 'utf8').then((x) => String((JSON.parse(x) as { version?: unknown }).version), () => null);
+      const top = assertNotOlder(seen, manifest.version);
+      if (top !== seen) await fsp.writeFile(seenFile, JSON.stringify({ version: top })).catch(() => undefined);
       this.set({ checkedAt: new Date().toISOString() });
       if (!newer(manifest.version, this.o.current)) {
         this.set({ status: 'up-to-date', available: null });

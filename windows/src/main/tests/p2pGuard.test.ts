@@ -124,7 +124,7 @@ test('P2P : un joueur déjà venu passe pendant une attaque, même après un red
   const h2 = new P2PHost({ dht: tn.createNode(), keyPair: (h as unknown as { o: { keyPair: ReturnType<typeof DHT.keyPair> } }).o.keyPair, code: CODE, mcPort, serverName: 'S', banned: new Set(), known, log: () => undefined });
   await h2.start();
   const x = h2 as unknown as { failed(k: string, why: string): void; known: Set<string> };
-  for (let i = 0; i < 60; i++) x.failed(`pirate-${i}`, 'test');
+  for (let i = 0; i < 600; i++) x.failed(`pirate-${i}`, 'test');
   const stranger = newGuest();
   await assert.rejects(stranger.join(CODE, h2.publicKeyHex, 0));
   const friend = newGuest(seed);

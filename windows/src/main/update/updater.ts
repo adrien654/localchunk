@@ -10,7 +10,7 @@
  *  - Téléchargements : HTTPS, liste blanche d'hôtes (api.github.com, github.com, stockage GitHub).
  */
 import { EventEmitter } from 'node:events';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { verify, createHash, randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as fsp from 'node:fs/promises';
@@ -50,11 +50,13 @@ const CHECK_EVERY = 6 * 3600_000;
 /**
  * Remplacement de l'exe portable. Le lanceur portable garde son .exe ouvert tant que l'app tourne :
  * Windows refuse alors de le renommer. Ce script attend la fin de l'app (et du lanceur), remplace l'exe
- * (avec retour à l'ancien en cas d'échec), puis relance l'app. Chemins passés en paramètres, jamais
- * insérés dans le texte du script.
+ * (avec retour à l'ancien en cas d'échec), puis relance l'app. Chemins passés par des variables
+ * d'environnement, jamais insérés dans le texte du script. Le script est donné directement à PowerShell : aucun
+ * fichier .ps1 qu'un autre programme pourrait remplacer juste avant l'exécution.
  */
 export const PORTABLE_APPLY_PS = [
-  'param([int]$AppPid, [int]$StubPid, [string]$Src, [string]$Dst, [string]$Log, [string]$Hash, [long]$Size)',
+  '$AppPid = [int]$env:LC_APP_PID; $StubPid = [int]$env:LC_STUB_PID; $Src = $env:LC_SRC; $Dst = $env:LC_DST; $Log = $env:LC_LOG; $Hash = $env:LC_HASH; $Size = [long]$env:LC_SIZE',
+  'Get-ChildItem env:LC_* | Remove-Item',
   "function L($m) { try { Add-Content -LiteralPath $Log -Value ((Get-Date -Format o) + ' ' + $m) -Encoding UTF8 } catch {} }",
   "L 'attente de la fermeture de LocalChunk'",
   'try { $p = Get-Process -Id $AppPid -ErrorAction SilentlyContinue; if ($p) { [void]$p.WaitForExit(60000) } } catch {}',
@@ -75,6 +77,27 @@ export const PORTABLE_APPLY_PS = [
   "else { L 'remplacement impossible : ancienne version conservée'; Remove-Item -LiteralPath $new -Force -ErrorAction SilentlyContinue }",
   'Start-Process -FilePath $Dst',
 ].join('\r\n');
+
+/**
+ * Lance le remplacement en deux étapes. Windows PowerShell lancé « détaché » se ferme sans rien exécuter, et un
+ * processus non détaché est tué avec l'app : une première commande, attendue ici, démarre donc le vrai script,
+ * qui survit à la fermeture de l'app.
+ */
+const LAUNCH_PS = [
+  '$i = New-Object System.Diagnostics.ProcessStartInfo',
+  '$i.FileName = (Get-Process -Id $PID).Path',
+  "$i.Arguments = '-NoLogo -NoProfile -NonInteractive -Command \"& ([scriptblock]::Create($env:LC_SCRIPT))\"'",
+  '$i.UseShellExecute = $false',
+  '$i.CreateNoWindow = $true',
+  'if (-not [System.Diagnostics.Process]::Start($i)) { exit 1 }',
+].join('; ');
+
+export function applyPortable(p: { appPid: number; stubPid: number; src: string; dst: string; log: string; sha512: string; size: number }): Promise<void> {
+  const env = { ...process.env, LC_SCRIPT: PORTABLE_APPLY_PS, LC_APP_PID: String(p.appPid), LC_STUB_PID: String(p.stubPid), LC_SRC: p.src, LC_DST: p.dst, LC_LOG: p.log, LC_HASH: p.sha512, LC_SIZE: String(p.size) };
+  return new Promise((resolve, reject) => {
+    execFile(powershellExe(), ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', LAUNCH_PS], { windowsHide: true, timeout: 30_000, env }, (e) => (e ? reject(e) : resolve()));
+  });
+}
 
 /**
  * Lanceur portable avec cache (voir scripts/patch-portable-template.mjs) : l'app est décompressée une fois
@@ -118,6 +141,15 @@ export function verifyManifest(text: string, sigB64: string, publicKey = UPDATE_
     if (!NAME_RE.test(f.name) || !/^[a-f0-9]{128}$/.test(f.sha512) || !Number.isInteger(f.size) || f.size <= 0 || f.size > 1024 ** 3) throw new Error(t('fichier de mise à jour invalide'));
   }
   return m;
+}
+
+/**
+ * Une publication signée plus ancienne que la dernière déjà vue = réponse périmée ou manipulée pour cacher
+ * une mise à jour. Renvoie la plus récente des deux.
+ */
+export function assertNotOlder(seen: string | null, version: string): string {
+  if (seen && VERSION_RE.test(seen) && newer(seen, version)) throw new Error(t('manifeste de mise à jour invalide'));
+  return version;
 }
 
 /** Reject any changed, missing or linked file just before it can be executed. */
@@ -213,6 +245,10 @@ export class Updater extends EventEmitter {
       const sAsset = asset(`${MANIFEST}.sig`);
       if (rel.draft || rel.prerelease || !mAsset || !sAsset) throw new Error(t('aucune mise à jour publiée'));
       const manifest = verifyManifest(await getText(mAsset.browser_download_url, 256 * 1024), await getText(sAsset.browser_download_url, 1024), this.o.publicKey);
+      const seenFile = path.join(this.o.dataDir, 'update-seen.json');
+      const seen = await fsp.readFile(seenFile, 'utf8').then((x) => String((JSON.parse(x) as { version?: unknown }).version), () => null);
+      const top = assertNotOlder(seen, manifest.version);
+      if (top !== seen) await fsp.writeFile(seenFile, JSON.stringify({ version: top })).catch(() => undefined);
       this.set({ checkedAt: new Date().toISOString() });
       if (!newer(manifest.version, this.o.current)) {
         this.set({ status: 'up-to-date', available: null });
@@ -268,11 +304,7 @@ export class Updater extends EventEmitter {
     if (this.o.portableExe) {
       // Le .exe portable est verrouillé tant que l'app tourne : un script le remplace une fois l'app fermée,
       // puis relance la nouvelle version.
-      const script = path.join(this.dir, 'apply-portable.ps1');
-      await fsp.writeFile(script, '\ufeff' + PORTABLE_APPLY_PS, 'utf8'); // BOM : PowerShell 5 lit alors le fichier en UTF-8
-      const args = ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', script];
-      args.push('-AppPid', String(process.pid), '-StubPid', String(process.ppid), '-Src', file, '-Dst', this.o.portableExe, '-Log', path.join(this.dir, 'apply-portable.log'), '-Hash', expected.sha512, '-Size', String(expected.size));
-      spawn(powershellExe(), args, { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+      await applyPortable({ appPid: process.pid, stubPid: process.ppid, src: file, dst: this.o.portableExe, log: path.join(this.dir, 'apply-portable.log'), sha512: expected.sha512, size: expected.size });
     } else {
       spawn(file, ['/S', '--updated', '--force-run'], { detached: true, stdio: 'ignore' }).unref();
     }

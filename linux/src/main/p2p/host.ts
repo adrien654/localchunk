@@ -24,20 +24,26 @@ export interface HostOptions {
   banned: Set<string>;
   /** Appareils déjà venus avec le bon code (gardés d'un démarrage à l'autre). */
   known?: Iterable<string>;
+  accepting?: boolean;
   log: (m: string) => void;
 }
 
+/** Délai pour donner le code. Un inconnu l'envoie dès la connexion : inutile de lui garder une place longtemps. */
 const HELLO_TIMEOUT = 15_000;
+const HELLO_TIMEOUT_UNKNOWN = 6_000;
 /** Connexion authentifiée en réserve côté invité : fermée si inutilisée. */
 const OPEN_TIMEOUT = 5 * 60_000;
 const MAX_STREAMS_PER_PEER = 8;
 const MAX_STREAMS = 64;
-/** Connexions pas encore authentifiées (chacune vit 15 s max). */
-const MAX_PENDING = 16;
+/** Connexions pas encore authentifiées. Plein : la plus ancienne connexion d'un inconnu laisse sa place. */
+const MAX_PENDING = 32;
 /** Au-delà de N échecs d'authentification par minute (tous invités confondus) : accueil suspendu 60 s. */
 const MAX_FAILS_PER_MIN = 20;
-/** Toutes identités confondues : une clé P2P est gratuite, le plafond par identité se contourne en en changeant. */
-const MAX_FAILS_TOTAL_PER_MIN = 60;
+/**
+ * Mauvais codes, toutes identités confondues (une clé P2P est gratuite). Assez haut pour qu'un petit envoi de
+ * faux codes ne bloque pas les nouveaux amis ; à ce rythme, deviner un code reste impossible.
+ */
+const MAX_FAILS_TOTAL_PER_MIN = 600;
 /** Connexions ouvertes par un même invité (jeu, liste des serveurs) : au-delà, refus. */
 const MAX_OPENS_PER_MIN = 60;
 const HANDSHAKE_TIMEOUT = 10_000;
@@ -46,6 +52,15 @@ const GUEST_RATE = 2 * 1024 * 1024;
 const GUEST_BURST = 8 * 1024 * 1024;
 const MAX_KNOWN = 500;
 const ANNOUNCE_EVERY = 8 * 60_000;
+
+/** Ferme la connexion la plus ancienne. false = aucune à fermer. */
+function evictOldest(set: Set<NoiseStream>): boolean {
+  const s = set.values().next().value;
+  if (!s) return false;
+  set.delete(s);
+  s.destroy();
+  return true;
+}
 
 /**
  * Hôte P2P d'UN serveur Minecraft. Chaque connexion entrante doit prouver le code ; elle est ensuite
@@ -60,6 +75,9 @@ export class P2PHost extends EventEmitter {
   private readonly names = new Map<string, { name: string | null; since: string }>();
   private readonly fails = new Map<string, number[]>();
   private readonly pending = new Map<string, Set<NoiseStream>>();
+  /** Inconnus en attente, et connexions authentifiées en réserve : de la plus ancienne à la plus récente. */
+  private readonly strangers = new Set<NoiseStream>();
+  private readonly idle = new Set<NoiseStream>();
   private readonly lastLogged = new Map<string, number>();
   private allFails: number[] = [];
   private pausedUntil = 0;
@@ -68,10 +86,12 @@ export class P2PHost extends EventEmitter {
   private readonly opens = new Map<string, number[]>();
   private readonly buckets = new Map<string, Bucket>();
   private closed = false;
-  accepting = true;
+  /** false = appareils inconnus refusés ; ceux déjà venus passent toujours. */
+  accepting: boolean;
 
   constructor(private readonly o: HostOptions) {
     super();
+    this.accepting = o.accepting ?? true;
     for (const k of o.known ?? []) if (this.known.size < MAX_KNOWN) this.known.add(k);
   }
 
@@ -113,7 +133,7 @@ export class P2PHost extends EventEmitter {
         // Refus AVANT le chiffrement : bannis, accueil fermé, ou trop d'échecs récents.
         firewall: (remote) => {
           const k = remote.toString('hex');
-          return this.closed || !this.accepting || this.o.banned.has(k) || this.isBlocked(k);
+          return this.closed || this.refuses(k) || this.o.banned.has(k) || this.isBlocked(k);
         },
       },
       (s) => void this.onConnection(s),
@@ -140,13 +160,19 @@ export class P2PHost extends EventEmitter {
     return recent.length >= MAX_FAILS_PER_MIN || (now < this.pausedUntil && !this.known.has(remote));
   }
 
-  private failed(remote: string, why: string): void {
+  private refuses(remote: string): boolean {
+    return !this.accepting && !this.known.has(remote);
+  }
+
+  /** guess = false : connexion muette ou coupée, pas un essai de code (ne compte pas dans le plafond général). */
+  private failed(remote: string, why: string, guess = true): void {
     const now = Date.now();
     const recent = (this.fails.get(remote) ?? []).filter((t) => now - t < 60_000);
     recent.push(now);
     this.fails.set(remote, recent.slice(-MAX_FAILS_PER_MIN));
     if (this.fails.size > 2000) this.fails.delete(this.fails.keys().next().value!);
     if (recent.length === MAX_FAILS_PER_MIN) this.o.log(`p2p: tentatives suspendues pour ${shortKey(remote)}`);
+    if (!guess) return;
     this.allFails = this.allFails.filter((t) => now - t < 60_000);
     this.allFails.push(now);
     if (this.allFails.length >= MAX_FAILS_TOTAL_PER_MIN && now >= this.pausedUntil) {
@@ -162,7 +188,13 @@ export class P2PHost extends EventEmitter {
     const mine = this.known.has(remote);
     let n = 0;
     for (const [k, set] of this.pending) if (this.known.has(k) === mine) n += set.size;
-    return n >= MAX_PENDING;
+    if (n < MAX_PENDING) return false;
+    return mine || !evictOldest(this.strangers);
+  }
+
+  /** Plus de place : une connexion en réserve (non utilisée par Minecraft) est fermée, l'invité en rouvrira une. */
+  private streamsFull(): boolean {
+    return this.count() >= MAX_STREAMS && !evictOldest(this.idle);
   }
 
   private count(): number {
@@ -174,7 +206,7 @@ export class P2PHost extends EventEmitter {
   private async onConnection(s: NoiseStream): Promise<void> {
     const remote = s.remotePublicKey.toString('hex');
     s.on('error', () => undefined);
-    if (this.closed || !this.accepting || this.isBlocked(remote) || this.o.banned.has(remote) || this.pendingFull(remote) || this.count() >= MAX_STREAMS || (this.pending.get(remote)?.size ?? 0) >= 2 || (this.streams.get(remote)?.size ?? 0) >= MAX_STREAMS_PER_PEER) {
+    if (this.closed || this.refuses(remote) || this.isBlocked(remote) || this.o.banned.has(remote) || (this.pending.get(remote)?.size ?? 0) >= 2 || (this.streams.get(remote)?.size ?? 0) >= MAX_STREAMS_PER_PEER || this.pendingFull(remote)) {
       s.destroy();
       return;
     }
@@ -183,7 +215,9 @@ export class P2PHost extends EventEmitter {
     try {
       const pending = this.pending.get(remote) ?? new Set<NoiseStream>();
       pending.add(s); this.pending.set(remote, pending);
-      const { msg } = await readLine(s, HELLO_TIMEOUT).finally(() => { pending.delete(s); if (!pending.size) this.pending.delete(remote); });
+      const known = this.known.has(remote);
+      if (!known) this.strangers.add(s);
+      const { msg } = await readLine(s, known ? HELLO_TIMEOUT : HELLO_TIMEOUT_UNKNOWN).finally(() => { this.strangers.delete(s); pending.delete(s); if (!pending.size) this.pending.delete(remote); });
       if (msg.t !== 'hello' || msg.v !== PROTOCOL_VERSION) {
         sendLine(s, { t: 'deny', reason: 'version' });
         s.end();
@@ -194,7 +228,7 @@ export class P2PHost extends EventEmitter {
         s.end();
         return this.failed(remote, t('mauvais code'));
       }
-      if (this.closed || !this.accepting || this.o.banned.has(remote) || this.count() >= MAX_STREAMS || (this.streams.get(remote)?.size ?? 0) >= MAX_STREAMS_PER_PEER) return void s.destroy();
+      if (this.closed || this.refuses(remote) || this.o.banned.has(remote) || (this.streams.get(remote)?.size ?? 0) >= MAX_STREAMS_PER_PEER || this.streamsFull()) return void s.destroy();
       this.fails.delete(remote);
       this.remember(remote);
       authenticated = true;
@@ -206,7 +240,8 @@ export class P2PHost extends EventEmitter {
       sendLine(s, { t: 'welcome', v: PROTOCOL_VERSION, proof: proof(d.authKey, 'server', this.o.keyPair.publicKey, s.remotePublicKey), name: this.o.serverName });
 
       // Connexion en réserve : on attend « open » (l'invité l'utilise quand Minecraft se connecte).
-      const { msg: open, rest } = await readLine(s, OPEN_TIMEOUT);
+      this.idle.add(s);
+      const { msg: open, rest } = await readLine(s, OPEN_TIMEOUT).finally(() => this.idle.delete(s));
       if (open.t !== 'open') return void s.destroy();
       const first = await this.handshake(s, rest);
       if (!first) {
@@ -230,7 +265,7 @@ export class P2PHost extends EventEmitter {
       mc.pipe(s as unknown as NodeJS.WritableStream);
       s.resume();
     } catch {
-      if (!authenticated && !this.closed) this.failed(remote, 'invalid');
+      if (!authenticated && !this.closed) this.failed(remote, 'invalid', false);
       s.destroy();
     }
   }

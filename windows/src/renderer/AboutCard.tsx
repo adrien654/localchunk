@@ -41,6 +41,7 @@ export function AboutCard({ notify, notifyError }: { notify: Notify; notifyError
         <h3 className="grow" style={{ margin: 0 }}>{tj('LocalChunk {0}{1}', u.current, u.portable ? ' (portable)' : '')}</h3>
         <span className={`badge ${u.status === 'up-to-date' ? 'on' : u.status === 'ready' ? 'warn' : ''}`}>{u.status === 'ready' ? t('Version {0} prête', u.available) : LABEL[u.status]}</span>
       </div>
+      {u.portable && <div className="muted small" style={{ marginTop: 6 }}>{t('Version portable : l\'application et ses données restent sur ce PC. Sur un PC partagé, supprime ces dossiers après usage : {0}', '%APPDATA%\\LocalChunk Serveur, %LOCALAPPDATA%\\LocalChunk-portable')}</div>}
       {u.status === 'downloading' && (
         <div className="progress">
           <div style={{ width: `${Math.round((u.progress ?? 0) * 100)}%` }} />
