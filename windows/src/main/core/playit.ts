@@ -91,6 +91,8 @@ export class PlayitService extends EventEmitter {
   private secret: string | null = null;
   /** La clé n'est envoyée qu'UNE fois par démarrage de l'agent. */
   private provisioned = false;
+  /** Derniers tunnels annoncés par l'agent en marche. */
+  private lastTunnels: TunnelState[] = [];
   private view: PlayitView = { linked: false, phase: 'off', message: null, accountStatus: null, tunnels: [], pending: [], notices: [], claimUrl: null, agentVersion: PLAYITD.version };
 
   constructor(
@@ -257,7 +259,8 @@ export class PlayitService extends EventEmitter {
     this.log('agent playit démarré');
   }
 
-  async stop(): Promise<void> {
+  /** force : l'agent est tué tout de suite (tunnel interdit), sans lui laisser le temps de s'arrêter seul. */
+  async stop(force = false): Promise<void> {
     if (this.restartTimer) clearTimeout(this.restartTimer);
     this.restartTimer = null;
     const child = this.child;
@@ -266,11 +269,15 @@ export class PlayitService extends EventEmitter {
       return;
     }
     this.child = null;
-    try {
-      this.send(child, { type: 'stop' });
-      child.stdin.end(); // stdin fermé = arrêt de l'agent
-    } catch {
-      /* déjà fermé */
+    this.lastTunnels = [];
+    if (force) child.kill();
+    else {
+      try {
+        this.send(child, { type: 'stop' });
+        child.stdin.end(); // stdin fermé = arrêt de l'agent
+      } catch {
+        /* déjà fermé */
+      }
     }
     await new Promise<void>((resolve) => {
       const t = setTimeout(() => {
@@ -291,6 +298,7 @@ export class PlayitService extends EventEmitter {
     void fsp.rm(this.keyFile, { force: true });
     if (this.child !== child) return; // arrêt demandé
     this.child = null;
+    this.lastTunnels = [];
     this.log(`agent playit arrêté de façon inattendue (code ${code})`);
     if (!this.wanted || this.view.phase === 'blocked' || this.view.phase === 'invalid-secret') return;
     // Relance automatique, au plus 5 fois en 10 minutes.
@@ -387,17 +395,8 @@ export class PlayitService extends EventEmitter {
         // L'agent a lu la clé : on efface le fichier qu'il a écrit.
         void fsp.rm(this.keyFile, { force: true });
         const st = l.data;
-        const forbidden = findForbiddenTunnels(st.tunnels, this.allowedPorts());
-        if (forbidden.length > 0) {
-          this.log(`agent playit bloqué : tunnel(s) non autorisé(s) ${forbidden.join(', ')}`);
-          this.update({
-            phase: 'blocked',
-            message: t('Agent arrêté par sécurité : ce compte a des tunnels qui ne pointent pas vers un serveur Minecraft en mode playit de cette app ({0}). Supprime ou corrige ces tunnels sur playit.gg, ou utilise un compte playit dédié.', forbidden.join(' ; ')),
-            tunnels: [],
-          });
-          void this.stop();
-          return;
-        }
+        this.lastTunnels = st.tunnels;
+        if (!this.checkTunnels()) return;
         const tunnels: PlayitTunnel[] = st.tunnels.map((t) => ({
           id: t.id,
           address: t.display_address,
@@ -418,7 +417,24 @@ export class PlayitService extends EventEmitter {
     }
   }
 
-  /** Revérifie les tunnels (ex : un serveur a changé de mode). */
+  /**
+   * Coupe l'agent si un tunnel ouvert n'est plus autorisé. À appeler aussi quand un serveur change de mode :
+   * l'agent n'envoie rien dans ce cas, et le tunnel resterait ouvert sur Internet.
+   */
+  checkTunnels(): boolean {
+    const forbidden = findForbiddenTunnels(this.lastTunnels, this.allowedPorts());
+    if (forbidden.length === 0) return true;
+    this.log(`agent playit bloqué : tunnel(s) non autorisé(s) ${forbidden.join(', ')}`);
+    this.update({
+      phase: 'blocked',
+      message: t('Agent arrêté par sécurité : ce compte a des tunnels qui ne pointent pas vers un serveur Minecraft en mode playit de cette app ({0}). Supprime ou corrige ces tunnels sur playit.gg, ou utilise un compte playit dédié.', forbidden.join(' ; ')),
+      tunnels: [],
+    });
+    void this.stop(true);
+    return false;
+  }
+
+  /** Nouvel essai demandé par l'utilisateur après un blocage. */
   recheck(): void {
     if (this.view.phase === 'blocked' && this.wanted) {
       this.update({ phase: 'off', message: null });

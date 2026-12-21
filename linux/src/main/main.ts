@@ -16,6 +16,7 @@ import { isElevated, RESERVED_RAM_MB, totalRamMb } from './core/system';
 import { registerIpc } from './ipc';
 import { t as tx } from '../shared/i18n';
 import { initLang, registerLangSync, saveLang } from './langStore';
+import { warnIfUnsandboxed } from './sandboxNotice';
 
 // ---------------------------------------------------------------------------
 // Durcissement global (avant tout)
@@ -339,6 +340,8 @@ async function startApp(): Promise<void> {
     }
   })();
 
+  void ready.then(() => warnIfUnsandboxed(log), () => undefined);
+
   const metrics = new MetricsSampler(() => manager.runningPids());
   registerIpc(manager, {
     setLang: (l) => {
@@ -415,7 +418,10 @@ async function startApp(): Promise<void> {
     updatePowerBlocker(n);
     playit.setWanted(manager.playitWanted());
   });
-  manager.on('changed', () => playit.setWanted(manager.playitWanted()));
+  manager.on('changed', () => {
+    playit.setWanted(manager.playitWanted());
+    playit.checkTunnels(); // un serveur a pu quitter le mode playit : son tunnel est fermé tout de suite
+  });
   playit.on('changed', (v: unknown) => send('playit:changed', v));
   manager.on('alert', (a: unknown) => send('anticheat:alert', a));
   // Notifications Windows (désactivables dans les Paramètres). Clic = l'application revient au premier plan.

@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
+import { parse as parseYaml } from 'yaml';
 import type { LaunchSpec } from '../../shared/types';
 import { pathExists, sha256File } from './fsSafe';
 import { powershellExe } from './winpaths';
@@ -17,38 +18,76 @@ export async function hashLaunch(dir: string, launch: LaunchSpec): Promise<strin
 }
 
 /**
- * empreinte globale des bibliothèques citées par un fichier d'arguments (Fabric, Forge, NeoForge).
- * Sans ça, remplacer un .jar de libraries/ passait inaperçu. null = lancement par jar simple.
+ * Fichiers chargés au lancement en plus du fichier lancé : bibliothèques citées par le fichier d'arguments
+ * (Fabric, Forge, NeoForge) et jar du jeu de Fabric (server.jar). Vide = lancement par jar simple.
  */
-export async function hashArgsLibraries(dir: string, launch: LaunchSpec | null): Promise<string | null> {
-  if (!launch || launch.kind !== 'argsfile') return null;
+export async function launchDeps(dir: string, launch: LaunchSpec | null): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  if (!launch || launch.kind !== 'argsfile') return out;
   const text = await fsp.readFile(launchTarget(dir, launch), 'utf8').catch(() => '');
   const files = new Set<string>();
   for (const tok of text.split(/[\s;:"]+/)) {
-    if (/^libraries[\\/][^*?<>|]+\.jar$/i.test(tok) && !tok.includes('..')) files.add(tok.replace(/\\/g, '/'));
+    const f = /^-Dfabric\.gameJarPath=(.+)$/.exec(tok)?.[1] ?? (/^libraries[\\/]/i.test(tok) ? tok : '');
+    if (/^[^*?<>|]+\.jar$/i.test(f) && !f.includes('..')) files.add(f.replace(/\\/g, '/'));
   }
-  if (files.size === 0) return null;
-  const h = createHash('sha256');
   for (const f of [...files].sort()) {
     const abs = path.join(dir, ...f.split('/'));
-    h.update(`${f}=${(await pathExists(abs)) ? await sha256File(abs) : 'absent'}\n`);
+    out[f] = (await pathExists(abs)) ? await sha256File(abs) : 'absent';
   }
+  return out;
+}
+
+const isLibrary = (f: string): boolean => /^libraries\//i.test(f);
+
+/** Empreinte globale des bibliothèques, telle que l'enregistraient les versions 1.2.6 et antérieures. */
+export function legacyLibsHash(deps: Record<string, string>): string | null {
+  const libs = Object.keys(deps).filter(isLibrary).sort();
+  if (libs.length === 0) return null;
+  const h = createHash('sha256');
+  for (const f of libs) h.update(`${f}=${deps[f]}\n`);
   return h.digest('hex');
 }
 
+/** Dossier de mises à jour de Bukkit/Paper (bukkit.yml) : ses .jar remplacent les plugins au démarrage. */
+async function updateFolder(dir: string): Promise<string | null> {
+  try {
+    const raw = parseYaml(await fsp.readFile(path.join(dir, 'bukkit.yml'), 'utf8')) as { settings?: { 'update-folder'?: unknown } } | null;
+    const v = raw?.settings?.['update-folder'];
+    return v === undefined || v === null ? 'update' : String(v).trim() || null;
+  } catch {
+    return 'update';
+  }
+}
+
 /**
- * Empreintes des mods et plugins (.jar actifs). Sert à repérer un fichier ajouté ou modifié
- * sans passer par l'application (ex : un mod malveillant qui en modifie un autre).
+ * Empreintes des mods et plugins (.jar actifs, et ceux en attente d'installation dans plugins/update).
+ * Sert à repérer un fichier ajouté ou modifié sans passer par l'application (ex : un mod malveillant
+ * qui en modifie un autre). Les liens symboliques sont suivis : Java les charge aussi.
  */
 export async function contentSnapshot(dir: string): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
-  for (const sub of ['mods', 'plugins']) {
+  const upd = await updateFolder(dir);
+  for (const sub of ['mods', 'plugins', ...(upd ? [path.posix.join('plugins', upd.replace(/\\/g, '/'))] : [])]) {
     const names = await fsp.readdir(path.join(dir, sub)).catch(() => [] as string[]);
-    for (const n of names.filter((x) => /\.jar$/i.test(x)).slice(0, 1000)) {
+    for (const n of names.filter((x) => /\.jar$/i.test(x))) {
       const abs = path.join(dir, sub, n);
-      const st = await fsp.lstat(abs).catch(() => null);
+      const st = await fsp.stat(abs).catch(() => null);
       if (st?.isFile()) out[`${sub}/${n}`] = await sha256File(abs);
     }
+  }
+  return out;
+}
+
+/**
+ * Nouvelle référence après un changement fait par l'app : seuls les fichiers que ce changement a touchés
+ * (différents entre avant et après) sont acceptés. Un fichier déjà altéré avant garde son ancienne
+ * référence, donc il reste signalé au prochain démarrage.
+ */
+export function adoptChanges(ref: Record<string, string>, before: Record<string, string>, after: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(after)) {
+    if (before[k] !== v) out[k] = v;
+    else if (k in ref) out[k] = ref[k]!;
   }
   return out;
 }

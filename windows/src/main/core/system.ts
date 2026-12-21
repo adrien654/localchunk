@@ -1,5 +1,6 @@
 import * as net from 'node:net';
 import * as os from 'node:os';
+import * as fsp from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import * as path from 'node:path';
 import { system32 } from './winpaths';
@@ -48,15 +49,19 @@ export async function isElevated(): Promise<boolean> {
   return /S-1-16-12288|S-1-16-16384/.test(out);
 }
 
-/** Vrai si un processus java.exe/javaw.exe avec ce PID existe encore. */
-export async function isJavaPidAlive(pid: number): Promise<boolean> {
+/**
+ * Vrai si ce PID est encore le Java du serveur installé dans « dir ». Sous Linux, un PID est vite réattribué
+ * (et un mod peut écrire ce qu'il veut dans le fichier pid) : on vérifie le programme ET son dossier de travail.
+ */
+export async function isJavaPidAlive(pid: number, dir: string, proc = '/proc'): Promise<boolean> {
   if (!Number.isInteger(pid) || pid <= 0 || pid > 0x7fffffff) return false;
   if (process.platform !== 'win32') {
     try {
-      process.kill(pid, 0);
-      return true;
+      const exe = (await fsp.readlink(path.join(proc, String(pid), 'exe'))).replace(/ \(deleted\)$/, '');
+      const cwd = await fsp.readlink(path.join(proc, String(pid), 'cwd'));
+      return path.basename(exe) === 'java' && cwd === (await fsp.realpath(dir));
     } catch {
-      return false;
+      return false; // terminé, ou processus d'un autre utilisateur : jamais considéré comme le nôtre
     }
   }
   const out = await run(path.join(system32(), 'tasklist.exe'), ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH']);

@@ -17,6 +17,7 @@ import { portableExePath, Updater } from '../main/update/updater';
 import { COPYRIGHT, MOJANG_DISCLAIMER, PROJECT_URL, LICENSE_NAME } from '../shared/project';
 import { LANGS, t } from '../shared/i18n';
 import { initLang, registerLangSync, saveLang } from '../main/langStore';
+import { warnIfUnsandboxed } from '../main/sandboxNotice';
 
 app.enableSandbox();
 Menu.setApplicationMenu(null);
@@ -347,6 +348,7 @@ async function start(): Promise<void> {
   presence.start();
   registerIpc();
   createWindow();
+  warnIfUnsandboxed(log);
   handleArgv(process.argv);
   // Préchauffage du réseau P2P après l'affichage : « Rejoindre » sera plus rapide.
   setTimeout(() => void getGuest().then((g) => g.warmup()).then(() => log('réseau P2P prêt'), (e: unknown) => log(`réseau P2P indisponible : ${String(e)}`)), 800);

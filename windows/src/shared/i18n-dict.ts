@@ -2,6 +2,10 @@
 /* eslint-disable */
 export const DICT: Partial<Record<string, Record<string, string>>> = {
  "en": {
+  "Toujours accessible depuis ton réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarre-le pour appliquer le nouveau mode.": "Still reachable from your local network: this server was started in local Wi-Fi mode. Restart it to apply the new mode.",
+  "Ce serveur est encore accessible depuis ton réseau local.": "This server is still reachable from your local network.",
+  "Une protection du système est désactivée": "A system protection is turned off",
+  "Ton système Linux bloque l'isolation de l'interface dans la version AppImage. LocalChunk fonctionne, mais avec une protection en moins. Pour la retrouver, installe la version .deb (Ubuntu, Debian).": "Your Linux system blocks the interface isolation in the AppImage version. LocalChunk works, but with one less layer of protection. To get it back, install the .deb version (Ubuntu, Debian).",
   "LocalChunk Client": "LocalChunk Client",
   "Requête refusée.": "Request refused.",
   "Requête invalide.": "Invalid request.",
@@ -1382,6 +1386,10 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Connexion au réseau P2P impossible. Vérifie ta connexion Internet ; l'hôte réessaiera au prochain démarrage du serveur.": "Cannot connect to the P2P network. Check your Internet connection; the host will retry the next time the server starts."
  },
  "es": {
+  "Toujours accessible depuis ton réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarre-le pour appliquer le nouveau mode.": "Sigue accesible desde tu red local: este servidor se inició en modo Wi-Fi local. Reinícialo para aplicar el nuevo modo.",
+  "Ce serveur est encore accessible depuis ton réseau local.": "Este servidor sigue accesible desde tu red local.",
+  "Une protection du système est désactivée": "Una protección del sistema está desactivada",
+  "Ton système Linux bloque l'isolation de l'interface dans la version AppImage. LocalChunk fonctionne, mais avec une protection en moins. Pour la retrouver, installe la version .deb (Ubuntu, Debian).": "Tu sistema Linux bloquea el aislamiento de la interfaz en la versión AppImage. LocalChunk funciona, pero con una protección menos. Para recuperarla, instala la versión .deb (Ubuntu, Debian).",
   "LocalChunk Client": "LocalChunk Client",
   "Requête refusée.": "Solicitud rechazada.",
   "Requête invalide.": "Solicitud no válida.",
@@ -2762,6 +2770,10 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Connexion au réseau P2P impossible. Vérifie ta connexion Internet ; l'hôte réessaiera au prochain démarrage du serveur.": "No se puede conectar a la red P2P. Comprueba tu conexión a Internet; se reintentará en el próximo inicio del servidor."
  },
  "de": {
+  "Toujours accessible depuis ton réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarre-le pour appliquer le nouveau mode.": "Weiterhin aus deinem lokalen Netzwerk erreichbar: Dieser Server wurde im lokalen WLAN-Modus gestartet. Starte ihn neu, um den neuen Modus anzuwenden.",
+  "Ce serveur est encore accessible depuis ton réseau local.": "Dieser Server ist noch aus deinem lokalen Netzwerk erreichbar.",
+  "Une protection du système est désactivée": "Ein Systemschutz ist deaktiviert",
+  "Ton système Linux bloque l'isolation de l'interface dans la version AppImage. LocalChunk fonctionne, mais avec une protection en moins. Pour la retrouver, installe la version .deb (Ubuntu, Debian).": "Dein Linux-System blockiert die Isolierung der Oberfläche in der AppImage-Version. LocalChunk funktioniert, aber mit einem Schutz weniger. Installiere die .deb-Version (Ubuntu, Debian), um ihn wiederherzustellen.",
   "LocalChunk Client": "LocalChunk Client",
   "Requête refusée.": "Anfrage abgelehnt.",
   "Requête invalide.": "Ungültige Anfrage.",
@@ -4142,6 +4154,10 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Connexion au réseau P2P impossible. Vérifie ta connexion Internet ; l'hôte réessaiera au prochain démarrage du serveur.": "Verbindung zum P2P-Netzwerk nicht möglich. Prüfe deine Internetverbindung; beim nächsten Serverstart wird es erneut versucht."
  },
  "it": {
+  "Toujours accessible depuis ton réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarre-le pour appliquer le nouveau mode.": "Ancora accessibile dalla tua rete locale: questo server è stato avviato in modalità Wi-Fi locale. Riavvialo per applicare la nuova modalità.",
+  "Ce serveur est encore accessible depuis ton réseau local.": "Questo server è ancora accessibile dalla tua rete locale.",
+  "Une protection du système est désactivée": "Una protezione del sistema è disattivata",
+  "Ton système Linux bloque l'isolation de l'interface dans la version AppImage. LocalChunk fonctionne, mais avec une protection en moins. Pour la retrouver, installe la version .deb (Ubuntu, Debian).": "Il tuo sistema Linux blocca l'isolamento dell'interfaccia nella versione AppImage. LocalChunk funziona, ma con una protezione in meno. Per ripristinarla, installa la versione .deb (Ubuntu, Debian).",
   "LocalChunk Client": "LocalChunk Client",
   "Requête refusée.": "Richiesta rifiutata.",
   "Requête invalide.": "Richiesta non valida.",
@@ -5522,6 +5538,10 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Connexion au réseau P2P impossible. Vérifie ta connexion Internet ; l'hôte réessaiera au prochain démarrage du serveur.": "Impossibile connettersi alla rete P2P. Controlla la connessione Internet; si riproverà al prossimo avvio del server."
  },
  "pl": {
+  "Toujours accessible depuis ton réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarre-le pour appliquer le nouveau mode.": "Nadal dostępny z twojej sieci lokalnej: ten serwer uruchomiono w trybie lokalnego Wi-Fi. Uruchom go ponownie, aby zastosować nowy tryb.",
+  "Ce serveur est encore accessible depuis ton réseau local.": "Ten serwer jest nadal dostępny z twojej sieci lokalnej.",
+  "Une protection du système est désactivée": "Jedno z zabezpieczeń systemu jest wyłączone",
+  "Ton système Linux bloque l'isolation de l'interface dans la version AppImage. LocalChunk fonctionne, mais avec une protection en moins. Pour la retrouver, installe la version .deb (Ubuntu, Debian).": "Twój system Linux blokuje izolację interfejsu w wersji AppImage. LocalChunk działa, ale z jednym zabezpieczeniem mniej. Aby je przywrócić, zainstaluj wersję .deb (Ubuntu, Debian).",
   "LocalChunk Client": "LocalChunk Client",
   "Requête refusée.": "Żądanie odrzucone.",
   "Requête invalide.": "Nieprawidłowe żądanie.",
@@ -6902,6 +6922,10 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Connexion au réseau P2P impossible. Vérifie ta connexion Internet ; l'hôte réessaiera au prochain démarrage du serveur.": "Nie można połączyć się z siecią P2P. Sprawdź połączenie z Internetem; ponowna próba nastąpi przy następnym uruchomieniu serwera."
  },
  "ru": {
+  "Toujours accessible depuis ton réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarre-le pour appliquer le nouveau mode.": "Всё ещё доступен из локальной сети: этот сервер был запущен в режиме локального Wi-Fi. Перезапустите его, чтобы применить новый режим.",
+  "Ce serveur est encore accessible depuis ton réseau local.": "Этот сервер всё ещё доступен из локальной сети.",
+  "Une protection du système est désactivée": "Одна из защит системы отключена",
+  "Ton système Linux bloque l'isolation de l'interface dans la version AppImage. LocalChunk fonctionne, mais avec une protection en moins. Pour la retrouver, installe la version .deb (Ubuntu, Debian).": "Ваша система Linux блокирует изоляцию интерфейса в версии AppImage. LocalChunk работает, но с одной защитой меньше. Чтобы вернуть её, установите версию .deb (Ubuntu, Debian).",
   "LocalChunk Client": "LocalChunk Client",
   "Requête refusée.": "Запрос отклонён.",
   "Requête invalide.": "Неверный запрос.",
@@ -8282,6 +8306,10 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Connexion au réseau P2P impossible. Vérifie ta connexion Internet ; l'hôte réessaiera au prochain démarrage du serveur.": "Не удаётся подключиться к сети P2P. Проверь интернет; попытка повторится при следующем запуске сервера."
  },
  "tr": {
+  "Toujours accessible depuis ton réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarre-le pour appliquer le nouveau mode.": "Yerel ağından hâlâ erişilebilir: bu sunucu yerel Wi-Fi modunda başlatıldı. Yeni modu uygulamak için yeniden başlat.",
+  "Ce serveur est encore accessible depuis ton réseau local.": "Bu sunucuya yerel ağından hâlâ erişilebiliyor.",
+  "Une protection du système est désactivée": "Bir sistem koruması devre dışı",
+  "Ton système Linux bloque l'isolation de l'interface dans la version AppImage. LocalChunk fonctionne, mais avec une protection en moins. Pour la retrouver, installe la version .deb (Ubuntu, Debian).": "Linux sistemin, AppImage sürümünde arayüz yalıtımını engelliyor. LocalChunk çalışıyor, ancak bir koruma eksik. Geri kazanmak için .deb sürümünü yükle (Ubuntu, Debian).",
   "LocalChunk Client": "LocalChunk Client",
   "Requête refusée.": "İstek reddedildi.",
   "Requête invalide.": "Geçersiz istek.",
@@ -9662,6 +9690,10 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Connexion au réseau P2P impossible. Vérifie ta connexion Internet ; l'hôte réessaiera au prochain démarrage du serveur.": "P2P ağına bağlanılamıyor. İnternet bağlantını kontrol et; sunucu bir sonraki başlatmada yeniden dener."
  },
  "zh": {
+  "Toujours accessible depuis ton réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarre-le pour appliquer le nouveau mode.": "仍可从你的局域网访问：此服务器是以本地 Wi-Fi 模式启动的。请重启服务器以应用新模式。",
+  "Ce serveur est encore accessible depuis ton réseau local.": "此服务器仍可从你的局域网访问。",
+  "Une protection du système est désactivée": "一项系统保护已关闭",
+  "Ton système Linux bloque l'isolation de l'interface dans la version AppImage. LocalChunk fonctionne, mais avec une protection en moins. Pour la retrouver, installe la version .deb (Ubuntu, Debian).": "你的 Linux 系统阻止了 AppImage 版本中的界面隔离。LocalChunk 可以运行，但少了一层保护。如需恢复，请安装 .deb 版本（Ubuntu、Debian）。",
   "LocalChunk Client": "LocalChunk 客户端",
   "Requête refusée.": "请求被拒绝。",
   "Requête invalide.": "请求无效。",
@@ -11042,6 +11074,10 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Connexion au réseau P2P impossible. Vérifie ta connexion Internet ; l'hôte réessaiera au prochain démarrage du serveur.": "无法连接 P2P 网络。请检查网络连接；下次启动服务器时会重试。"
  },
  "ja": {
+  "Toujours accessible depuis ton réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarre-le pour appliquer le nouveau mode.": "まだローカルネットワークからアクセスできます: このサーバーはローカル Wi-Fi モードで起動されました。新しいモードを適用するには再起動してください。",
+  "Ce serveur est encore accessible depuis ton réseau local.": "このサーバーはまだローカルネットワークからアクセスできます。",
+  "Une protection du système est désactivée": "システムの保護が 1 つ無効になっています",
+  "Ton système Linux bloque l'isolation de l'interface dans la version AppImage. LocalChunk fonctionne, mais avec une protection en moins. Pour la retrouver, installe la version .deb (Ubuntu, Debian).": "お使いの Linux システムは、AppImage 版の画面の隔離をブロックしています。LocalChunk は動作しますが、保護が 1 つ少ない状態です。元に戻すには .deb 版 (Ubuntu、Debian) をインストールしてください。",
   "LocalChunk Client": "LocalChunk Client",
   "Requête refusée.": "リクエストが拒否されました。",
   "Requête invalide.": "無効なリクエストです。",
@@ -12422,6 +12458,10 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Connexion au réseau P2P impossible. Vérifie ta connexion Internet ; l'hôte réessaiera au prochain démarrage du serveur.": "P2P ネットワークに接続できません。インターネット接続を確認してください。次回のサーバー起動時に再試行します。"
  },
  "ko": {
+  "Toujours accessible depuis ton réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarre-le pour appliquer le nouveau mode.": "아직 로컬 네트워크에서 접속할 수 있습니다. 이 서버는 로컬 Wi-Fi 모드로 시작되었습니다. 새 모드를 적용하려면 다시 시작하세요.",
+  "Ce serveur est encore accessible depuis ton réseau local.": "이 서버는 아직 로컬 네트워크에서 접속할 수 있습니다.",
+  "Une protection du système est désactivée": "시스템 보호 기능 하나가 꺼져 있습니다",
+  "Ton système Linux bloque l'isolation de l'interface dans la version AppImage. LocalChunk fonctionne, mais avec une protection en moins. Pour la retrouver, installe la version .deb (Ubuntu, Debian).": "사용 중인 Linux 시스템이 AppImage 버전의 화면 격리를 차단합니다. LocalChunk는 작동하지만 보호 기능이 하나 줄어듭니다. 복구하려면 .deb 버전(Ubuntu, Debian)을 설치하세요.",
   "LocalChunk Client": "LocalChunk Client",
   "Requête refusée.": "요청이 거부되었습니다.",
   "Requête invalide.": "잘못된 요청입니다.",
@@ -13802,6 +13842,10 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Connexion au réseau P2P impossible. Vérifie ta connexion Internet ; l'hôte réessaiera au prochain démarrage du serveur.": "P2P 네트워크에 연결할 수 없습니다. 인터넷 연결을 확인하세요. 다음 서버 시작 시 다시 시도합니다."
  },
  "hi": {
+  "Toujours accessible depuis ton réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarre-le pour appliquer le nouveau mode.": "अब भी आपके स्थानीय नेटवर्क से पहुँच योग्य: यह सर्वर स्थानीय Wi-Fi मोड में शुरू हुआ था। नया मोड लागू करने के लिए इसे पुनः आरंभ करें।",
+  "Ce serveur est encore accessible depuis ton réseau local.": "यह सर्वर अब भी आपके स्थानीय नेटवर्क से पहुँच योग्य है।",
+  "Une protection du système est désactivée": "एक सिस्टम सुरक्षा बंद है",
+  "Ton système Linux bloque l'isolation de l'interface dans la version AppImage. LocalChunk fonctionne, mais avec une protection en moins. Pour la retrouver, installe la version .deb (Ubuntu, Debian).": "आपका Linux सिस्टम AppImage संस्करण में इंटरफ़ेस के आइसोलेशन को रोकता है। LocalChunk काम करता है, लेकिन एक सुरक्षा कम है। इसे वापस पाने के लिए .deb संस्करण (Ubuntu, Debian) इंस्टॉल करें।",
   "LocalChunk Client": "LocalChunk Client",
   "Requête refusée.": "अनुरोध अस्वीकार किया गया।",
   "Requête invalide.": "अमान्य अनुरोध।",
@@ -15182,6 +15226,10 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Connexion au réseau P2P impossible. Vérifie ta connexion Internet ; l'hôte réessaiera au prochain démarrage du serveur.": "P2P नेटवर्क से कनेक्ट नहीं हो सका। इंटरनेट जाँचें; अगली बार सर्वर शुरू होने पर फिर कोशिश होगी।"
  },
  "ar": {
+  "Toujours accessible depuis ton réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarre-le pour appliquer le nouveau mode.": "لا يزال متاحًا من شبكتك المحلية: تم تشغيل هذا الخادم في وضع Wi-Fi المحلي. أعد تشغيله لتطبيق الوضع الجديد.",
+  "Ce serveur est encore accessible depuis ton réseau local.": "لا يزال هذا الخادم متاحًا من شبكتك المحلية.",
+  "Une protection du système est désactivée": "إحدى حمايات النظام معطّلة",
+  "Ton système Linux bloque l'isolation de l'interface dans la version AppImage. LocalChunk fonctionne, mais avec une protection en moins. Pour la retrouver, installe la version .deb (Ubuntu, Debian).": "يمنع نظام Linux لديك عزل الواجهة في إصدار AppImage. يعمل LocalChunk، ولكن بحماية أقل. لاستعادتها، ثبّت إصدار ‎.deb (Ubuntu وDebian).",
   "LocalChunk Client": "LocalChunk Client",
   "Requête refusée.": "تم رفض الطلب.",
   "Requête invalide.": "طلب غير صالح.",
@@ -16562,6 +16610,9 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Connexion au réseau P2P impossible. Vérifie ta connexion Internet ; l'hôte réessaiera au prochain démarrage du serveur.": "تعذر الاتصال بشبكة P2P. تحقق من اتصال الإنترنت؛ ستُعاد المحاولة عند تشغيل الخادم المرة القادمة."
  },
  "fr": {
+  "Toujours accessible depuis ton réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarre-le pour appliquer le nouveau mode.": "Toujours accessible depuis votre réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarrez-le pour appliquer le nouveau mode.",
+  "Ce serveur est encore accessible depuis ton réseau local.": "Ce serveur est encore accessible depuis votre réseau local.",
+  "Ton système Linux bloque l'isolation de l'interface dans la version AppImage. LocalChunk fonctionne, mais avec une protection en moins. Pour la retrouver, installe la version .deb (Ubuntu, Debian).": "Votre système Linux bloque l'isolation de l'interface dans la version AppImage. LocalChunk fonctionne, mais avec une protection en moins. Pour la retrouver, installez la version .deb (Ubuntu, Debian).",
   "Réessaie.": "Réessayez.",
   "Si l'hôte a généré un nouveau code, l'ancien ne marche plus : demande-lui le nouveau et entre-le dans « Rejoindre ». Sinon, vérifie que son serveur est allumé.": "Si l'hôte a généré un nouveau code, l'ancien ne fonctionne plus : demandez-lui le nouveau et saisissez-le dans « Rejoindre ». Sinon, vérifiez que son serveur est allumé.",
   "Lance Minecraft Java (même version que le serveur).": "Lancez Minecraft Java (même version que le serveur).",

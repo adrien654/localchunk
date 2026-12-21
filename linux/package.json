@@ -1,7 +1,7 @@
 {
   "name": "localchunk",
   "productName": "LocalChunk Serveur",
-  "version": "1.2.6",
+  "version": "1.2.7",
   "description": "LocalChunk : héberger gratuitement des serveurs Minecraft Java sur Windows et les rejoindre en P2P, sans serveur tiers. Logiciel libre (GPL-3.0).",
   "private": true,
   "main": "dist/main/main.js",
@@ -32,7 +32,7 @@
     "@types/react-dom": "19.3.0",
     "@types/yauzl": "3.4.0",
     "@types/yazl": "3.3.1",
-    "electron": "45.7.0",
+    "electron": "45.8.2",
     "electron-builder": "26.18.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -149,6 +149,7 @@
       "icon": "build/icon.png",
       "category": "Game",
       "executableName": "localchunk-serveur",
+      "executableArgs": [],
       "maintainer": "Adrien654",
       "synopsis": "LocalChunk Serveur — logiciel libre (GPL-3.0)",
       "description": "LocalChunk : héberger et rejoindre des serveurs Minecraft Java, en P2P, gratuitement."

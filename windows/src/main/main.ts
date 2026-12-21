@@ -409,7 +409,10 @@ async function startApp(): Promise<void> {
     updatePowerBlocker(n);
     playit.setWanted(manager.playitWanted());
   });
-  manager.on('changed', () => playit.setWanted(manager.playitWanted()));
+  manager.on('changed', () => {
+    playit.setWanted(manager.playitWanted());
+    playit.checkTunnels(); // un serveur a pu quitter le mode playit : son tunnel est fermé tout de suite
+  });
   playit.on('changed', (v: unknown) => send('playit:changed', v));
   manager.on('alert', (a: unknown) => send('anticheat:alert', a));
   // Notifications Windows (désactivables dans les Paramètres). Clic = l'application revient au premier plan.

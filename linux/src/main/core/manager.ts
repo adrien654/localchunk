@@ -28,7 +28,7 @@ import { applyProperties, creationDefaults, readProperties, secureDefaults } fro
 import { ensureFirewallRule, networkCategories, privateAddresses, removeFirewallRule, ruleExists } from './network';
 import type { AppSettings, DeployKind, DeploymentRecord, FileEntry, NetworkInfo, NetworkMode, PlayerAction, PlayerLists, PropsForm } from '../../shared/types';
 import { DeploymentLog } from './deployments';
-import { contentSnapshot, diffSnapshot, hashArgsLibraries, hashLaunch, isLoopback, listeningPorts, readOps, type OpenPort } from './integrity';
+import { adoptChanges, contentSnapshot, diffSnapshot, hashLaunch, launchDeps, legacyLibsHash, isLoopback, listeningPorts, readOps, type OpenPort } from './integrity';
 import type { SecurityAlert } from '../../shared/types';
 import { hybridOptions as listHybridOptions, resolveHybrid, MOVEMENT_COMBAT_HINTS } from './hybrid';
 import type { HybridOption, HybridTestResult } from '../../shared/types';
@@ -69,6 +69,16 @@ export interface ManagerHooks {
 const SEALED = 'enc1:';
 
 const RUNTIME_DIR = '.mcmanager-runtime';
+
+interface FileState {
+  target: string | null;
+  launch: string | null;
+  deps: Record<string, string>;
+  content: Record<string, string>;
+  ops: string[];
+}
+
+const launchFile = (l: LaunchSpec): string => (l.kind === 'jar' ? l.jar : l.argsFile);
 export const MIN_RAM_MB = 1024;
 
 export class ServerManager extends EventEmitter {
@@ -77,6 +87,8 @@ export class ServerManager extends EventEmitter {
   private status = new Map<string, ServerStatus>();
   private orphans = new Map<string, number>();
   private busy = new Set<string>();
+  /** Le serveur a-t-il été démarré en écoutant sur le réseau local ? (server-ip lu une seule fois par Minecraft) */
+  private startedOnLan = new Map<string, boolean>();
   private appLogs = new Map<string, LogLine[]>();
   private whitelist = new Map<string, boolean>();
   private crashSuspects = new Map<string, CrashSuspect[]>();
@@ -143,7 +155,7 @@ export class ServerManager extends EventEmitter {
       this.servers.set(s.id, s);
       this.status.set(s.id, 'stopped');
       const pid = Number((await fsp.readFile(path.join(s.dir, RUNTIME_DIR, 'pid'), 'utf8').catch(() => '')).trim());
-      if (pid && (await isJavaPidAlive(pid))) this.orphans.set(s.id, pid);
+      if (pid && (await isJavaPidAlive(pid, s.dir))) this.orphans.set(s.id, pid);
     }
     await rmrf(path.join(this.paths.serversRoot, '.travail'));
     // Webhook enregistré en clair par une version précédente : réécrit chiffré tout de suite.
@@ -198,7 +210,14 @@ export class ServerManager extends EventEmitter {
   view(id: string): ServerView {
     const s = this.get(id);
     const proc = this.procs.get(id);
-    return { ...s, status: this.status.get(id) ?? 'stopped', extraPorts: this.extraPorts.get(id) ?? [], crashSuspects: this.crashSuspects.get(id) ?? [], whitelist: this.whitelist.get(id) ?? true, players: proc ? [...proc.players] : [], orphanPid: this.orphans.get(id) ?? null, discord: s.discord ? { ...s.discord, url: maskWebhook(s.discord.url) } : undefined };
+    return { ...s, status: this.status.get(id) ?? 'stopped', extraPorts: this.extraPorts.get(id) ?? [], crashSuspects: this.crashSuspects.get(id) ?? [], whitelist: this.whitelist.get(id) ?? true, players: proc ? [...proc.players] : [], orphanPid: this.orphans.get(id) ?? null, networkPending: this.networkPending(id), discord: s.discord ? { ...s.discord, url: maskWebhook(s.discord.url) } : undefined };
+  }
+
+  private networkPending(id: string): ServerView['networkPending'] {
+    if (!this.isRunning(id)) return null;
+    const started = this.startedOnLan.get(id) ?? false;
+    const wanted = this.get(id).network === 'lan';
+    return started === wanted ? null : started ? 'lan-open' : 'lan-closed';
   }
 
   get(id: string): ServerConfig {
@@ -391,8 +410,7 @@ export class ServerManager extends EventEmitter {
     } else {
       cfg.launch = { kind: 'jar', jar: r.artifacts[0]!.file };
     }
-    cfg.launchSha256 = (await hashLaunch(cfg.dir, cfg.launch)) ?? undefined;
-    cfg.libsSha256 = (await hashArgsLibraries(cfg.dir, cfg.launch)) ?? undefined;
+    await this.refreshLaunch(cfg);
   }
 
   private async firstTimeFiles(cfg: ServerConfig): Promise<void> {
@@ -438,7 +456,7 @@ export class ServerManager extends EventEmitter {
     if (!cfg.launch) throw new UserError(tx('Ce serveur n\'est pas complètement installé.'), tx('Supprime-le et recrée-le.'));
     const orphan = this.orphans.get(id);
     if (orphan) {
-      if (await isJavaPidAlive(orphan)) {
+      if (await isJavaPidAlive(orphan, cfg.dir)) {
         throw new UserError(tx('Ce serveur tourne encore en arrière-plan (lancé avant un plantage de l\'application).'), tx('Utilise « Forcer l\'arrêt » sur ce serveur, ou redémarre ton PC.'));
       }
       this.orphans.delete(id);
@@ -474,6 +492,7 @@ export class ServerManager extends EventEmitter {
       await this.refreshWhitelist(cfg);
       if (!this.whitelist.get(id)) throw new UserError(tx('La liste blanche doit être activée pour le réseau local sous Linux.'), '');
     }
+    this.startedOnLan.set(id, defaults['server-ip'] !== '127.0.0.1');
     await applyProperties(cfg.dir, defaults);
     if (cfg.hybrid?.kind === 'youer') await hardenYouer(cfg.dir);
 
@@ -644,7 +663,7 @@ export class ServerManager extends EventEmitter {
   async killOrphan(id: string): Promise<void> {
     const pid = this.orphans.get(id);
     if (!pid) return;
-    if (await isJavaPidAlive(pid)) {
+    if (await isJavaPidAlive(pid, this.get(id).dir)) {
       try {
         process.kill(pid);
       } catch {
@@ -703,7 +722,7 @@ export class ServerManager extends EventEmitter {
         await rmrf(dir);
         throw e;
       }
-      const cfg: ServerConfig = { ...src, id: newId, name: newName, dir, port, firewall: null, createdAt: new Date().toISOString() };
+      const cfg: ServerConfig = { ...structuredClone(src), id: newId, name: newName, dir, port, firewall: null, createdAt: new Date().toISOString() };
       this.whitelist.set(newId, this.whitelist.get(id) ?? true);
       this.servers.set(newId, cfg);
       this.status.set(newId, 'stopped');
@@ -781,6 +800,9 @@ export class ServerManager extends EventEmitter {
     const cfg = this.get(id);
     if (!enabled && cfg.network === 'playit') {
       throw new UserError(tx('La whitelist ne peut pas être coupée quand le serveur est ouvert sur Internet (playit).'), tx('Repasse le serveur en mode local pour la couper.'));
+    }
+    if (!enabled && this.networkPending(id) === 'lan-open') {
+      throw new UserError(tx('Ce serveur est encore accessible depuis ton réseau local.'), tx('Redémarre le serveur pour appliquer les changements.'));
     }
     await applyProperties(cfg.dir, { 'white-list': String(enabled), 'enforce-whitelist': String(enabled) });
     const proc = this.procs.get(id);
@@ -1154,9 +1176,9 @@ export class ServerManager extends EventEmitter {
     this.emit('notify', { title, body, serverId });
   }
 
-  private addSecurityAlert(cfg: ServerConfig, kind: SecurityAlert['kind'], message: string, detail: string[]): void {
+  private addSecurityAlert(cfg: ServerConfig, kind: SecurityAlert['kind'], message: string, detail: string[], files?: Record<string, string>): void {
     const list = (cfg.securityAlerts ?? []).filter((a) => !(a.kind === kind && a.message === message));
-    list.unshift({ id: crypto.randomBytes(4).toString('hex'), kind, at: new Date().toISOString(), message, detail: detail.slice(0, 30) });
+    list.unshift({ id: crypto.randomBytes(4).toString('hex'), kind, at: new Date().toISOString(), message, detail: detail.length > 30 ? [...detail.slice(0, 30), `… +${detail.length - 30}`] : detail, ...(files ? { files } : {}) });
     cfg.securityAlerts = list.slice(0, 20);
     void this.save();
     this.appLine(cfg.id, tx('ALERTE SÉCURITÉ : {0}', message));
@@ -1164,47 +1186,135 @@ export class ServerManager extends EventEmitter {
     this.emit('changed');
   }
 
-  /** Empreintes de référence après un changement fait par l'app (déploiement, restauration). */
+  /** Prend l'état actuel comme référence complète : seulement après une installation ou une restauration complète. */
   private async refreshReferences(cfg: ServerConfig): Promise<void> {
     cfg.contentSnapshot = await contentSnapshot(cfg.dir);
-    if (cfg.launch) cfg.launchSha256 = (await hashLaunch(cfg.dir, cfg.launch)) ?? undefined;
-    cfg.libsSha256 = (await hashArgsLibraries(cfg.dir, cfg.launch)) ?? undefined;
+    await this.refreshLaunch(cfg);
+    cfg.disabledRefs = undefined;
     cfg.knownOps = await readOps(cfg.dir);
     await this.save();
   }
 
+  private async refreshLaunch(cfg: ServerConfig): Promise<void> {
+    cfg.launchSha256 = cfg.launch ? ((await hashLaunch(cfg.dir, cfg.launch)) ?? undefined) : undefined;
+    cfg.launchDeps = await launchDeps(cfg.dir, cfg.launch);
+    cfg.libsSha256 = undefined;
+  }
+
+  /**
+   * Empreintes à un instant donné, pour savoir ce qu'une opération de l'app a réellement changé.
+   * Les opérateurs sont lus en dernier avant l'opération et en premier après : la fenêtre pendant laquelle
+   * un mod pourrait glisser son propre changement reste la plus courte possible.
+   */
+  private async fileState(cfg: ServerConfig, withContent: boolean, after = false): Promise<FileState> {
+    const early = after ? await readOps(cfg.dir) : null;
+    const content = withContent ? await contentSnapshot(cfg.dir) : {};
+    const deps = await launchDeps(cfg.dir, cfg.launch);
+    return {
+      target: cfg.launch ? launchFile(cfg.launch) : null,
+      launch: cfg.launch ? await hashLaunch(cfg.dir, cfg.launch) : null,
+      deps,
+      content,
+      ops: early ?? (await readOps(cfg.dir)),
+    };
+  }
+
+  /**
+   * Met à jour les références après un changement fait par l'app, SANS valider ce qui avait déjà été
+   * modifié en dehors d'elle. withContent = false : l'opération n'écrit que des configurations, parfois
+   * serveur allumé ; un .jar qui change à ce moment-là ne vient donc jamais de l'app.
+   */
+  private async adoptAppChanges(cfg: ServerConfig, before: FileState, withContent: boolean): Promise<void> {
+    const after = await this.fileState(cfg, withContent, true);
+    // Fichier lancé différent (hybride) : l'opération a posé elle-même ses références vérifiées.
+    if (before.target === after.target) {
+      this.migrateLibsHash(cfg, before.deps);
+      if (before.launch !== after.launch && (withContent || cfg.launch?.kind === 'argsfile')) cfg.launchSha256 = after.launch ?? undefined;
+      if (withContent) cfg.launchDeps = adoptChanges(cfg.launchDeps ?? {}, before.deps, after.deps);
+      // Fichier d'arguments modifié à la main dans l'app : seules les bibliothèques nouvellement citées sont acceptées.
+      else for (const [f, h] of Object.entries(after.deps)) if (!(f in before.deps)) cfg.launchDeps![f] ??= h;
+    }
+    if (withContent && cfg.contentSnapshot) cfg.contentSnapshot = adoptChanges(cfg.contentSnapshot, before.content, after.content);
+    if (cfg.knownOps) {
+      const was = new Set(before.ops);
+      const now = new Set(after.ops);
+      cfg.knownOps = [...new Set([...cfg.knownOps.filter((o) => now.has(o)), ...after.ops.filter((o) => !was.has(o))])];
+    }
+    await this.save();
+  }
+
+  /** Serveur d'une version précédente : l'empreinte globale des bibliothèques devient une empreinte par fichier. */
+  private migrateLibsHash(cfg: ServerConfig, deps: Record<string, string>): void {
+    if (cfg.launchDeps) return;
+    const intact = !cfg.libsSha256 || cfg.libsSha256 === legacyLibsHash(deps);
+    // Bibliothèques déjà modifiées : elles restent sans référence, donc signalées.
+    cfg.launchDeps = Object.fromEntries(Object.entries(deps).filter(([f]) => intact || !f.startsWith('libraries/')));
+    cfg.libsSha256 = undefined;
+  }
+
   /** Contrôles avant chaque démarrage. Fichier du serveur modifié ou jar de mod/plugin modifié = démarrage refusé. */
   private async integrityChecks(cfg: ServerConfig, launch: LaunchSpec): Promise<void> {
-    const h = await hashLaunch(cfg.dir, launch);
-    if (!cfg.launchSha256) cfg.launchSha256 = h ?? undefined; // serveur créé avant cette version : référence actuelle
-    else if (h !== cfg.launchSha256) {
-      this.addSecurityAlert(cfg, 'tampered', tx('Le fichier principal du serveur a été modifié depuis son installation.'), [launch.kind === 'jar' ? launch.jar : launch.argsFile]);
-      throw new UserError(tx('Démarrage bloqué : le fichier principal du serveur a été modifié depuis son installation (logiciel malveillant ou modification manuelle).'), tx('Réinstalle la version (onglet Gestion › Version) ou restaure un backup. Si c\'est toi qui l\'as remplacé, accepte la modification dans l\'alerte de l\'Aperçu.'));
+    // Toutes les anomalies sont signalées d'un coup ; la première bloque le démarrage.
+    const errors: UserError[] = [];
+    const main: Record<string, string> = {};
+    const libs: Record<string, string> = {};
+    const h = (await hashLaunch(cfg.dir, launch)) ?? 'absent';
+    if (!cfg.launchSha256) cfg.launchSha256 = h; // serveur créé avant cette version : référence actuelle
+    else if (h !== cfg.launchSha256) main[launchFile(launch)] = h;
+    const deps = await launchDeps(cfg.dir, launch);
+    this.migrateLibsHash(cfg, deps);
+    for (const [f, v] of Object.entries(deps)) if (cfg.launchDeps![f] !== v) (f.startsWith('libraries/') ? libs : main)[f] = v;
+    if (Object.keys(main).length) {
+      this.addSecurityAlert(cfg, 'tampered', tx('Le fichier principal du serveur a été modifié depuis son installation.'), Object.keys(main), main);
+      errors.push(new UserError(tx('Démarrage bloqué : le fichier principal du serveur a été modifié depuis son installation (logiciel malveillant ou modification manuelle).'), tx('Réinstalle la version (onglet Gestion › Version) ou restaure un backup. Si c\'est toi qui l\'as remplacé, accepte la modification dans l\'alerte de l\'Aperçu.')));
     }
-    // bibliothèques (Fabric/Forge/NeoForge) vérifiées aussi. Ancien serveur : référence prise au 1er démarrage.
-    const libs = await hashArgsLibraries(cfg.dir, launch);
-    if (libs && !cfg.libsSha256) cfg.libsSha256 = libs;
-    else if (libs !== (cfg.libsSha256 ?? null)) {
-      this.addSecurityAlert(cfg, 'tampered', tx('Des bibliothèques du serveur (dossier libraries) ont été modifiées depuis leur installation.'), ['libraries/']);
-      throw new UserError(tx('Démarrage bloqué : des bibliothèques du serveur ont été modifiées depuis leur installation.'), tx('Réinstalle la version (onglet Gestion › Version) ou restaure un backup.'));
+    if (Object.keys(libs).length) {
+      this.addSecurityAlert(cfg, 'tampered', tx('Des bibliothèques du serveur (dossier libraries) ont été modifiées depuis leur installation.'), Object.keys(libs), libs);
+      errors.push(new UserError(tx('Démarrage bloqué : des bibliothèques du serveur ont été modifiées depuis leur installation.'), tx('Réinstalle la version (onglet Gestion › Version) ou restaure un backup.')));
     }
     const snap = await contentSnapshot(cfg.dir);
     if (!cfg.contentSnapshot) cfg.contentSnapshot = snap;
     else {
-      const d = diffSnapshot(cfg.contentSnapshot, snap);
+      const ref = cfg.contentSnapshot;
+      // Contenu déjà accepté sous un autre nom : Bukkit a installé un fichier de plugins/update.
+      const accepted = new Set(Object.values(ref));
+      for (const [k, v] of Object.entries(snap)) if (accepted.has(v)) ref[k] = v;
+      const d = diffSnapshot(ref, snap);
+      const pick = (keys: string[]) => Object.fromEntries(keys.map((k) => [k, snap[k]!]));
       if (d.changed.length) {
-        this.addSecurityAlert(cfg, 'content-changed', tx('Des mods ou plugins ont été MODIFIÉS en dehors de l\'application.'), d.changed);
-        throw new UserError(tx('Démarrage bloqué : des fichiers de mods ou plugins ont été modifiés en dehors de l\'application.'), tx('Un mod malveillant peut en modifier d\'autres. Restaure un backup, ou accepte la modification dans l\'alerte de l\'Aperçu si c\'est toi.'));
+        this.addSecurityAlert(cfg, 'content-changed', tx('Des mods ou plugins ont été MODIFIÉS en dehors de l\'application.'), d.changed, pick(d.changed));
+        errors.push(new UserError(tx('Démarrage bloqué : des fichiers de mods ou plugins ont été modifiés en dehors de l\'application.'), tx('Un mod malveillant peut en modifier d\'autres. Restaure un backup, ou accepte la modification dans l\'alerte de l\'Aperçu si c\'est toi.')));
       }
       if (d.added.length) {
-        this.addSecurityAlert(cfg, 'content-changed', tx('Des mods ou plugins ont été ajoutés en dehors de l\'application (sans vérification).'), d.added);
-        throw new UserError(tx('Démarrage bloqué : des mods ou plugins ont été ajoutés sans vérification.'), tx('Si tu les as ajoutés toi-même, accepte la modification dans l\'alerte de l\'onglet Aperçu, puis redémarre.'));
+        this.addSecurityAlert(cfg, 'content-changed', tx('Des mods ou plugins ont été ajoutés en dehors de l\'application (sans vérification).'), d.added, pick(d.added));
+        errors.push(new UserError(tx('Démarrage bloqué : des mods ou plugins ont été ajoutés sans vérification.'), tx('Si tu les as ajoutés toi-même, accepte la modification dans l\'alerte de l\'onglet Aperçu, puis redémarre.')));
       }
       // Fichiers retirés à la main : simple mise à jour de la référence.
-      for (const k of Object.keys(cfg.contentSnapshot)) if (!(k in snap)) delete cfg.contentSnapshot[k];
+      if (errors.length === 0) for (const k of Object.keys(ref)) if (!(k in snap)) delete ref[k];
+    }
+    if (errors.length) {
+      await this.save();
+      throw errors[0]!;
     }
     await this.checkOps(cfg);
     await this.save();
+  }
+
+  /** « C'est moi » : accepte les fichiers de l'alerte, et seulement s'ils n'ont pas encore changé depuis. */
+  private async trustFiles(cfg: ServerConfig, a: SecurityAlert): Promise<void> {
+    // Alerte d'une version précédente (sans empreintes) : elle est retirée, le prochain démarrage en crée une précise.
+    if (!a.files) return;
+    if (a.kind === 'content-changed') {
+      const snap = await contentSnapshot(cfg.dir);
+      cfg.contentSnapshot ??= {};
+      for (const [f, h] of Object.entries(a.files)) if (snap[f] === h) cfg.contentSnapshot[f] = h;
+    } else if (a.kind === 'tampered' && cfg.launch) {
+      const target = launchFile(cfg.launch);
+      if (a.files[target] && a.files[target] === (await hashLaunch(cfg.dir, cfg.launch))) cfg.launchSha256 = a.files[target];
+      const deps = await launchDeps(cfg.dir, cfg.launch);
+      cfg.launchDeps ??= {};
+      for (const [f, h] of Object.entries(a.files)) if (deps[f] === h) cfg.launchDeps[f] = h;
+    }
   }
 
   private async checkOps(cfg: ServerConfig): Promise<void> {
@@ -1247,9 +1357,7 @@ export class ServerManager extends EventEmitter {
       if (Array.isArray(list)) await writeJsonAtomic(file, list.filter((e) => !bad.includes(String((e as { name?: unknown })?.name ?? '').toLowerCase())));
       cfg.knownOps = (cfg.knownOps ?? []).filter((o) => !bad.includes(o));
     } else if (decision === 'trust') {
-      if (a.kind === 'content-changed') cfg.contentSnapshot = await contentSnapshot(cfg.dir);
-      if (a.kind === 'tampered' && cfg.launch) cfg.launchSha256 = (await hashLaunch(cfg.dir, cfg.launch)) ?? undefined;
-      if (a.kind === 'tampered') cfg.libsSha256 = (await hashArgsLibraries(cfg.dir, cfg.launch)) ?? undefined;
+      await this.trustFiles(cfg, a);
     }
     cfg.securityAlerts = (cfg.securityAlerts ?? []).filter((x) => x.id !== alertId);
     await this.save();
@@ -1339,8 +1447,11 @@ export class ServerManager extends EventEmitter {
     await this.deploy(id, 'hybrid', tx('Activation des plugins avec {0} {1}', build.kind === 'arclight' ? 'Arclight' : 'Youer', build.version), 'full', async () => {
       await downloadFile({ url: build.url, dest: path.join(cfg.dir, jar), expected: { algo: 'sha256', value: build.sha256 }, expectedSize: build.size ?? undefined, maxBytes: 300 * 1024 * 1024 });
       await fsp.mkdir(path.join(cfg.dir, 'plugins'), { recursive: true });
-      cfg.hybrid = { kind: build.kind, version: build.version, sha256: build.sha256, jar, previousLaunch: cfg.hybrid?.previousLaunch ?? cfg.launch, previousSha: cfg.hybrid?.previousSha ?? cfg.launchSha256 ?? null };
+      cfg.hybrid = { kind: build.kind, version: build.version, sha256: build.sha256, jar, previousLaunch: cfg.hybrid?.previousLaunch ?? cfg.launch, previousSha: cfg.hybrid?.previousSha ?? cfg.launchSha256 ?? null, previousDeps: cfg.hybrid ? cfg.hybrid.previousDeps : cfg.launchDeps };
       cfg.launch = { kind: 'jar', jar };
+      cfg.launchSha256 = build.sha256.toLowerCase();
+      cfg.launchDeps = {};
+      cfg.libsSha256 = undefined;
       await this.save();
       return [tx('+ {0} (SHA-256 {1}… vérifié)', jar, build.sha256.slice(0, 12)), tx('dossier plugins/ activé')];
     });
@@ -1354,6 +1465,8 @@ export class ServerManager extends EventEmitter {
       cfg.launch = h.previousLaunch;
       cfg.hybrid = null;
       cfg.launchSha256 = h.previousSha ?? undefined;
+      cfg.launchDeps = h.previousDeps;
+      cfg.libsSha256 = undefined;
       await fsp.rm(path.join(cfg.dir, h.jar), { force: true });
       await this.save();
       return [`- ${h.jar}`, tx('retour au lancement d\'origine (le dossier plugins/ est conservé mais ignoré)')];
@@ -1389,7 +1502,7 @@ export class ServerManager extends EventEmitter {
     await this.deploy(id, 'version', summary, 'full', async () => {
       const next: ServerConfig = { ...cfg, type, mcVersion: r.mcVersion, loaderVersion: r.loaderVersion, javaMajor: r.javaMajor };
       await this.installBinaries(next, r);
-      Object.assign(cfg, { type: next.type, mcVersion: next.mcVersion, loaderVersion: next.loaderVersion, javaMajor: next.javaMajor, launch: next.launch });
+      Object.assign(cfg, { type: next.type, mcVersion: next.mcVersion, loaderVersion: next.loaderVersion, javaMajor: next.javaMajor, launch: next.launch, launchSha256: next.launchSha256, launchDeps: next.launchDeps, libsSha256: undefined });
       await this.save();
       return [summary, `Java ${r.javaMajor}`, ...r.warnings.map((w) => `avertissement : ${w}`)];
     });
@@ -1472,6 +1585,11 @@ export class ServerManager extends EventEmitter {
     return p;
   }
 
+  /** Clé d'un mod/plugin dans les empreintes, qu'il soit actif ou désactivé. */
+  private contentKey(cfg: ServerConfig, abs: string): string {
+    return path.relative(cfg.dir, abs).replace(/\\/g, '/').replace(/\.disabled$/, '');
+  }
+
   async contentUpdate(id: string, file: string, kind?: 'mod' | 'plugin'): Promise<void> {
     const cfg = this.get(id);
     const ctx = this.ctxFor(cfg, kind);
@@ -1493,6 +1611,7 @@ export class ServerManager extends EventEmitter {
     if (!(await pathExists(p))) throw new UserError(tx('Fichier introuvable.'), tx('Actualise la liste.'));
     await this.deploy(id, 'mod-remove', tx('Suppression de {0}', file), 'full', async () => {
       await fsp.rm(p, { force: true });
+      delete cfg.disabledRefs?.[this.contentKey(cfg, p)];
       return [`- ${file}${this.ctxFor(cfg, kind).kind === 'plugin' ? tx(' (son dossier de données est conservé)') : ''}`];
     });
     this.crashSuspects.delete(id);
@@ -1504,10 +1623,22 @@ export class ServerManager extends EventEmitter {
     const target = enable ? p.replace(/\.disabled$/, '') : p.endsWith('.disabled') ? p : `${p}.disabled`;
     if (target === p) return;
     if (await pathExists(target)) throw new UserError(tx('Un fichier du même nom existe déjà.'), tx('Supprime le doublon d\'abord.'));
+    // Désactiver puis réactiver un fichier altéré ne doit pas le faire accepter : sa référence est gardée de côté.
+    const key = this.contentKey(cfg, p);
+    const ref = enable ? cfg.disabledRefs?.[key] : cfg.contentSnapshot && (cfg.contentSnapshot[key] ?? '');
     await this.deploy(id, 'mod-toggle', `${enable ? tx('Réactivation') : tx('Désactivation')} de ${file.replace(/\.disabled$/, '')}`, 'full', async () => {
       await fsp.rename(p, target);
       return [`${path.basename(p)} → ${path.basename(target)}`];
     });
+    if (ref !== undefined) {
+      if (!enable) cfg.disabledRefs = { ...cfg.disabledRefs, [key]: ref };
+      else {
+        delete cfg.disabledRefs![key];
+        if (ref) cfg.contentSnapshot![key] = ref;
+        else delete cfg.contentSnapshot![key];
+      }
+      await this.save();
+    }
     this.crashSuspects.delete(id);
     this.emit('changed');
   }
@@ -1537,7 +1668,9 @@ export class ServerManager extends EventEmitter {
         }
         let changes: string[];
         try {
+          const state = await this.fileState(cfg, scope === 'full');
           changes = await apply();
+          await this.adoptAppChanges(cfg, state, scope === 'full');
         } catch (e) {
           await this.deployLog.add(id, { kind, summary, changes: [], before: before.id, after: null, scope, status: 'failed', startCheck: 'n/a', sizeBytes: before.sizeBytes, note: '', error: (e as Error).message.slice(0, 300) });
           this.appLine(id, tx('Le changement « {0} » a échoué. Tu peux revenir à l\'état d\'avant en un clic (onglet Monde › Déploiements).', summary));
@@ -1550,7 +1683,6 @@ export class ServerManager extends EventEmitter {
           this.hooks.log(`point de sauvegarde après déploiement: ${describeForLog(e)}`);
         }
         await this.applyRetention(id);
-        await this.refreshReferences(cfg);
         const rec = await this.deployLog.add(id, { kind, summary, changes, before: before.id, after: after?.id ?? null, scope, status: 'ok', startCheck: scope === 'full' ? 'pending' : 'n/a', sizeBytes: after?.sizeBytes ?? before.sizeBytes, note: '' });
         this.emit('changed');
         return rec;
@@ -1623,9 +1755,11 @@ export class ServerManager extends EventEmitter {
         } catch (e) {
           throw new UserError(tx('Restauration annulée : le backup de l\'état actuel a échoué ({0}).', (e as Error).message), tx('Règle le problème de backup puis réessaie. Rien n\'a été modifié.'));
         }
+        const state = await this.fileState(cfg, true);
         const n = await restorePartialFrom(this.backups, meta, cfg.dir, parts, path.join(this.paths.serversRoot, '.travail'), (s, r) => this.progress(id, s, r));
         await applyProperties(cfg.dir, secureDefaults(cfg.port, cfg.network));
         await this.refreshWhitelist(cfg);
+        await this.adoptAppChanges(cfg, state, true);
         if (parts.includes('mods')) {
           cfg.lastPlugins = [];
           cfg.lastReadyAt = undefined;

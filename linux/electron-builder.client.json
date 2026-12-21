@@ -16,6 +16,7 @@
     "dist/main/core/fsSafe.js",
     "dist/main/core/secureStorage.js",
     "dist/main/langStore.js",
+    "dist/main/sandboxNotice.js",
     "dist/shared/**/*.js",
     "!**/node_modules/{yaml,yauzl,yazl}/**",
     "!**/node_modules/**/*.{md,map,d.ts,d.cts,d.mts,ts.map}",
@@ -84,7 +85,7 @@
     "main": "dist/client/main.js",
     "productName": "LocalChunk Client",
     "name": "localchunk-client",
-    "version": "1.2.6"
+    "version": "1.2.7"
   },
   "extraResources": [
     {
@@ -115,6 +116,7 @@
     "icon": "build/icon.png",
     "category": "Game",
     "executableName": "localchunk-client",
+    "executableArgs": [],
     "maintainer": "Adrien654",
     "synopsis": "LocalChunk Client — logiciel libre (GPL-3.0)",
     "description": "LocalChunk : héberger et rejoindre des serveurs Minecraft Java, en P2P, gratuitement."

@@ -63,10 +63,14 @@ export interface ServerConfig {
   hybridTest?: HybridTestResult | null;
   /** Empreinte du fichier lancé (jar ou fichier d'arguments), vérifiée à chaque démarrage. */
   launchSha256?: string;
-  /** empreinte des bibliothèques citées par le fichier d'arguments (Fabric/Forge/NeoForge). */
+  /** Ancienne empreinte globale des bibliothèques (1.2.6 et avant), remplacée par launchDeps. */
   libsSha256?: string;
+  /** Empreintes des autres fichiers chargés au lancement : bibliothèques et server.jar de Fabric. */
+  launchDeps?: Record<string, string>;
   /** Empreintes des mods/plugins après le dernier changement fait par l'app. */
   contentSnapshot?: Record<string, string>;
+  /** Référence d'un mod/plugin au moment où il a été désactivé ('' = il n'était pas accepté). */
+  disabledRefs?: Record<string, string>;
   /** Opérateurs connus (ajoutés par l'app ou acceptés par l'utilisateur). */
   knownOps?: string[];
   /** Joueurs à ajouter à la whitelist au prochain démarrage. */
@@ -99,6 +103,11 @@ export interface ServerView extends ServerConfig {
   whitelist: boolean;
   players: string[];
   orphanPid: number | null;
+  /**
+   * Mode réseau changé pendant que le serveur tourne (Minecraft ne lit son adresse d'écoute qu'au démarrage) :
+   * 'lan-open' = encore ouvert au réseau local, 'lan-closed' = pas encore ouvert, null = mode appliqué.
+   */
+  networkPending: 'lan-open' | 'lan-closed' | null;
 }
 
 export interface VersionOption {
@@ -437,6 +446,7 @@ export interface HybridInfo {
   jar: string;
   previousLaunch: LaunchSpec | null;
   previousSha?: string | null;
+  previousDeps?: Record<string, string>;
 }
 
 export interface HybridTestResult {
@@ -454,6 +464,8 @@ export interface SecurityAlert {
   at: string;
   message: string;
   detail: string[];
+  /** Fichiers concernés et leur empreinte au moment de l'alerte : « accepter » ne vaut que pour eux. */
+  files?: Record<string, string>;
 }
 
 // ---------------------------------------------------------------------------

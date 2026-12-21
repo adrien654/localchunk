@@ -84,7 +84,7 @@ export function ServerPanel(props: Props) {
             <h2 style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.name}</h2>
             <span className={`badge ${s.status === 'running' ? 'on' : s.status === 'crashed' ? 'warn' : ''}`}>{statusLabel(s.status)}</span>
           </div>
-          <div className="meta">{tj('{0} {1}{2}, Java {3}, {4} Go de RAM, port {5}, {6}.{7}', SERVER_TYPE_INFO[s.type].label, s.mcVersion, s.loaderVersion ? ` (${s.loaderVersion})` : '', s.javaMajor, s.ramMb / 1024, s.port, NETWORK_LABEL[s.network], s.status === 'running' ? (s.players.length ? t(' Connectés : {0}.', s.players.join(', ')) : t(' Personne de connecté.')) : '')}</div>
+          <div className="meta">{tj('{0} {1}{2}, Java {3}, {4} Go de RAM, port {5}, {6}.{7}', SERVER_TYPE_INFO[s.type].label, s.mcVersion, s.loaderVersion ? ` (${s.loaderVersion})` : '', s.javaMajor, s.ramMb / 1024, s.port, NETWORK_LABEL[s.networkPending === 'lan-open' ? 'lan' : s.network], s.status === 'running' ? (s.players.length ? t(' Connectés : {0}.', s.players.join(', ')) : t(' Personne de connecté.')) : '')}</div>
         </div>
         <button className="primary" disabled={running || busy || !!s.orphanPid} onClick={() => void start()}>{t('Démarrer')}</button>
         <button disabled={!running || s.status === 'stopping'} onClick={act('server:stop')}>{t('Arrêter')}</button>
@@ -241,6 +241,11 @@ function OverviewTab({ server: s, info, playit, metrics, notify, notifyError }: 
             <option value="localhost">{t('Ce PC uniquement')}</option>
             <option value="playit" disabled={!info?.settings.playitEnabled}>{tj('Local + playit.gg (amis hors de mon Wi-Fi){0}', info?.settings.playitEnabled ? '' : t(' (à activer dans les Paramètres)'))}</option>
           </select>
+          {s.networkPending && (
+            <div className="alert warn" style={{ marginTop: 8 }}>
+              {s.networkPending === 'lan-open' ? t('Toujours accessible depuis ton réseau local : ce serveur a démarré en mode Wi-Fi local. Redémarre-le pour appliquer le nouveau mode.') : t('Redémarre le serveur pour appliquer les changements.')}
+            </div>
+          )}
           <label>{t('Adresse à donner aux joueurs')}</label>
           {addrs.map((a) => (
             <div key={a.value} className="row" style={{ marginBottom: 6 }}>
@@ -313,7 +318,7 @@ function OverviewTab({ server: s, info, playit, metrics, notify, notifyError }: 
         >
           <p>{t('Tout joueur qui connaît l\'adresse du serveur pourra entrer et modifier ton monde.')}</p>
           <p className="muted">
-            {s.network === 'localhost' ? t('Le serveur est accessible uniquement depuis ce PC : le risque est très faible.') : t('Le serveur est accessible depuis ton Wi-Fi : le risque reste limité aux appareils de ton réseau.')}
+            {s.network === 'localhost' && s.networkPending !== 'lan-open' ? t('Le serveur est accessible uniquement depuis ce PC : le risque est très faible.') : t('Le serveur est accessible depuis ton Wi-Fi : le risque reste limité aux appareils de ton réseau.')}
           </p>
         </Confirm>
       )}
