@@ -74,13 +74,16 @@ export function isRtl(): boolean {
   return current === 'ar';
 }
 
+// Le texte français du code sert de clé ; DICT.fr contient seulement les phrases à la forme polie (vouvoiement).
 function lookup(key: string): string {
-  if (current === 'fr') return key;
   return DICT[current]?.[key] ?? key;
 }
 
+/** Comme React : un argument absent ou false (« condition && texte ») n'affiche rien. */
+const text = (a: unknown): string => (a === undefined || a === null || typeof a === 'boolean' ? '' : String(a));
+
 function format(s: string, args: readonly unknown[]): string {
-  return s.replace(/\{\{|\}\}|\{(\d+)\}/g, (m, i?: string) => (m === '{{' ? '{' : m === '}}' ? '}' : String(args[Number(i)] ?? '')));
+  return s.replace(/\{\{|\}\}|\{(\d+)\}/g, (m, i?: string) => (m === '{{' ? '{' : m === '}}' ? '}' : text(args[Number(i)])));
 }
 
 /** Texte traduit ; {0}, {1}… sont remplacés par les arguments, {{ et }} donnent { et }. */

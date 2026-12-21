@@ -161,7 +161,7 @@ export function ContentTab({ server: s, notify, notifyError, kind }: TabProps & 
             doSearch(query, 0);
           }}
         >
-          <input className="grow" value={query} maxLength={100} onChange={(e) => setQuery(e.target.value)} placeholder={`Rechercher un ${word}…`} />
+          <input className="grow" value={query} maxLength={100} onChange={(e) => setQuery(e.target.value)} placeholder={tx('Rechercher un {0}…', word)} />
           <button className="primary">{tx('Rechercher')}</button>
         </form>
         {searchError && <div className="alert error" style={{ marginTop: 8 }}>{searchError}</div>}
@@ -188,7 +188,7 @@ export function ContentTab({ server: s, notify, notifyError, kind }: TabProps & 
 
       {plan && (
         <Modal
-          title={`Installer ${plan.main.title} ?`}
+          title={tx('Installer {0} ?', plan.main.title)}
           confirm={tx('Installer')}
           danger={plan.main.versionType !== 'release'}
           disabled={plan.missingDeps.length > 0 || plan.conflicts.length > 0}
@@ -225,7 +225,7 @@ export function ContentTab({ server: s, notify, notifyError, kind }: TabProps & 
       )}
       {confirmRemove && (
         <Modal
-          title={`Retirer ${confirmRemove.title ?? confirmRemove.file} ?`}
+          title={tx('Retirer {0} ?', confirmRemove.title ?? confirmRemove.file)}
           confirm={tx('Retirer')}
           danger
           onCancel={() => setConfirmRemove(null)}
@@ -381,7 +381,7 @@ export function AntiCheatTab({ server: s, notify, notifyError }: TabProps) {
       <div className="card">
         <div className="row">
           <h3 className="grow" style={{ margin: 0 }}>{tx('Anti-xray (intégré à Paper)')}</h3>
-          <Status ok={st.xray.active} pending={st.xray.pendingRestart} label={`Actif (vérifié), mode ${xrayMode}`} />
+          <Status ok={st.xray.active} pending={st.xray.pendingRestart} label={tx('Actif (vérifié), mode {0}', xrayMode)} />
         </div>
         {st.xray.needsFirstStart ? (
           <div className="alert info small">{tx('Démarre le serveur une première fois (puis arrête-le) : Paper crée alors les fichiers de configuration du monde.')}</div>
@@ -452,8 +452,8 @@ export function AntiCheatTab({ server: s, notify, notifyError }: TabProps) {
                   <td>{a.check}</td>
                   <td className="act">
                     <div className="row">
-                      <button disabled={busy || s.status !== 'running'} onClick={() => void run(() => call('players:action', { id: s.id, action: 'kick', name: a.player, reason: `Triche suspectée (${a.check})` }), tx('{0} expulsé.', a.player))}>{tx('Kick')}</button>
-                      <button className="danger" disabled={busy || s.status !== 'running'} onClick={() => void run(() => call('players:action', { id: s.id, action: 'ban', name: a.player, reason: `Triche (${a.check})` }), `${a.player} banni.`)}>{tx('Ban')}</button>
+                      <button disabled={busy || s.status !== 'running'} onClick={() => void run(() => call('players:action', { id: s.id, action: 'kick', name: a.player, reason: tx('Triche suspectée ({0})', a.check) }), tx('{0} expulsé.', a.player))}>{tx('Kick')}</button>
+                      <button className="danger" disabled={busy || s.status !== 'running'} onClick={() => void run(() => call('players:action', { id: s.id, action: 'ban', name: a.player, reason: tx('Triche ({0})', a.check) }), tx('{0} banni.', a.player))}>{tx('Ban')}</button>
                     </div>
                   </td>
                 </tr>
@@ -508,7 +508,7 @@ export function AntiCheatTab({ server: s, notify, notifyError }: TabProps) {
       )}
       {confirmRollback && (
         <Modal
-          title={`Annuler les modifications de ${coUser} ?`}
+          title={tx('Annuler les modifications de {0} ?', coUser)}
           confirm={tx('Annuler ses modifications')}
           danger
           onCancel={() => setConfirmRollback(false)}
@@ -603,7 +603,7 @@ export function DeploymentsCard({ server: s, notify, notifyError }: TabProps) {
                   <div className="row">
                     <button className="ghost" onClick={() => setNoteEdit({ id: d.id, note: d.note })}>{tx('Note')}</button>
                     {d.before && d.status !== 'rolled-back' && (
-                      <button disabled={busy || !stopped} title={stopped ? '' : 'Arrête le serveur'} onClick={() => setConfirm(d)}>{tx('Revenir avant')}</button>
+                      <button disabled={busy || !stopped} title={stopped ? '' : tx('Arrête le serveur')} onClick={() => setConfirm(d)}>{tx('Revenir avant')}</button>
                     )}
                   </div>
                 </td>
@@ -771,7 +771,7 @@ export function VersionCard({ server: s, notify, notifyError }: TabProps) {
           {newer.map((v) => (
             <option key={v.id} value={v.id}>
               {v.id}
-              {v.id === s.mcVersion ? ' (actuelle)' : ''}
+              {v.id === s.mcVersion ? tx(' (actuelle)') : ''}
             </option>
           ))}
         </select>
@@ -782,7 +782,7 @@ export function VersionCard({ server: s, notify, notifyError }: TabProps) {
       <div className="muted small" style={{ marginTop: 6 }}>{tj('Impossible de revenir à une version plus ancienne. {0}', (s.type === 'fabric' || s.type === 'forge' || s.type === 'neoforge' || s.type === 'paper' || s.type === 'purpur') && tx('Vérifie que tes mods/plugins existent pour la nouvelle version.'))}</div>
       {confirm && (
         <Modal
-          title={`Passer en ${SERVER_TYPE_INFO[s.type].label} ${mc} ?`}
+          title={tx('Passer en {0} {1} ?', SERVER_TYPE_INFO[s.type].label, mc)}
           confirm={tx('Changer de version')}
           onCancel={() => setConfirm(false)}
           onConfirm={() => {
@@ -858,7 +858,7 @@ export function HybridTab(props: TabProps) {
                 {o.available && (
                   <>
                     <button disabled={busy || !stopped} onClick={() => setWarn(o)}>{tx('Tester sur une copie')}</button>
-                    <button className="primary" disabled={busy || !stopped || !tested || !t!.ok} title={tested && t!.ok ? '' : 'Teste d\'abord sur une copie'} onClick={() => void run(() => call('hybrid:apply', { id: s.id, key: o.key }), tx('Plugins activés. Démarre le serveur.'))}>{tx('Activer')}</button>
+                    <button className="primary" disabled={busy || !stopped || !tested || !t!.ok} title={tested && t!.ok ? '' : tx('Teste d\'abord sur une copie')} onClick={() => void run(() => call('hybrid:apply', { id: s.id, key: o.key }), tx('Plugins activés. Démarre le serveur.'))}>{tx('Activer')}</button>
                   </>
                 )}
               </div>
@@ -874,7 +874,7 @@ export function HybridTab(props: TabProps) {
         })}
       {warn && (
         <Modal
-          title={`Tester ${warn.label} ?`}
+          title={tx('Tester {0} ?', warn.label)}
           confirm={tx('Lancer le test')}
           onCancel={() => setWarn(null)}
           onConfirm={() => {

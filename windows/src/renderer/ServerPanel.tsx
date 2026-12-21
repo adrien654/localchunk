@@ -296,7 +296,7 @@ function OverviewTab({ server: s, info, playit, metrics, notify, notifyError }: 
           <LineChart label={t('CPU utilisé par ce serveur (% du PC)')} unit="%" max={100} color="#6fb3a0" points={points.map((p) => ({ t: p.t, v: p.cpu }))} />
         </div>
         <div className="card">
-          <LineChart label={`RAM utilisée par ce serveur (sur ${s.ramMb / 1024} Go attribués)`} unit={t('Go')} max={Math.max(1, Math.ceil((s.ramMb / 1024) * 1.15))} color="#d8b25a" points={points.map((p) => ({ t: p.t, v: p.ram }))} valueText={points.length && points[points.length - 1]!.ram !== null ? `${points[points.length - 1]!.ram!.toFixed(1)} Go` : '—'} />
+          <LineChart label={t('RAM utilisée par ce serveur (sur {0} Go attribués)', s.ramMb / 1024)} unit={t('Go')} max={Math.max(1, Math.ceil((s.ramMb / 1024) * 1.15))} color="#d8b25a" points={points.map((p) => ({ t: p.t, v: p.ram }))} valueText={points.length && points[points.length - 1]!.ram !== null ? `${points[points.length - 1]!.ram!.toFixed(1)} ${t('Go')}` : '—'} />
         </div>
       </div>
 
@@ -484,7 +484,7 @@ function ConsoleTab({ server: s, logs: liveLogs, notifyError }: Props) {
             pastIdx.current = n;
             setCmd(n === -1 ? '' : past.current[n]!);
           }}
-          placeholder={s.status === 'running' ? 'Commande (ex : list, whitelist add Pseudo, say Bonjour) (↑ et ↓ : commandes précédentes)' : 'Le serveur est éteint'}
+          placeholder={s.status === 'running' ? t('Commande (ex : list, whitelist add Pseudo, say Bonjour) (↑ et ↓ : commandes précédentes)') : t('Le serveur est éteint')}
           disabled={s.status !== 'running' && s.status !== 'starting'}
         />
         <button className="primary" disabled={s.status !== 'running' && s.status !== 'starting'}>{t('Envoyer')}</button>
@@ -611,8 +611,8 @@ function BackupsTab({ server: s, notify, notifyError }: Props) {
                           {c === 'running' ? t('Vérification…') : t('Vérifier')}
                         </button>
                         <button onClick={() => void run(() => call('backups:update', { id: s.id, backupId: b.id, note: b.note, pinned: !b.pinned }))}>{b.pinned ? t('Désépingler') : t('Épingler')}</button>
-                        <button disabled={!stopped || busy} title={stopped ? '' : 'Arrête le serveur pour restaurer'} onClick={() => { setParts((b.scope ?? 'full') === 'configs' ? { world: false, mods: false, configs: true } : { world: true, mods: true, configs: true }); setRestoreTarget(b); }}>{t('Restaurer')}</button>
-                        <button className="danger" disabled={b.pinned || busy} title={b.pinned ? 'Désépingle-le d\'abord' : ''} onClick={() => setDeleteTarget(b)}>{t('Supprimer')}</button>
+                        <button disabled={!stopped || busy} title={stopped ? '' : t('Arrête le serveur pour restaurer')} onClick={() => { setParts((b.scope ?? 'full') === 'configs' ? { world: false, mods: false, configs: true } : { world: true, mods: true, configs: true }); setRestoreTarget(b); }}>{t('Restaurer')}</button>
+                        <button className="danger" disabled={b.pinned || busy} title={b.pinned ? t('Désépingle-le d\'abord') : ''} onClick={() => setDeleteTarget(b)}>{t('Supprimer')}</button>
                       </div>
                     </td>
                   </tr>
@@ -732,7 +732,7 @@ function ManageTab({ server: s, info, notify, notifyError, onSelect }: Props) {
           <input className="grow" value={dupName} maxLength={40} onChange={(e) => setDupName(e.target.value)} />
           <button
             disabled={busy || !stopped || !dupName.trim()}
-            title={stopped ? '' : 'Arrête le serveur pour le dupliquer'}
+            title={stopped ? '' : t('Arrête le serveur pour le dupliquer')}
             onClick={() =>
               void run(async () => {
                 const c = await call<ServerView>('servers:duplicate', { id: s.id, name: dupName.trim() });
@@ -770,7 +770,7 @@ function ManageTab({ server: s, info, notify, notifyError, onSelect }: Props) {
       <div className="card" style={{ borderColor: '#5a2420' }}>
         <h3>{t('Supprimer le serveur')}</h3>
         <p className="muted small">{t('Un backup complet est fait juste avant (et épinglé), puis le dossier part dans la corbeille de Windows. Les backups existants sont conservés.')}</p>
-        <button className="danger" disabled={busy || !stopped} title={stopped ? '' : 'Arrête le serveur pour le supprimer'} onClick={() => setDeleting(true)}>{t('Supprimer…')}</button>
+        <button className="danger" disabled={busy || !stopped} title={stopped ? '' : t('Arrête le serveur pour le supprimer')} onClick={() => setDeleting(true)}>{t('Supprimer…')}</button>
       </div>
 
       {packWarn && (
@@ -794,7 +794,7 @@ function ManageTab({ server: s, info, notify, notifyError, onSelect }: Props) {
       )}
       {deleting && (
         <Confirm
-          title={`Supprimer « ${s.name} » ?`}
+          title={t('Supprimer « {0} » ?', s.name)}
           confirmLabel={t('Faire le backup puis supprimer')}
           danger
           disabled={confirmName !== s.name || busy}
@@ -819,7 +819,7 @@ function ManageTab({ server: s, info, notify, notifyError, onSelect }: Props) {
 function BackupAge({ server: s, notify, notifyError }: { server: ServerView; notify: Notify; notifyError: NotifyError }) {
   const [busy, setBusy] = useState(false);
   const days = s.lastBackupAt ? (Date.now() - Date.parse(s.lastBackupAt)) / 86_400_000 : null;
-  const label = days === null ? 'jamais' : days < 1 ? "aujourd'hui" : t('il y a {0} jour(s)', Math.floor(days));
+  const label = days === null ? t('jamais') : days < 1 ? t('aujourd\'hui') : t('il y a {0} jour(s)', Math.floor(days));
   const old = days === null || days > 7;
   return (
     <div className="small" style={{ marginTop: 10, color: old ? 'var(--warn)' : undefined }}>{t('Dernier backup :')}{' '}<b>{label}</b>

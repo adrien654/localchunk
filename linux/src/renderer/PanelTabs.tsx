@@ -56,15 +56,15 @@ export function PlayersTab({ server: s, notify, notifyError }: TabProps) {
         <div className="row" style={{ marginTop: 10, flexWrap: 'wrap' }}>
           <button className="primary" disabled={!valid || busy} onClick={() => void act('whitelist-add', name, running ? t('{0} ajouté à la whitelist.', name) : t('{0} sera ajouté à la whitelist au prochain démarrage.', name))}>{t('Ajouter à la whitelist')}</button>
           <button disabled={!valid || busy || !running} onClick={() => void act('kick', name, t('{0} expulsé.', name))}>{t('Expulser (kick)')}</button>
-          <button className="danger" disabled={!valid || busy || !running} onClick={() => void act('ban', name, `${name} banni.`)}>{t('Bannir')}</button>
+          <button className="danger" disabled={!valid || busy || !running} onClick={() => void act('ban', name, t('{0} banni.', name))}>{t('Bannir')}</button>
           <button disabled={!valid || busy || !running} onClick={() => setConfirmOp(name)}>{t('Rendre opérateur…')}</button>
         </div>
       </div>
 
       <div className="grid2">
-        <PlayerList title={`Connectés (${lists?.online.length ?? 0})`} names={lists?.online ?? []} empty={running ? 'Personne pour l\'instant.' : 'Serveur éteint.'} actions={(n) => [{ label: t('Kick'), disabled: busy, run: () => void act('kick', n, t('{0} expulsé.', n)) }]} />
-        <PlayerList title={`Whitelist (${lists?.whitelist.length ?? 0})${(s.pendingWhitelist ?? []).length ? ` + ${s.pendingWhitelist!.length} en attente` : ''}`} names={[...(lists?.whitelist ?? []), ...(s.pendingWhitelist ?? []).map((p) => t('{0} (au prochain démarrage)', p))]} empty={s.whitelist ? 'Vide : personne ne peut entrer.' : 'Vide (whitelist désactivée).'} actions={(n) => [{ label: t('Retirer'), disabled: busy, run: () => { const p = n.replace(/ \(au prochain démarrage\)$/, ''); void act('whitelist-remove', p, t('{0} retiré de la whitelist.', p)); } }]} />
-        <PlayerList title={`Opérateurs (${lists?.ops.length ?? 0})`} names={lists?.ops ?? []} empty={t('Personne (recommandé).')} actions={(n) => [{ label: t('Retirer'), disabled: busy, run: () => void act('deop', n, t('{0} n\'est plus opérateur.', n)) }]} />
+        <PlayerList title={t('Connectés ({0})', lists?.online.length ?? 0)} names={lists?.online ?? []} empty={running ? t('Personne pour l\'instant.') : t('Serveur éteint.')} actions={(n) => [{ label: t('Kick'), disabled: busy, run: () => void act('kick', n, t('{0} expulsé.', n)) }]} />
+        <PlayerList title={`Whitelist (${lists?.whitelist.length ?? 0})${(s.pendingWhitelist ?? []).length ? t(' + {0} en attente', s.pendingWhitelist!.length) : ''}`} names={[...(lists?.whitelist ?? []), ...(s.pendingWhitelist ?? []).map((p) => t('{0} (au prochain démarrage)', p))]} empty={s.whitelist ? t('Vide : personne ne peut entrer.') : t('Vide (whitelist désactivée).')} actions={(n) => [{ label: t('Retirer'), disabled: busy, run: () => { const p = n.replace(/ \(au prochain démarrage\)$/, ''); void act('whitelist-remove', p, t('{0} retiré de la whitelist.', p)); } }]} />
+        <PlayerList title={t('Opérateurs ({0})', lists?.ops.length ?? 0)} names={lists?.ops ?? []} empty={t('Personne (recommandé).')} actions={(n) => [{ label: t('Retirer'), disabled: busy, run: () => void act('deop', n, t('{0} n\'est plus opérateur.', n)) }]} />
         <div className="card">
           <h3>{tj('Bannis ({0})', lists?.banned.length ?? 0)}</h3>
           {lists && lists.banned.length === 0 && <div className="muted small">{t('Personne.')}</div>}

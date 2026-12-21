@@ -126,7 +126,7 @@ export function App() {
                 <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.name}</div>
                 <div className="sub">
                   {SERVER_TYPE_INFO[s.type].label} {s.mcVersion}, {statusLabel(s.status).toLowerCase()}
-                  {s.status === 'running' && s.players.length > 0 ? `, ${s.players.length} joueur(s)` : ''}
+                  {s.status === 'running' && s.players.length > 0 ? t(', {0} joueur(s)', s.players.length) : ''}
                 </div>
               </div>
             </div>
