@@ -95,6 +95,8 @@ export const INVOKE_CHANNELS = [
   'ac:installAlt',
   'security:resolve',
   'settings:setNotifications',
+  'presence:get',
+  'presence:set',
 ] as const;
 
 export type InvokeChannel = (typeof INVOKE_CHANNELS)[number];

@@ -97,6 +97,8 @@ const INVOKE = new Set<string>([
   'ac:installAlt',
   'security:resolve',
   'settings:setNotifications',
+  'presence:get',
+  'presence:set',
 ]);
 
 const EVENTS = new Set<string>(['servers:changed', 'server:lines', 'server:progress', 'app:shutdown', 'metrics:sample', 'playit:changed', 'anticheat:alert', 'p2p:changed', 'update:changed']);

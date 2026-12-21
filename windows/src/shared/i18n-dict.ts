@@ -1344,7 +1344,9 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Arrête le serveur pour le supprimer": "Stop the server to delete it",
   "Supprimer « {0} » ?": "Delete “{0}”?",
   "jamais": "never",
-  "aujourd'hui": "today"
+  "aujourd'hui": "today",
+  "Afficher LocalChunk sur mon profil Discord": "Show LocalChunk on my Discord profile",
+  "Affiche seulement le nom LocalChunk, le logo et le temps écoulé. Le nom des serveurs, les codes et les joueurs ne sont jamais montrés.": "Only shows the name LocalChunk, the logo and the elapsed time. Server names, codes and players are never shown."
  },
  "es": {
   "LocalChunk Client": "LocalChunk Client",
@@ -2689,7 +2691,9 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Arrête le serveur pour le supprimer": "Detén el servidor para eliminarlo",
   "Supprimer « {0} » ?": "¿Eliminar «{0}»?",
   "jamais": "nunca",
-  "aujourd'hui": "hoy"
+  "aujourd'hui": "hoy",
+  "Afficher LocalChunk sur mon profil Discord": "Mostrar LocalChunk en mi perfil de Discord",
+  "Affiche seulement le nom LocalChunk, le logo et le temps écoulé. Le nom des serveurs, les codes et les joueurs ne sont jamais montrés.": "Solo muestra el nombre LocalChunk, el logo y el tiempo transcurrido. Los nombres de servidores, los códigos y los jugadores nunca se muestran."
  },
  "de": {
   "LocalChunk Client": "LocalChunk Client",
@@ -4034,7 +4038,9 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Arrête le serveur pour le supprimer": "Stoppe den Server zum Löschen",
   "Supprimer « {0} » ?": "„{0}“ löschen?",
   "jamais": "nie",
-  "aujourd'hui": "heute"
+  "aujourd'hui": "heute",
+  "Afficher LocalChunk sur mon profil Discord": "LocalChunk in meinem Discord-Profil anzeigen",
+  "Affiche seulement le nom LocalChunk, le logo et le temps écoulé. Le nom des serveurs, les codes et les joueurs ne sont jamais montrés.": "Zeigt nur den Namen LocalChunk, das Logo und die verstrichene Zeit. Servernamen, Codes und Spieler werden nie angezeigt."
  },
  "it": {
   "LocalChunk Client": "LocalChunk Client",
@@ -5379,7 +5385,9 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Arrête le serveur pour le supprimer": "Ferma il server per eliminarlo",
   "Supprimer « {0} » ?": "Eliminare «{0}»?",
   "jamais": "mai",
-  "aujourd'hui": "oggi"
+  "aujourd'hui": "oggi",
+  "Afficher LocalChunk sur mon profil Discord": "Mostra LocalChunk sul mio profilo Discord",
+  "Affiche seulement le nom LocalChunk, le logo et le temps écoulé. Le nom des serveurs, les codes et les joueurs ne sont jamais montrés.": "Mostra solo il nome LocalChunk, il logo e il tempo trascorso. Nomi dei server, codici e giocatori non vengono mai mostrati."
  },
  "pl": {
   "LocalChunk Client": "LocalChunk Client",
@@ -6724,7 +6732,9 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Arrête le serveur pour le supprimer": "Zatrzymaj serwer, aby go usunąć",
   "Supprimer « {0} » ?": "Usunąć „{0}”?",
   "jamais": "nigdy",
-  "aujourd'hui": "dzisiaj"
+  "aujourd'hui": "dzisiaj",
+  "Afficher LocalChunk sur mon profil Discord": "Pokazuj LocalChunk na moim profilu Discord",
+  "Affiche seulement le nom LocalChunk, le logo et le temps écoulé. Le nom des serveurs, les codes et les joueurs ne sont jamais montrés.": "Pokazuje tylko nazwę LocalChunk, logo i czas. Nazwy serwerów, kody i gracze nigdy nie są pokazywani."
  },
  "ru": {
   "LocalChunk Client": "LocalChunk Client",
@@ -8069,7 +8079,9 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Arrête le serveur pour le supprimer": "Останови сервер, чтобы удалить",
   "Supprimer « {0} » ?": "Удалить «{0}»?",
   "jamais": "никогда",
-  "aujourd'hui": "сегодня"
+  "aujourd'hui": "сегодня",
+  "Afficher LocalChunk sur mon profil Discord": "Показывать LocalChunk в моём профиле Discord",
+  "Affiche seulement le nom LocalChunk, le logo et le temps écoulé. Le nom des serveurs, les codes et les joueurs ne sont jamais montrés.": "Показывает только название LocalChunk, логотип и прошедшее время. Названия серверов, коды и игроки никогда не показываются."
  },
  "tr": {
   "LocalChunk Client": "LocalChunk Client",
@@ -9414,7 +9426,9 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Arrête le serveur pour le supprimer": "Silmek için sunucuyu durdur",
   "Supprimer « {0} » ?": "“{0}” silinsin mi?",
   "jamais": "hiç",
-  "aujourd'hui": "bugün"
+  "aujourd'hui": "bugün",
+  "Afficher LocalChunk sur mon profil Discord": "LocalChunk’ı Discord profilimde göster",
+  "Affiche seulement le nom LocalChunk, le logo et le temps écoulé. Le nom des serveurs, les codes et les joueurs ne sont jamais montrés.": "Yalnızca LocalChunk adını, logoyu ve geçen süreyi gösterir. Sunucu adları, kodlar ve oyuncular asla gösterilmez."
  },
  "zh": {
   "LocalChunk Client": "LocalChunk 客户端",
@@ -10759,7 +10773,9 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Arrête le serveur pour le supprimer": "停止服务器后才能删除",
   "Supprimer « {0} » ?": "删除“{0}”？",
   "jamais": "从未",
-  "aujourd'hui": "今天"
+  "aujourd'hui": "今天",
+  "Afficher LocalChunk sur mon profil Discord": "在我的 Discord 个人资料上显示 LocalChunk",
+  "Affiche seulement le nom LocalChunk, le logo et le temps écoulé. Le nom des serveurs, les codes et les joueurs ne sont jamais montrés.": "仅显示 LocalChunk 名称、图标和已用时间。绝不会显示服务器名称、代码或玩家。"
  },
  "ja": {
   "LocalChunk Client": "LocalChunk Client",
@@ -12104,7 +12120,9 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Arrête le serveur pour le supprimer": "削除するにはサーバーを停止してください",
   "Supprimer « {0} » ?": "「{0}」を削除しますか？",
   "jamais": "なし",
-  "aujourd'hui": "今日"
+  "aujourd'hui": "今日",
+  "Afficher LocalChunk sur mon profil Discord": "Discord のプロフィールに LocalChunk を表示",
+  "Affiche seulement le nom LocalChunk, le logo et le temps écoulé. Le nom des serveurs, les codes et les joueurs ne sont jamais montrés.": "LocalChunk の名前、ロゴ、経過時間だけを表示します。サーバー名、コード、プレイヤーは表示されません。"
  },
  "ko": {
   "LocalChunk Client": "LocalChunk Client",
@@ -13449,7 +13467,9 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Arrête le serveur pour le supprimer": "삭제하려면 서버를 중지하세요",
   "Supprimer « {0} » ?": "“{0}”을(를) 삭제할까요?",
   "jamais": "없음",
-  "aujourd'hui": "오늘"
+  "aujourd'hui": "오늘",
+  "Afficher LocalChunk sur mon profil Discord": "내 Discord 프로필에 LocalChunk 표시",
+  "Affiche seulement le nom LocalChunk, le logo et le temps écoulé. Le nom des serveurs, les codes et les joueurs ne sont jamais montrés.": "LocalChunk 이름, 로고, 경과 시간만 표시합니다. 서버 이름, 코드, 플레이어는 절대 표시하지 않습니다."
  },
  "hi": {
   "LocalChunk Client": "LocalChunk Client",
@@ -14794,7 +14814,9 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Arrête le serveur pour le supprimer": "हटाने के लिए सर्वर बंद करें",
   "Supprimer « {0} » ?": "“{0}” हटाएँ?",
   "jamais": "कभी नहीं",
-  "aujourd'hui": "आज"
+  "aujourd'hui": "आज",
+  "Afficher LocalChunk sur mon profil Discord": "मेरी Discord प्रोफ़ाइल पर LocalChunk दिखाएँ",
+  "Affiche seulement le nom LocalChunk, le logo et le temps écoulé. Le nom des serveurs, les codes et les joueurs ne sont jamais montrés.": "केवल LocalChunk नाम, लोगो और बीता समय दिखाता है। सर्वर के नाम, कोड और खिलाड़ी कभी नहीं दिखाए जाते।"
  },
  "ar": {
   "LocalChunk Client": "LocalChunk Client",
@@ -16139,7 +16161,9 @@ export const DICT: Partial<Record<string, Record<string, string>>> = {
   "Arrête le serveur pour le supprimer": "أوقف الخادم لحذفه",
   "Supprimer « {0} » ?": "حذف «{0}»؟",
   "jamais": "أبدًا",
-  "aujourd'hui": "اليوم"
+  "aujourd'hui": "اليوم",
+  "Afficher LocalChunk sur mon profil Discord": "إظهار LocalChunk في ملفي على Discord",
+  "Affiche seulement le nom LocalChunk, le logo et le temps écoulé. Le nom des serveurs, les codes et les joueurs ne sont jamais montrés.": "يعرض فقط اسم LocalChunk والشعار والوقت المنقضي. لا تُعرض أبدًا أسماء الخوادم أو الرموز أو اللاعبون."
  },
  "fr": {
   "Réessaie.": "Réessayez.",

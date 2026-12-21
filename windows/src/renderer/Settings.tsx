@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { AppInfo, PlayitView } from '../shared/types';
 import { call } from './api';
 import { AboutCard } from './AboutCard';
@@ -87,6 +87,8 @@ export function Settings(props: { info: AppInfo; playit: PlayitView | null; onCh
             <b>{tx('Notifications Windows')}</b>
           </label>
         </div>
+
+        <PresenceCard notifyError={props.notifyError} />
 
         <div className="card">
           <h3>{tx('Rétention des backups')}</h3>
@@ -237,5 +239,21 @@ function PlayitCard({ playit: p, busy, run }: { playit: PlayitView | null; busy:
         </div>
       )}
     </>
+  );
+}
+
+/** Activité Discord du profil : préférence de ce PC. */
+function PresenceCard({ notifyError }: { notifyError: NotifyError }) {
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => void call<{ on: boolean }>('presence:get').then((r) => setOn(r.on), () => undefined), []);
+  if (on === null) return null;
+  return (
+    <div className="card">
+      <label className="switch">
+        <input type="checkbox" checked={on} onChange={(e) => void call<{ on: boolean }>('presence:set', { on: e.target.checked }).then((r) => setOn(r.on), notifyError)} />
+        <b>{tx('Afficher LocalChunk sur mon profil Discord')}</b>
+      </label>
+      <div className="muted small">{tx('Affiche seulement le nom LocalChunk, le logo et le temps écoulé. Le nom des serveurs, les codes et les joueurs ne sont jamais montrés.')}</div>
+    </div>
   );
 }

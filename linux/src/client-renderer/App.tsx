@@ -80,6 +80,7 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [linkFrom, setLinkFrom] = useState<string | null>(null);
   const [upd, setUpd] = useState<UpdateView | null>(null);
+  const [presence, setPresence] = useState<boolean | null>(null);
 
   const applyInvite = (inv: Invite | null) => {
     if (!inv) return;
@@ -96,6 +97,7 @@ export function App() {
     });
     const off1 = api.on('client:changed', (v) => setView(v as GuestView));
     const off2 = api.on('client:invite', (i) => applyInvite(i as Invite));
+    void call<{ on: boolean }>('presence:get').then((r) => setPresence(r.on), () => undefined);
     void call<UpdateView>('update:state').then(setUpd, () => undefined);
     const off3 = api.on('update:changed', (u) => setUpd(u as UpdateView));
     return () => {
@@ -195,6 +197,12 @@ export function App() {
             <label className="check" style={{ fontSize: 12, color: 'var(--ash)', margin: '6px 0 0' }}>
               <input type="checkbox" checked={upd.auto} onChange={(e) => void call('update:setAuto', { on: e.target.checked }).then(() => setUpd({ ...upd, auto: e.target.checked }))} />
               <span>{t('Mises à jour automatiques')}</span>
+            </label>
+          )}
+          {presence !== null && (
+            <label className="check" style={{ fontSize: 12, color: 'var(--ash)', margin: '6px 0 0' }}>
+              <input type="checkbox" checked={presence} onChange={(e) => void call<{ on: boolean }>('presence:set', { on: e.target.checked }).then((r) => setPresence(r.on), () => undefined)} />
+              <span>{t('Afficher LocalChunk sur mon profil Discord')}</span>
             </label>
           )}
         </div>

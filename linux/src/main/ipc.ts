@@ -8,6 +8,7 @@ import { UserError, describeForLog, toUserFacing } from './core/errors';
 import type { ServerManager } from './core/manager';
 import type { PlayitService } from './core/playit';
 import type { P2PService } from './p2p/service';
+import type { DiscordPresence } from './core/discordPresence';
 import type { Updater } from './update/updater';
 import { PROJECT_URL } from '../shared/project';
 import * as fsSync from 'node:fs';
@@ -102,6 +103,8 @@ const schemas = {
   'ac:installAlt': z.strictObject({ id, which: z.enum(['grim-fabric', 'ledger']) }),
   'security:resolve': z.strictObject({ id, alertId: z.string().regex(/^[a-f0-9]{8}$/), decision: z.enum(['trust', 'revert']) }),
   'settings:setNotifications': z.strictObject({ enabled: z.boolean() }),
+  'presence:get': z.undefined(),
+  'presence:set': z.strictObject({ on: z.boolean() }),
   'version:change': z.strictObject({ id, type: serverType, mc: version, loader: version.nullable() }),
   'ac:status': z.strictObject({ id }),
   'ac:xray': z.strictObject({ id, mode: z.union([z.literal(0), z.literal(1), z.literal(2)]) }),
@@ -149,7 +152,7 @@ type Payload<C extends InvokeChannel> = z.infer<(typeof schemas)[C]>;
 
 export function registerIpc(
   manager: ServerManager,
-  opts: { isTrustedSender: (e: IpcMainInvokeEvent) => boolean; appInfo: () => Promise<AppInfo>; log: (m: string) => void; metrics: () => unknown; window: () => BrowserWindow | null; playit: PlayitService; p2p: P2PService; ready: Promise<void>; updater: Updater; installUpdate: () => Promise<boolean>; setLang: (l: Lang) => void },
+  opts: { isTrustedSender: (e: IpcMainInvokeEvent) => boolean; appInfo: () => Promise<AppInfo>; log: (m: string) => void; metrics: () => unknown; window: () => BrowserWindow | null; playit: PlayitService; p2p: P2PService; ready: Promise<void>; updater: Updater; presence: DiscordPresence; installUpdate: () => Promise<boolean>; setLang: (l: Lang) => void },
 ): void {
   function handle<C extends InvokeChannel>(channel: C, fn: (p: Payload<C>) => Promise<unknown> | unknown): void {
     ipcMain.handle(channel, async (event, raw): Promise<IpcResult<unknown>> => {
@@ -339,6 +342,8 @@ export function registerIpc(
 
   handle('security:resolve', (p) => manager.resolveSecurityAlert(p.id, p.alertId, p.decision));
   handle('settings:setNotifications', (p) => manager.setNotifications(p.enabled));
+  handle('presence:get', () => ({ on: opts.presence.isOn() }));
+  handle('presence:set', (p) => opts.presence.setOn(p.on));
 
   // Garde-fou : chaque canal autorisé a bien un gestionnaire.
   for (const c of INVOKE_CHANNELS) if (!(c in schemas)) throw new Error(`canal sans schéma: ${c}`);

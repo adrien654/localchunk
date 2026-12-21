@@ -38,6 +38,7 @@ test('webhook : envoi sans mention possible, file limitée', async () => {
   const b = JSON.parse(sent[0]!);
   assert.deepEqual(b.allowed_mentions, { parse: [] });
   assert.equal(b.embeds[0].description, 'm0');
+  assert.equal(b.avatar_url, 'https://localchunk.com/apple-touch-icon.png');
 });
 
 test('webhook : test renvoie une erreur claire si le webhook a été supprimé', async () => {

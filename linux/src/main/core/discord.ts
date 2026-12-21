@@ -13,6 +13,8 @@ import { t } from '../../shared/i18n';
 
 const WEBHOOK_RE = /^https:\/\/(?:(?:ptb|canary)\.)?(?:discord\.com|discordapp\.com)\/api\/webhooks\/(\d{17,20})\/([A-Za-z0-9_-]{60,100})$/;
 const MAX_QUEUE = 20;
+/** Logo affiché à côté des messages (chargé par Discord, pas par l'application). */
+const AVATAR = 'https://localchunk.com/apple-touch-icon.png';
 const GAP_MS = 2100;
 
 export function isWebhookUrl(u: string): boolean {
@@ -71,7 +73,7 @@ export class DiscordNotifier {
     if (!isWebhookUrl(url)) return;
     if (this.queue.length >= MAX_QUEUE) return;
     const body = JSON.stringify({
-      username: 'LocalChunk',
+      username: 'LocalChunk', avatar_url: AVATAR,
       allowed_mentions: { parse: [] },
       embeds: [{ description: embed.description.slice(0, 2000), color: embed.color, footer: { text: footer.slice(0, 200) }, timestamp: new Date().toISOString() }],
     });
@@ -82,7 +84,7 @@ export class DiscordNotifier {
   /** Envoi immédiat (bouton « Tester ») : renvoie une erreur lisible si Discord refuse. */
   async test(url: string, text: string): Promise<void> {
     const v = assertWebhookUrl(url);
-    const body = JSON.stringify({ username: 'LocalChunk', allowed_mentions: { parse: [] }, content: text.slice(0, 2000) });
+    const body = JSON.stringify({ username: 'LocalChunk', avatar_url: AVATAR, allowed_mentions: { parse: [] }, content: text.slice(0, 2000) });
     let status: number;
     try {
       status = await this.sender(v, body);

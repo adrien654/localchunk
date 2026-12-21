@@ -8,6 +8,7 @@ import { MetricsSampler } from './core/metrics';
 import { backupAppConfigIfUpgraded } from './core/appConfig';
 import { PlayitService, type SecretBox } from './core/playit';
 import { P2PService } from './p2p/service';
+import { DiscordPresence } from './core/discordPresence';
 import { portableExePath, Updater } from './update/updater';
 import { UserError } from './core/errors';
 import { isElevated, RESERVED_RAM_MB, totalRamMb } from './core/system';
@@ -306,6 +307,7 @@ async function startApp(): Promise<void> {
   stopP2P = () => p2p.stopAll();
   updater = new Updater({ app: 'serveur', current: app.getVersion(), dataDir: paths.dataDir, log, portableExe: portableExePath() });
   const up = updater;
+  const presence = new DiscordPresence(paths.dataDir, log);
   up.on('changed', (v: unknown) => send('update:changed', v));
 
   // Démarrage rapide : la fenêtre se charge PENDANT l'initialisation. Toute requête de l'interface
@@ -343,6 +345,7 @@ async function startApp(): Promise<void> {
     p2p,
     ready,
     updater: up,
+    presence,
     installUpdate: async () => {
       if (!up.isReady()) return false;
       forceUpdate = true;
@@ -429,6 +432,8 @@ async function startApp(): Promise<void> {
   // Mesures CPU/RAM (script PowerShell) : lancées après l'affichage, pas pendant.
   setTimeout(() => metrics.start(), 1500);
   up.start();
+  presence.start();
+  app.on('will-quit', () => presence.stop());
   // Fermeture sans serveur allumé : la mise à jour prête est installée à ce moment-là.
   let updating = false;
   app.on('will-quit', (e) => {

@@ -11,6 +11,7 @@ import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
 import type { P2PGuest as GuestT, GuestView } from '../main/p2p/guest';
 import { cleanName, parseInvite, type Invite } from '../main/p2p/protocol';
+import { DiscordPresence } from '../main/core/discordPresence';
 import { portableExePath, Updater } from '../main/update/updater';
 import { COPYRIGHT, MOJANG_DISCLAIMER, PROJECT_URL, LICENSE_NAME } from '../shared/project';
 import { LANGS, t } from '../shared/i18n';
@@ -31,6 +32,7 @@ let guest: GuestT | null = null;
 let pendingInvite: Invite | null = null;
 let updater: Updater | null = null;
 let forceUpdate = false;
+let presence: DiscordPresence | null = null;
 
 // ---------------------------------------------------------------------------
 // Journal (jamais de code ni de clé dedans)
@@ -194,6 +196,8 @@ const schemas = {
   'update:check': z.undefined(),
   'update:install': z.undefined(),
   'update:setAuto': z.strictObject({ on: z.boolean() }),
+  'presence:get': z.undefined(),
+  'presence:set': z.strictObject({ on: z.boolean() }),
   'app:openNotices': z.undefined(),
   'app:openProject': z.undefined(),
   'app:openReleases': z.undefined(),
@@ -294,6 +298,8 @@ function registerIpc(): void {
   handle('update:state', () => updater!.getView());
   handle('update:check', () => updater!.check(true));
   handle('update:setAuto', (p) => updater!.setAuto(p.on));
+  handle('presence:get', () => ({ on: presence!.isOn() }));
+  handle('presence:set', (p) => presence!.setOn(p.on));
   handle('update:install', async () => {
     if (!updater!.isReady()) return false;
     forceUpdate = true;
@@ -324,6 +330,8 @@ async function start(): Promise<void> {
   updater = new Updater({ app: 'client', current: app.getVersion(), dataDir: app.getPath('userData'), log, portableExe: portableExePath() });
   updater.on('changed', (v: unknown) => send('update:changed', v));
   updater.start();
+  presence = new DiscordPresence(app.getPath('userData'), log);
+  presence.start();
   registerIpc();
   createWindow();
   handleArgv(process.argv);
