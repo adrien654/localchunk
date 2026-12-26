@@ -72,7 +72,7 @@ export async function applyProtections(dir: string, type: ServerType, want: Prot
     'enforce-secure-profile': want.secureChat ? 'true' : 'false',
     'hide-online-players': want.hideOnlinePlayers ? 'true' : 'false',
   });
-  changes.push(t('server.properties : anti-AFK {0}, anti-vol {1}, chat signé {2}, liste des joueurs {3}', want.antiAfk.enabled ? `${minutes} min` : t('désactivé'), want.antiFly ? t('activé') : t('désactivé'), want.secureChat ? 'obligatoire' : 'facultatif', want.hideOnlinePlayers ? t('cachée') : 'visible'));
+  changes.push(t('server.properties : anti-AFK {0}, anti-vol {1}, chat signé {2}, liste des joueurs {3}', want.antiAfk.enabled ? `${minutes} min` : t('désactivé'), want.antiFly ? t('activé') : t('désactivé'), want.secureChat ? t('obligatoire') : t('facultatif'), want.hideOnlinePlayers ? t('cachée') : t('visible')));
 
   if (type === 'purpur') {
     // Purpur : un joueur inactif est seulement marqué « AFK » si kick-if-idle=false. On aligne sur le choix.

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { FileEntry, PlayerAction, PlayerLists, PropsForm, ServerView } from '../shared/types';
 import { call, errorText, fmtBytes, fmtDate } from './api';
 import type { Notify, NotifyError } from './App';
+import { Dialog } from './Dialog';
 import { t, tj } from '../shared/i18n';
 
 interface TabProps {
@@ -63,7 +64,7 @@ export function PlayersTab({ server: s, notify, notifyError }: TabProps) {
 
       <div className="grid2">
         <PlayerList title={t('Connectés ({0})', lists?.online.length ?? 0)} names={lists?.online ?? []} empty={running ? t('Personne pour l\'instant.') : t('Serveur éteint.')} actions={(n) => [{ label: t('Kick'), disabled: busy, run: () => void act('kick', n, t('{0} expulsé.', n)) }]} />
-        <PlayerList title={`Whitelist (${lists?.whitelist.length ?? 0})${(s.pendingWhitelist ?? []).length ? t(' + {0} en attente', s.pendingWhitelist!.length) : ''}`} names={[...(lists?.whitelist ?? []), ...(s.pendingWhitelist ?? []).map((p) => t('{0} (au prochain démarrage)', p))]} empty={s.whitelist ? t('Vide : personne ne peut entrer.') : t('Vide (whitelist désactivée).')} actions={(n) => [{ label: t('Retirer'), disabled: busy, run: () => { const p = n.replace(/ \(au prochain démarrage\)$/, ''); void act('whitelist-remove', p, t('{0} retiré de la whitelist.', p)); } }]} />
+        <PlayerList title={`Whitelist (${lists?.whitelist.length ?? 0})${(s.pendingWhitelist ?? []).length ? t(' + {0} en attente', s.pendingWhitelist!.length) : ''}`} names={lists?.whitelist ?? []} pending={s.pendingWhitelist} empty={s.whitelist ? t('Vide : personne ne peut entrer.') : t('Vide (whitelist désactivée).')} actions={(n) => [{ label: t('Retirer'), disabled: busy, run: () => void act('whitelist-remove', n, t('{0} retiré de la whitelist.', n)) }]} />
         <PlayerList title={t('Opérateurs ({0})', lists?.ops.length ?? 0)} names={lists?.ops ?? []} empty={t('Personne (recommandé).')} actions={(n) => [{ label: t('Retirer'), disabled: busy, run: () => void act('deop', n, t('{0} n\'est plus opérateur.', n)) }]} />
         <div className="card">
           <h3>{tj('Bannis ({0})', lists?.banned.length ?? 0)}</h3>
@@ -82,8 +83,7 @@ export function PlayersTab({ server: s, notify, notifyError }: TabProps) {
       {s.network === 'playit' && <div className="muted small">{t('Mode playit : les bannissements se font par compte (pseudo), pas par adresse IP, car tous les joueurs passent par la même adresse.')}</div>}
 
       {confirmOp && (
-        <div className="overlay">
-          <div className="modal">
+        <Dialog label={t('Rendre {0} opérateur ?', confirmOp)} onClose={() => setConfirmOp(null)}>
             <h2 style={{ marginBottom: 12 }}>{tj('Rendre {0} opérateur ?', confirmOp)}</h2>
             <p>{t('Un opérateur peut tout faire sur le serveur : se donner des objets, changer le mode de jeu, bannir des joueurs, arrêter le serveur. Ne le donne qu\'à une personne de totale confiance.')}</p>
             <div className="actions">
@@ -97,21 +97,22 @@ export function PlayersTab({ server: s, notify, notifyError }: TabProps) {
                 }}
               >{t('Rendre opérateur')}</button>
             </div>
-          </div>
-        </div>
+        </Dialog>
       )}
     </>
   );
 }
 
-function PlayerList(props: { title: string; names: string[]; empty: string; actions: (n: string) => { label: string; disabled: boolean; run: () => void }[] }) {
+/** pending : joueurs ajoutés serveur éteint, appliqués au prochain démarrage. */
+function PlayerList(props: { title: string; names: string[]; pending?: string[]; empty: string; actions: (n: string) => { label: string; disabled: boolean; run: () => void }[] }) {
+  const rows = [...props.names.map((n) => ({ n, label: n })), ...(props.pending ?? []).map((n) => ({ n, label: t('{0} (au prochain démarrage)', n) }))];
   return (
     <div className="card">
       <h3>{props.title}</h3>
-      {props.names.length === 0 && <div className="muted small">{props.empty}</div>}
-      {props.names.map((n) => (
-        <div key={n} className="row" style={{ padding: '4px 0' }}>
-          <span className="grow">{n}</span>
+      {rows.length === 0 && <div className="muted small">{props.empty}</div>}
+      {rows.map(({ n, label }) => (
+        <div key={label} className="row" style={{ padding: '4px 0' }}>
+          <span className="grow">{label}</span>
           {props.actions(n).map((a) => (
             <button key={a.label} disabled={a.disabled} onClick={a.run}>
               {a.label}
@@ -126,7 +127,7 @@ function PlayerList(props: { title: string; names: string[]; empty: string; acti
 // ---------------------------------------------------------------------------
 // Fichiers
 // ---------------------------------------------------------------------------
-export function FilesTab({ server: s, notify, notifyError }: TabProps) {
+export function FilesTab({ server: s, notify, notifyError, unsaved }: TabProps & { unsaved: { current: boolean } }) {
   const [rel, setRel] = useState('');
   const [entries, setEntries] = useState<FileEntry[] | null>(null);
   const [error, setError] = useState<{ message: string; hint: string } | null>(null);
@@ -164,8 +165,9 @@ export function FilesTab({ server: s, notify, notifyError }: TabProps) {
     }
   }
 
+  const dirty = !!open && open.content !== open.original;
+  unsaved.current = dirty;
   if (open) {
-    const dirty = open.content !== open.original;
     return (
       <div className="console">
         <div className="row" style={{ marginBottom: 8 }}>
@@ -258,7 +260,7 @@ const LOCK_LABEL: Record<string, string> = {
   'management-server-enabled': t('Gestion à distance (1.21.9+)'),
 };
 
-export function SettingsTab({ server: s, notify, notifyError }: TabProps) {
+export function SettingsTab({ server: s, notify, notifyError, unsaved }: TabProps & { unsaved: { current: boolean } }) {
   const [form, setForm] = useState<PropsForm | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [port, setPort] = useState(String(s.port));
@@ -270,8 +272,9 @@ export function SettingsTab({ server: s, notify, notifyError }: TabProps) {
       setValues(f.values);
     }, notifyError);
   useEffect(() => {
-    void load();
-  }, [s.id]);
+    // Premier démarrage : Minecraft vient de créer ses réglages, ils apparaissent sans changer d'onglet.
+    if (!form || form.fields.length < 5) void load();
+  }, [s.id, s.status]);
 
   async function run(fn: () => Promise<unknown>, ok: string) {
     setBusy(true);
@@ -288,6 +291,7 @@ export function SettingsTab({ server: s, notify, notifyError }: TabProps) {
 
   if (!form) return <div className="muted">{t('Chargement…')}</div>;
   const changed = Object.fromEntries(Object.entries(values).filter(([k, v]) => form.values[k] !== v));
+  unsaved.current = Object.keys(changed).length > 0;
   const stopped = s.status === 'stopped' || s.status === 'crashed';
 
   return (

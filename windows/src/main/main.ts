@@ -167,8 +167,23 @@ function createWindow(): void {
   // Fermeture de la fenêtre : confirmation, puis arrêt propre de tous les serveurs.
   mainWindow.on('close', (e) => {
     if (quitting) return;
-    const running = manager.list().filter((s) => s.status === 'running' || s.status === 'starting');
-    if (manager.runningCount() > 0) {
+    // Processus vivant, quel que soit l'état affiché (un serveur en plein backup reste allumé).
+    const running = manager.list().filter((s) => manager.isRunning(s.id));
+    if (running.length === 0 && manager.busyCount() > 0) {
+      const stay = dialog.showMessageBoxSync(mainWindow!, {
+        type: 'warning',
+        title: tx('Fermer LocalChunk Serveur ?'),
+        message: tx('Une opération est en cours (backup, installation ou restauration).'),
+        detail: tx('Fermer maintenant l\'interrompt et peut laisser un serveur incomplet. Attends qu\'elle se termine si tu peux.'),
+        buttons: [tx('Fermer quand même'), tx('Annuler')],
+        defaultId: 1,
+        cancelId: 1,
+        noLink: true,
+      });
+      if (stay !== 0) e.preventDefault();
+      return;
+    }
+    if (running.length > 0) {
       e.preventDefault();
       const players = running.reduce((a, s) => a + s.players.length, 0);
       const choice = dialog.showMessageBoxSync(mainWindow!, {
@@ -387,7 +402,7 @@ async function startApp(): Promise<void> {
   // Hôte P2P : actif seulement quand le serveur est allumé (« Done ») en mode P2P.
   const syncP2P = () => {
     for (const s of manager.list()) {
-      const want = s.network === 'p2p' && s.status === 'running';
+      const want = manager.wantsP2P(s.id);
       if (want && !p2p.isRunning(s.id)) void p2p.start(s.id, s.port, s.name);
       else if (!want && p2p.isRunning(s.id)) void p2p.stop(s.id);
     }

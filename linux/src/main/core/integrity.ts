@@ -92,6 +92,18 @@ export function adoptChanges(ref: Record<string, string>, before: Record<string,
   return out;
 }
 
+/**
+ * Paper garde dans plugins/.paper-remapped une copie convertie des plugins, et charge cette copie sans la revérifier :
+ * un plugin malveillant pourrait la modifier sans que l'original change. Elle est refaite à chaque démarrage depuis les
+ * fichiers contrôlés. « remap-classpath » (long à refaire) sert seulement à la conversion, il n'est jamais chargé.
+ */
+export async function dropRemapped(dir: string): Promise<void> {
+  const cache = path.join(dir, 'plugins', '.paper-remapped');
+  for (const n of await fsp.readdir(cache).catch(() => [] as string[])) {
+    if (n !== 'remap-classpath') await fsp.rm(path.join(cache, n), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+}
+
 export function diffSnapshot(before: Record<string, string>, now: Record<string, string>): { added: string[]; changed: string[] } {
   const added: string[] = [];
   const changed: string[] = [];

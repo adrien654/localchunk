@@ -6,6 +6,7 @@ import type { AppInfo, ProgressEvent, ServerType, ServerView, VersionOption } fr
 import { SERVER_TYPES, SERVER_TYPE_INFO } from '../shared/types';
 import { call, errorText } from './api';
 import type { NotifyError } from './App';
+import { Dialog } from './Dialog';
 import { ProgressBar } from './ServerPanel';
 import { t, tj } from '../shared/i18n';
 
@@ -103,8 +104,7 @@ export function Wizard(props: { info: AppInfo; servers: ServerView[]; onClose: (
   const canNext = [true, !!mc, name.trim().length > 0 && name.trim().length <= 40 && webhookOk, eula && !!preview][step];
 
   return (
-    <div className="overlay">
-      <div className="modal">
+    <Dialog label={t('Nouveau serveur')} onClose={() => !busy && props.onClose()}>
         <h2>{t('Nouveau serveur')}</h2>
         <div className="steps">
           {[0, 1, 2, 3].map((i) => (
@@ -226,7 +226,7 @@ export function Wizard(props: { info: AppInfo; servers: ServerView[]; onClose: (
         <div className="actions">
           <button className="ghost" onClick={props.onClose} disabled={busy}>{t('Annuler')}</button>
           {step > 0 && (
-            <button onClick={() => setStep(step - 1)} disabled={busy}>{t('Retour')}</button>
+            <button onClick={() => { setError(null); setStep(step - 1); }} disabled={busy}>{t('Retour')}</button>
           )}
           {step < 3 && (
             <button className="primary" disabled={!canNext} onClick={() => setStep(step + 1)}>{t('Suivant')}</button>
@@ -237,7 +237,6 @@ export function Wizard(props: { info: AppInfo; servers: ServerView[]; onClose: (
             </button>
           )}
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }

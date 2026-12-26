@@ -28,7 +28,7 @@ import { applyProperties, creationDefaults, readProperties, secureDefaults } fro
 import { ensureFirewallRule, networkCategories, privateAddresses, removeFirewallRule, ruleExists } from './network';
 import type { AppSettings, DeployKind, DeploymentRecord, FileEntry, NetworkInfo, NetworkMode, PlayerAction, PlayerLists, PropsForm } from '../../shared/types';
 import { DeploymentLog } from './deployments';
-import { adoptChanges, contentSnapshot, diffSnapshot, hashLaunch, launchDeps, legacyLibsHash, isLoopback, listeningPorts, readOps, type OpenPort } from './integrity';
+import { adoptChanges, contentSnapshot, diffSnapshot, dropRemapped, hashLaunch, launchDeps, legacyLibsHash, isLoopback, listeningPorts, readOps, type OpenPort } from './integrity';
 import type { SecurityAlert } from '../../shared/types';
 import { hybridOptions as listHybridOptions, resolveHybrid, MOVEMENT_COMBAT_HINTS } from './hybrid';
 import type { HybridOption, HybridTestResult } from '../../shared/types';
@@ -45,7 +45,7 @@ import { assertWebhookUrl, DiscordNotifier, escapeMd, isWebhookUrl, maskWebhook 
 import { findFreePort, isJavaPidAlive, isPortFree, RESERVED_RAM_MB, totalRamMb } from './system';
 import { validateNote, validatePlayerName, validateServerName } from './validate';
 import { applyProtections, readProtections } from './protections';
-import { t as tx } from '../../shared/i18n';
+import { locale, t as tx } from '../../shared/i18n';
 
 export interface ManagerPaths {
   /** Données de l'application (registre des serveurs, Java). */
@@ -87,6 +87,8 @@ export class ServerManager extends EventEmitter {
   private status = new Map<string, ServerStatus>();
   private orphans = new Map<string, number>();
   private busy = new Set<string>();
+  /** Démarrages en préparation (Java, pare-feu, contrôles), avant que le processus n'existe. */
+  private launching = new Map<string, { cancelled: boolean }>();
   /** Le serveur a-t-il été démarré en écoutant sur le réseau local ? (server-ip lu une seule fois par Minecraft) */
   private startedOnLan = new Map<string, boolean>();
   private appLogs = new Map<string, LogLine[]>();
@@ -155,7 +157,7 @@ export class ServerManager extends EventEmitter {
       this.servers.set(s.id, s);
       this.status.set(s.id, 'stopped');
       const pid = Number((await fsp.readFile(path.join(s.dir, RUNTIME_DIR, 'pid'), 'utf8').catch(() => '')).trim());
-      if (pid && (await isJavaPidAlive(pid, s.dir))) this.orphans.set(s.id, pid);
+      if (pid && (await isJavaPidAlive(pid, s.dir, path.join(this.paths.dataDir, 'runtimes')))) this.orphans.set(s.id, pid);
     }
     await rmrf(path.join(this.paths.serversRoot, '.travail'));
     // Webhook enregistré en clair par une version précédente : réécrit chiffré tout de suite.
@@ -231,6 +233,16 @@ export class ServerManager extends EventEmitter {
     return !!p && p.state !== 'exited';
   }
 
+  /** Le serveur accepte des joueurs (« Done » atteint), y compris pendant un backup à chaud. */
+  wantsP2P(id: string): boolean {
+    return this.get(id).network === 'p2p' && this.procs.get(id)?.state === 'running';
+  }
+
+  /** Opérations longues en cours (backup, installation, restauration…). */
+  busyCount(): number {
+    return this.busy.size;
+  }
+
   runningCount(): number {
     return [...this.procs.values()].filter((p) => p.state !== 'exited').length;
   }
@@ -268,7 +280,7 @@ export class ServerManager extends EventEmitter {
 
   /** Une seule opération longue à la fois par serveur. */
   private async exclusive<T>(id: string, fn: () => Promise<T>): Promise<T> {
-    if (this.busy.has(id)) throw new UserError(tx('Une opération est déjà en cours sur ce serveur.'), tx('Attends qu\'elle se termine.'));
+    if (this.busy.has(id) || this.launching.has(id)) throw new UserError(tx('Une opération est déjà en cours sur ce serveur.'), tx('Attends qu\'elle se termine.'));
     this.busy.add(id);
     try {
       return await fn();
@@ -364,7 +376,7 @@ export class ServerManager extends EventEmitter {
 
   /** Java + fichiers du serveur (jar ou installeur officiel). Utilisé à la création et au changement de version. */
   private async installBinaries(cfg: ServerConfig, r: ResolvedInstall): Promise<void> {
-    for (const w of r.warnings) this.appLine(cfg.id, `Avertissement : ${w}`);
+    for (const w of r.warnings) this.appLine(cfg.id, tx('Avertissement : {0}', w));
     const javaExe = await this.java.ensure(r.javaMajor, (step, ratio) => this.progress(cfg.id, step, ratio));
     // téléchargements en parallèle (4 à la fois) — chaque fichier reste vérifié avant usage.
     const queue = [...r.artifacts];
@@ -449,14 +461,25 @@ export class ServerManager extends EventEmitter {
   // Démarrage / arrêt
   // -------------------------------------------------------------------------
   async start(id: string, force = false): Promise<StartResult> {
+    this.get(id);
+    if (this.isRunning(id) || this.launching.has(id)) return { ok: true }; // double clic : un seul lancement
+    const launching = { cancelled: false };
+    this.launching.set(id, launching);
+    try {
+      return await this.launch(id, force, launching);
+    } finally {
+      this.launching.delete(id);
+    }
+  }
+
+  private async launch(id: string, force: boolean, launching: { cancelled: boolean }): Promise<StartResult> {
     const cfg = this.get(id);
-    if (this.isRunning(id)) return { ok: true };
     if (this.busy.has(id)) throw new UserError(tx('Une opération est en cours sur ce serveur.'), tx('Attends qu\'elle se termine.'));
     if (!cfg.eulaAcceptedAt) throw new UserError(tx('L\'EULA n\'a pas été acceptée.'), tx('Accepte l\'EULA dans les réglages du serveur.'));
     if (!cfg.launch) throw new UserError(tx('Ce serveur n\'est pas complètement installé.'), tx('Supprime-le et recrée-le.'));
     const orphan = this.orphans.get(id);
     if (orphan) {
-      if (await isJavaPidAlive(orphan, cfg.dir)) {
+      if (await isJavaPidAlive(orphan, cfg.dir, path.join(this.paths.dataDir, 'runtimes'))) {
         throw new UserError(tx('Ce serveur tourne encore en arrière-plan (lancé avant un plantage de l\'application).'), tx('Utilise « Forcer l\'arrêt » sur ce serveur, ou redémarre ton PC.'));
       }
       this.orphans.delete(id);
@@ -512,9 +535,14 @@ export class ServerManager extends EventEmitter {
       launch = await validateLaunch(cfg);
       guard = await jvmGuard(cfg.type, cfg.mcVersion, path.join(this.paths.dataDir, 'protection'));
       await this.integrityChecks(cfg, launch);
+      if (contentKind(cfg.type) === 'plugin' || cfg.hybrid) await dropRemapped(cfg.dir);
     } catch (e) {
       this.setStatus(id, 'stopped');
       throw e;
+    }
+    if (launching.cancelled) {
+      this.setStatus(id, 'stopped'); // « Arrêter » pendant la préparation
+      return { ok: true };
     }
     const xms = Math.min(1024, cfg.ramMb);
     const args = [
@@ -526,6 +554,8 @@ export class ServerManager extends EventEmitter {
       '-Dfile.encoding=UTF-8',
       '-Dstdout.encoding=UTF-8',
       '-Dstderr.encoding=UTF-8',
+      // Java 25 lit la console dans l'encodage de Windows : sans ceci, « é » arrive illisible chez les joueurs.
+      '-Dstdin.encoding=UTF-8',
       ...guard,
       ...(launch.kind === 'jar' ? ['-jar', launch.jar] : javaArgsFile(launch.argsFile, cfg.javaMajor, cfg.dir)),
       'nogui',
@@ -544,7 +574,7 @@ export class ServerManager extends EventEmitter {
       const en = /\[([A-Za-z0-9_.-]{2,40})\]:? (?:Enabling|Activation de) \1 v/.exec(l.text);
       if (en) enabledNow.add(en[1]!);
       const alert = parseGrimAlert(l.text);
-      if (alert) this.recordAlert(id, alert);
+      if (alert) void this.recordAlert(id, alert);
     });
     proc.on('line', (l: LogLine) => {
       if (proc.state !== 'starting') return;
@@ -631,7 +661,7 @@ export class ServerManager extends EventEmitter {
       this.setStatus(id, crashed ? 'crashed' : 'stopped');
       this.emit('running-count', this.runningCount());
     });
-    proc.pushLine(tx('Démarrage avec Java {0}, {1} Go de RAM, port {2} ({3}).', cfg.javaMajor, cfg.ramMb / 1024, cfg.port, cfg.network === 'localhost' ? tx('accessible uniquement depuis ce PC') : cfg.network === 'lan' ? tx('accessible depuis ton Wi-Fi') : 'Wi-Fi + playit.gg'), 'app');
+    proc.pushLine(tx('Démarrage avec Java {0}, {1} Go de RAM, port {2} ({3}).', cfg.javaMajor, cfg.ramMb / 1024, cfg.port, cfg.network === 'localhost' ? tx('accessible uniquement depuis ce PC') : cfg.network === 'lan' ? tx('accessible depuis ton Wi-Fi') : cfg.network === 'p2p' ? tx('LocalChunk P2P (code)') : 'playit.gg'), 'app');
     proc.start(javaExe, args, cfg.dir);
     if (proc.pid) {
       await fsp.mkdir(path.join(cfg.dir, RUNTIME_DIR), { recursive: true });
@@ -643,6 +673,11 @@ export class ServerManager extends EventEmitter {
 
   async stop(id: string): Promise<void> {
     this.get(id);
+    const launching = this.launching.get(id);
+    if (launching) {
+      launching.cancelled = true;
+      this.setStatus(id, 'stopping');
+    }
     const proc = this.procs.get(id);
     if (!proc || proc.state === 'exited') return;
     this.setStatus(id, 'stopping');
@@ -663,7 +698,7 @@ export class ServerManager extends EventEmitter {
   async killOrphan(id: string): Promise<void> {
     const pid = this.orphans.get(id);
     if (!pid) return;
-    if (await isJavaPidAlive(pid, this.get(id).dir)) {
+    if (await isJavaPidAlive(pid, this.get(id).dir, path.join(this.paths.dataDir, 'runtimes'))) {
       try {
         process.kill(pid);
       } catch {
@@ -722,7 +757,7 @@ export class ServerManager extends EventEmitter {
         await rmrf(dir);
         throw e;
       }
-      const cfg: ServerConfig = { ...structuredClone(src), id: newId, name: newName, dir, port, firewall: null, createdAt: new Date().toISOString() };
+      const cfg: ServerConfig = { ...structuredClone(src), id: newId, name: newName, dir, port, firewall: null, createdAt: new Date().toISOString(), lastBackupAt: undefined };
       this.whitelist.set(newId, this.whitelist.get(id) ?? true);
       this.servers.set(newId, cfg);
       this.status.set(newId, 'stopped');
@@ -747,7 +782,13 @@ export class ServerManager extends EventEmitter {
       }
       meta.pinned = true; // le dernier état d'un serveur supprimé n'est jamais supprimé automatiquement
       await this.backups.update(meta);
-      await this.hooks.trash(cfg.dir);
+      try {
+        await this.hooks.trash(cfg.dir);
+      } catch (e) {
+        this.hooks.log(`corbeille impossible : ${describeForLog(e)}`);
+        this.setStatus(id, 'stopped');
+        throw new UserError(tx('Le dossier du serveur n\'a pas pu être mis à la corbeille : le serveur est conservé.'), tx('Ferme les programmes qui utilisent les fichiers du serveur, puis réessaie.'));
+      }
       if (cfg.firewall) {
         // Retire la règle de pare-feu du serveur (nouvelle fenêtre Windows) ; sans gravité si refusé.
         await removeFirewallRule(id).catch((e) => this.hooks.log(`règle pare-feu non supprimée: ${describeForLog(e)}`));
@@ -950,12 +991,12 @@ export class ServerManager extends EventEmitter {
     const out: Record<string, string> = {};
     for (const [k, v] of Object.entries(values)) {
       const field = PROPS_FIELDS.find((f) => f.key === k);
-      if (field && (await readProperties(cfg.dir)).get(k) === undefined) throw new UserError(tx('Le réglage « {0} » n\'existe pas dans cette version de Minecraft.', field.label), tx('Démarre le serveur une première fois pour générer tous ses réglages.'));
+      if (field && (await readProperties(cfg.dir)).get(k) === undefined) throw new UserError(tx('Le réglage « {0} » n\'existe pas dans cette version de Minecraft.', tx(field.label)), tx('Démarre le serveur une première fois pour générer tous ses réglages.'));
       if (!field) throw new UserError(tx('Le réglage « {0} » ne peut pas être modifié ici.', k), tx('Les réglages de sécurité sont imposés par l\'application.'));
       out[k] = validatePropValue(field, v);
     }
     const before = await readProperties(cfg.dir);
-    const changes = Object.entries(out).map(([k, v]) => `${k} : ${before.get(k) ?? '(vide)'} → ${v}`);
+    const changes = Object.entries(out).map(([k, v]) => `${k} : ${before.get(k) || tx('(vide)')} → ${v || tx('(vide)')}`);
     await this.deploy(id, 'config', tx('Réglages du serveur'), 'configs', async () => {
       await applyProperties(cfg.dir, out);
       return changes;
@@ -1004,8 +1045,9 @@ export class ServerManager extends EventEmitter {
   // -------------------------------------------------------------------------
   // Anti-cheat (Paper / Purpur)
   // -------------------------------------------------------------------------
-  private recordAlert(id: string, a: { player: string; check: string }): void {
-    const list = this.alerts.get(id) ?? [];
+  private async recordAlert(id: string, a: { player: string; check: string }): Promise<void> {
+    // Journal des sessions précédentes relu d'abord : sinon la première alerte l'effacerait.
+    const list = [...(await this.loadAlerts(id).catch(() => []))];
     list.unshift({ at: new Date().toISOString(), ...a });
     this.alerts.set(id, list.slice(0, 1000));
     void writeJsonAtomic(path.join(this.paths.dataDir, 'anticheat', `${id}.json`), this.alerts.get(id)).catch(() => undefined);
@@ -1016,7 +1058,7 @@ export class ServerManager extends EventEmitter {
   private async loadAlerts(id: string): Promise<{ at: string; player: string; check: string }[]> {
     if (!this.alerts.has(id)) {
       const l = await readJson<{ at: string; player: string; check: string }[]>(path.join(this.paths.dataDir, 'anticheat', `${id}.json`), []);
-      this.alerts.set(id, Array.isArray(l) ? l.slice(0, 1000) : []);
+      if (!this.alerts.has(id)) this.alerts.set(id, Array.isArray(l) ? l.slice(0, 1000) : []);
     }
     return this.alerts.get(id)!;
   }
@@ -1137,7 +1179,7 @@ export class ServerManager extends EventEmitter {
 
   async setGrimMode(id: string, mode: GrimMode, threshold: number): Promise<void> {
     const cfg = this.get(id);
-    await this.deploy(id, 'anticheat', `GrimAC : ${mode === 'alert' ? tx('alertes uniquement') : `${mode} automatique`}`, 'full', async () => {
+    await this.deploy(id, 'anticheat', `GrimAC : ${mode === 'alert' ? tx('alertes uniquement') : mode === 'kick' ? tx('expulsion automatique') : tx('bannissement automatique')}`, 'full', async () => {
       const ch = await applyGrimMode(cfg.dir, mode, threshold);
       if ((await readGrimMode(cfg.dir)) !== mode) throw new UserError(tx('La configuration relue de GrimAC ne correspond pas.'), tx('Vérifie plugins/GrimAC/punishments.yml.'));
       cfg.anticheat = { ...cfg.anticheat, grimAt: new Date().toISOString() };
@@ -1153,12 +1195,17 @@ export class ServerManager extends EventEmitter {
     // Constaté en vrai : CoreProtect refuse une recherche sans joueur (« Please specify a user or block »).
     if (!params.user) throw new UserError(tx('Indique le pseudo du joueur.'), tx('CoreProtect a besoin d\'un joueur pour chercher ou annuler des modifications.'));
     const args = coreProtectArgs(params);
-    const start = proc.getLogs().length;
-    proc.send(`co ${action} ${args}`);
-    await new Promise((r) => setTimeout(r, 3000));
-    return proc
-      .getLogs()
-      .slice(start)
+    // Lignes relevées à leur arrivée : la mémoire de la console est limitée à 3000 lignes, compter ne suffit pas.
+    const answer: LogLine[] = [];
+    const collect = (l: LogLine) => answer.push(l);
+    proc.on('line', collect);
+    try {
+      proc.send(`co ${action} ${args}`);
+      await new Promise((r) => setTimeout(r, 3000));
+    } finally {
+      proc.off('line', collect);
+    }
+    return answer
       .map((l) => l.text.replace(/^\[[^\]]*\]:?\s*/, ''))
       .filter((t) => t.trim())
       .slice(0, 300);
@@ -1504,7 +1551,7 @@ export class ServerManager extends EventEmitter {
       await this.installBinaries(next, r);
       Object.assign(cfg, { type: next.type, mcVersion: next.mcVersion, loaderVersion: next.loaderVersion, javaMajor: next.javaMajor, launch: next.launch, launchSha256: next.launchSha256, launchDeps: next.launchDeps, libsSha256: undefined });
       await this.save();
-      return [summary, `Java ${r.javaMajor}`, ...r.warnings.map((w) => `avertissement : ${w}`)];
+      return [summary, `Java ${r.javaMajor}`, ...r.warnings.map((w) => tx('Avertissement : {0}', w))];
     });
   }
 
@@ -1532,17 +1579,30 @@ export class ServerManager extends EventEmitter {
     const main = await chooseVersion(cfg.type, cfg.mcVersion, projectId, ctx);
     const installed = await listInstalled(cfg.dir, cfg.type, ctx);
     const have = new Set(installed.map((i) => i.projectId).filter(Boolean));
-    const deps = [];
+    // Une autre version du même projet est déjà là : deux fichiers du même mod empêchent le serveur de démarrer.
+    if (have.has(main.projectId)) throw new UserError(tx('« {0} » est déjà installé.', main.title), tx('Utilise « Mettre à jour » ou supprime l\'ancien fichier.'));
+    const deps: Awaited<ReturnType<typeof chooseVersion>>[] = [];
     const missingDeps: string[] = [];
-    for (const d of main.requiredDeps.slice(0, 10)) {
-      if (have.has(d) || d === main.projectId) continue;
+    // Dépendances des dépendances comprises (JEI → MezzConfig → Fabric API) : sans elles, le serveur ne démarre pas.
+    const queue = [...main.requiredDeps];
+    const seen = new Set([main.projectId]);
+    while (queue.length && seen.size <= 40) {
+      const d = queue.shift()!;
+      if (have.has(d) || seen.has(d)) continue;
+      seen.add(d);
       try {
-        deps.push(await chooseVersion(cfg.type, cfg.mcVersion, d, ctx));
+        const v = await chooseVersion(cfg.type, cfg.mcVersion, d, ctx);
+        if (v.projectId !== d && (have.has(v.projectId) || seen.has(v.projectId))) continue;
+        seen.add(v.projectId);
+        deps.push(v);
+        queue.push(...v.requiredDeps);
       } catch {
         missingDeps.push(d);
       }
     }
-    const conflicts = installed.filter((i) => i.projectId && main.incompatible.includes(i.projectId)).map((i) => i.title ?? i.file);
+    missingDeps.push(...queue.filter((d) => !have.has(d) && !seen.has(d))); // au-delà de 40 : refusé plutôt qu'installé à moitié
+    const refused = new Set([main, ...deps].flatMap((v) => v.incompatible));
+    const conflicts = installed.filter((i) => i.projectId && refused.has(i.projectId)).map((i) => i.title ?? i.file);
     return { main, deps, missingDeps, conflicts, risks: [main, ...deps].flatMap(riskSignals) };
   }
 
@@ -1599,8 +1659,17 @@ export class ServerManager extends EventEmitter {
     const u = ups[file];
     if (!u) throw new UserError(tx('Aucune mise à jour disponible pour ce fichier.'), tx('Actualise la liste.'));
     await this.deploy(id, 'mod-update', tx('Mise à jour de {0} → {1}', u.title, u.versionNumber), 'full', async () => {
-      await downloadContent(cfg.dir, cfg.type, u, ctx);
-      await fsp.rm(p, { force: true });
+      // Ancien fichier mis de côté d'abord : beaucoup de projets gardent le même nom d'une version à l'autre.
+      const aside = `${p}.remplace`;
+      await fsp.rename(p, aside);
+      try {
+        const added = await downloadContent(cfg.dir, cfg.type, u, ctx);
+        if (file.endsWith('.disabled')) await fsp.rename(added, `${added}.disabled`); // désactivé avant, désactivé après
+      } catch (e) {
+        await fsp.rename(aside, p);
+        throw e;
+      }
+      await fsp.rm(aside, { force: true });
       return [`- ${file}`, tx('+ {0} (SHA-512 vérifié)', u.filename)];
     });
   }
@@ -1626,7 +1695,7 @@ export class ServerManager extends EventEmitter {
     // Désactiver puis réactiver un fichier altéré ne doit pas le faire accepter : sa référence est gardée de côté.
     const key = this.contentKey(cfg, p);
     const ref = enable ? cfg.disabledRefs?.[key] : cfg.contentSnapshot && (cfg.contentSnapshot[key] ?? '');
-    await this.deploy(id, 'mod-toggle', `${enable ? tx('Réactivation') : tx('Désactivation')} de ${file.replace(/\.disabled$/, '')}`, 'full', async () => {
+    await this.deploy(id, 'mod-toggle', tx(enable ? 'Réactivation de {0}' : 'Désactivation de {0}', file.replace(/\.disabled$/, '')), 'full', async () => {
       await fsp.rename(p, target);
       return [`${path.basename(p)} → ${path.basename(target)}`];
     });
@@ -1662,7 +1731,7 @@ export class ServerManager extends EventEmitter {
       try {
         let before: BackupMeta;
         try {
-          before = await this.backups.create(cfg, { kind: 'deployment', label: `Avant : ${summary}`, proc: null, scope, onProgress: (s, r) => this.progress(id, tx('Backup avant changement — {0}', s), r) });
+          before = await this.backups.create(cfg, { kind: 'deployment', label: tx('Avant : {0}', summary), proc: null, scope, onProgress: (s, r) => this.progress(id, tx('Backup avant changement — {0}', s), r) });
         } catch (e) {
           throw new UserError(tx('Changement annulé : le backup de sécurité a échoué ({0}).', (e as Error).message), tx('Règle le problème de backup (disque branché, place libre) puis réessaie. Rien n\'a été modifié.'));
         }
@@ -1710,9 +1779,10 @@ export class ServerManager extends EventEmitter {
     });
   }
 
-  listDeployments(id: string): Promise<DeploymentRecord[]> {
+  async listDeployments(id: string): Promise<DeploymentRecord[]> {
     this.get(id);
-    return this.deployLog.list(id);
+    const kept = new Set((await this.backups.list(id).catch(() => [])).map((b) => b.id));
+    return (await this.deployLog.list(id)).map((d) => ({ ...d, canRollback: !!d.before && kept.has(d.before) }));
   }
 
   async setDeploymentNote(id: string, depId: string, note: string): Promise<void> {
@@ -1928,7 +1998,7 @@ export class ServerManager extends EventEmitter {
 
   async schedulerTick(now = new Date()): Promise<void> {
     const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    const stamp = `${now.toISOString().slice(0, 10)} ${hhmm}`;
+    const stamp = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${hhmm}`; // date locale, comme l'heure
     for (const cfg of this.servers.values()) {
       for (const t of cfg.schedule ?? []) {
         if (!t.enabled || t.time !== hhmm || !t.days.includes(now.getDay()) || t.lastRun === stamp) continue;
@@ -1942,7 +2012,8 @@ export class ServerManager extends EventEmitter {
   private async runTask(cfg: ServerConfig, t: ScheduleTask): Promise<void> {
     const id = cfg.id;
     const done = async (r: string) => {
-      t.lastResult = r;
+      // Planning modifié entre-temps : la tâche a été recréée, on note le résultat sur l'actuelle.
+      (cfg.schedule?.find((x) => x.id === t.id) ?? t).lastResult = r.slice(0, 200);
       await this.save();
       this.appLine(id, tx('Tâche programmée ({0} de {1}) : {2}', t.kind === 'restart' ? tx('redémarrage') : 'backup', t.time, r));
       this.emit('changed');
@@ -1955,10 +2026,10 @@ export class ServerManager extends EventEmitter {
       }
       const proc = this.procs.get(id);
       if (!proc || proc.state !== 'running') return void (await done(tx('ignoré, le serveur était éteint')));
-      proc.send('say Redémarrage automatique du serveur dans 60 secondes.');
+      proc.send(`say ${tx('Redémarrage automatique du serveur dans 60 secondes.')}`);
       await new Promise((r) => setTimeout(r, 50_000));
       if (proc.state !== 'running') return void (await done(tx('annulé, le serveur s\'est arrêté entre-temps')));
-      proc.send('say Redémarrage dans 10 secondes…');
+      proc.send(`say ${tx('Redémarrage dans 10 secondes…')}`);
       await new Promise((r) => setTimeout(r, 10_000));
       await this.restart(id);
       await done(tx('redémarrage effectué'));
@@ -1985,7 +2056,7 @@ export class ServerManager extends EventEmitter {
         await this.applyRetention(id);
         return meta;
       } finally {
-        this.setStatus(id, this.isRunning(id) ? (this.procs.get(id)!.state === 'running' ? 'running' : before) : 'stopped');
+        this.setStatus(id, this.isRunning(id) ? (this.procs.get(id)!.state === 'running' ? 'running' : before) : before === 'crashed' ? 'crashed' : 'stopped');
       }
     });
   }
@@ -2028,13 +2099,15 @@ export class ServerManager extends EventEmitter {
         cfg.loaderVersion = restoredCfg.loaderVersion;
         cfg.javaMajor = restoredCfg.javaMajor;
         cfg.launch = restoredCfg.launch;
+        // Sinon l'app croirait encore les plugins activés (ou désactivés) alors que les fichiers sont ceux du backup.
+        cfg.hybrid = restoredCfg.hybrid && /^(arclight|youer)-server\.jar$/.test(restoredCfg.hybrid.jar) ? restoredCfg.hybrid : null;
         cfg.lastPlugins = [];
         cfg.lastReadyAt = undefined;
         await this.refreshReferences(cfg);
         await applyProperties(cfg.dir, secureDefaults(cfg.port, cfg.network));
         await this.refreshWhitelist(cfg);
         await this.save();
-        this.appLine(id, tx('Backup du {0} restauré. L\'état précédent a été sauvegardé (« Avant restauration »).', new Date(meta.createdAt).toLocaleString('fr-FR')));
+        this.appLine(id, tx('Backup du {0} restauré. L\'état précédent a été sauvegardé (« Avant restauration »).', new Date(meta.createdAt).toLocaleString(locale())));
         return safety;
       } finally {
         this.setStatus(id, 'stopped');

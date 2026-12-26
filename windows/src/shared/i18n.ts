@@ -91,6 +91,14 @@ export function t(key: string, ...args: unknown[]): string {
   return format(lookup(key), args);
 }
 
+/** Taille lisible : « 12 o », « 340 Ko », « 56 Mo », « 1.4 Go ». */
+export function formatBytes(b: number): string {
+  if (b < 1024) return `${b} ${t('o')}`;
+  if (b < 1024 * 1024) return `${Math.round(b / 1024)} ${t('Ko')}`;
+  if (b < 1024 * 1024 * 1024) return `${Math.round(b / 1024 / 1024)} ${t('Mo')}`;
+  return `${(b / 1024 / 1024 / 1024).toFixed(1)} ${t('Go')}`;
+}
+
 /**
  * Comme t(), pour du JSX : si un argument est un élément (et pas un simple texte ou nombre),
  * le résultat est une liste de morceaux que React affiche à la suite.

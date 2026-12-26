@@ -38,11 +38,7 @@ export function errorText(e: unknown): { message: string; hint: string } {
   return { message: t('Une erreur inattendue est survenue.'), hint: t('Réessaie.') };
 }
 
-export function fmtBytes(b: number): string {
-  if (b < 1024 * 1024) return `${Math.round(b / 1024)} Ko`;
-  if (b < 1024 * 1024 * 1024) return `${Math.round(b / 1024 / 1024)} Mo`;
-  return `${(b / 1024 / 1024 / 1024).toFixed(1)} Go`;
-}
+export { formatBytes as fmtBytes } from '../shared/i18n';
 
 export function fmtDate(iso: string): string {
   return new Date(iso).toLocaleString(locale(), { dateStyle: 'short', timeStyle: 'short' });

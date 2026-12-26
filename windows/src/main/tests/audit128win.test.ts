@@ -49,9 +49,17 @@ test('F6 : mise à jour du portable sans fichier script ; exe altéré refusé',
     await applyPortable({ appPid: appli.pid!, stubPid: 0x7ffffff0, src, dst, log, sha512, size: real.length });
     assert.ok(Date.now() - t0 < 15_000, `lancement en ${Date.now() - t0} ms`);
     appli.kill();
-    for (let i = 0; i < 160 && !/exe remplac|impossible/.test(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : ''); i++) await new Promise((r) => setTimeout(r, 250));
+    // PowerShell verrouille le journal pendant qu'il écrit : une lecture refusée est simplement refaite.
+    const journal = () => {
+      try {
+        return fs.readFileSync(log, 'utf8');
+      } catch {
+        return '';
+      }
+    };
+    for (let i = 0; i < 160 && !/exe remplac|impossible/.test(journal()); i++) await new Promise((r) => setTimeout(r, 250));
     assert.deepEqual(fs.readdirSync(root).filter((f) => f.endsWith('.ps1')), []);
-    return { ok: fs.readFileSync(dst).equals(real), log: fs.existsSync(log) ? fs.readFileSync(log, 'utf8').slice(0, 600) : 'aucun journal' };
+    return { ok: fs.readFileSync(dst).equals(real), log: journal().slice(0, 600) || 'aucun journal' };
   };
   const good = await run(createHash('sha512').update(real).digest('hex'));
   assert.equal(good.ok, true, good.log);

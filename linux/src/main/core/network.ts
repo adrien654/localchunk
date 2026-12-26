@@ -74,8 +74,9 @@ export async function ruleExists(serverId: string): Promise<boolean> {
   return r.code === 0;
 }
 
-function psQuote(s: string): string {
-  return `'${s.replace(/'/g, "''")}'`;
+/** PowerShell ferme aussi une chaîne avec les apostrophes typographiques (profil Windows « O’Brien ») : toutes sont doublées. */
+export function psQuote(s: string): string {
+  return `'${s.replace(/['\u2018-\u201b]/g, '$&$&')}'`;
 }
 
 /** Lance un script PowerShell FIXE en administrateur (fenêtre UAC que l'utilisateur doit accepter). */

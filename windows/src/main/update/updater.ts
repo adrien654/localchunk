@@ -268,7 +268,7 @@ export class Updater extends EventEmitter {
       await this.download(manifest, rel);
     } catch (e) {
       this.o.log(`mise à jour : ${(e as Error).message}`);
-      this.set({ status: 'error', error: 'Vérification des mises à jour impossible pour le moment.' });
+      this.set({ status: 'error', error: t('Vérification impossible pour le moment.') });
     }
     return this.getView();
   }

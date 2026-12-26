@@ -4,6 +4,7 @@ import { call } from './api';
 import { AboutCard } from './AboutCard';
 import { LanguagePicker } from './LanguagePicker';
 import type { Notify, NotifyError } from './App';
+import { Dialog } from './Dialog';
 import { getLang, t as tx, tj } from '../shared/i18n';
 
 const PHASE: Record<PlayitView['phase'], string> = {
@@ -123,8 +124,7 @@ export function Settings(props: { info: AppInfo; playit: PlayitView | null; onCh
       </div>
 
       {confirmPlayit && (
-        <div className="overlay">
-          <div className="modal">
+        <Dialog label={tx('Activer playit.gg ?')} onClose={() => setConfirmPlayit(false)}>
             <h2 style={{ marginBottom: 12 }}>{tx('Activer playit.gg ?')}</h2>
             <p>{tx('Avec playit, un serveur devient joignable depuis Internet par une adresse publique. Ce qui reste en place pour te protéger :')}</p>
             <ul className="small">
@@ -143,8 +143,7 @@ export function Settings(props: { info: AppInfo; playit: PlayitView | null; onCh
                 }}
               >{tx('Activer')}</button>
             </div>
-          </div>
-        </div>
+        </Dialog>
       )}
     </>
   );
@@ -191,7 +190,7 @@ function PlayitCard({ playit: p, busy, run }: { playit: PlayitView | null; busy:
                       <code>{t.address}</code>
                     </td>
                     <td>{t.port}</td>
-                    <td>{t.disabled ? tx('désactivé{0}', t.reason ? ` (${t.reason})` : '') : 'actif'}</td>
+                    <td>{t.disabled ? tx('désactivé{0}', t.reason ? ` (${t.reason})` : '') : tx('actif')}</td>
                   </tr>
                 ))}
               </tbody>
@@ -223,8 +222,7 @@ function PlayitCard({ playit: p, busy, run }: { playit: PlayitView | null; busy:
         <button className="ghost" disabled={busy} onClick={() => void run(() => call('settings:setPlayit', { enabled: false }), tx('playit.gg désactivé.'))}>{tx('Désactiver playit.gg')}</button>
       </div>
       {confirmUnlink && (
-        <div className="overlay">
-          <div className="modal">
+        <Dialog label={tx('Délier le compte playit ?')} onClose={() => setConfirmUnlink(false)}>
             <h2 style={{ marginBottom: 12 }}>{tx('Délier le compte playit ?')}</h2>
             <p>{tx('L\'agent est arrêté et sa clé est effacée de ce PC. Tes serveurs en mode playit ne seront plus joignables depuis Internet. Pour retirer complètement l\'agent, supprime-le aussi sur playit.gg.')}</p>
             <div className="actions">
@@ -237,8 +235,7 @@ function PlayitCard({ playit: p, busy, run }: { playit: PlayitView | null; busy:
                 }}
               >{tx('Délier')}</button>
             </div>
-          </div>
-        </div>
+        </Dialog>
       )}
     </>
   );

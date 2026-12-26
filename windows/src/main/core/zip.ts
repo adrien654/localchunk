@@ -80,7 +80,7 @@ export async function extractZipSafe(zipFile: string, dest: string, limits: Extr
         if (parts.length === 0) return;
         const isDir = name.endsWith('/');
         const target = path.join(dest, ...parts);
-        if (!isInside(dest, target)) throw new UserError(t('{0} : chemin hors du dossier.', ZIP_REFUSED), t('N\'utilise pas cette archive.'));
+        if (!isInside(dest, target)) throw new UserError(t('{0} : chemin hors du dossier.', t(ZIP_REFUSED)), t('N\'utilise pas cette archive.'));
         const key = parts.join('/').toLowerCase();
         if (seen.has(key) && !isDir) throw new UserError(t('{0} : fichier en double (« {1} »).', t(ZIP_REFUSED), name.slice(0, 80)), t('Cette archive est incohérente.'));
         seen.add(key);
@@ -89,9 +89,9 @@ export async function extractZipSafe(zipFile: string, dest: string, limits: Extr
           return;
         }
         declaredTotal += entry.uncompressedSize;
-        if (declaredTotal > limits.maxTotalBytes) throw new UserError(t('{0} : elle serait trop volumineuse une fois décompressée.', ZIP_REFUSED), t('Cette archive dépasse les limites de sécurité (zip bomb possible).'));
+        if (declaredTotal > limits.maxTotalBytes) throw new UserError(t('{0} : elle serait trop volumineuse une fois décompressée.', t(ZIP_REFUSED)), t('Cette archive dépasse les limites de sécurité (zip bomb possible).'));
         if (entry.uncompressedSize > 1024 * 1024 && entry.compressedSize > 0 && entry.uncompressedSize / entry.compressedSize > limits.maxRatio) {
-          throw new UserError(t('{0} : taux de compression anormal (zip bomb possible).', ZIP_REFUSED), t('N\'utilise pas cette archive.'));
+          throw new UserError(t('{0} : taux de compression anormal (zip bomb possible).', t(ZIP_REFUSED)), t('N\'utilise pas cette archive.'));
         }
         await fsp.mkdir(path.dirname(target), { recursive: true });
         const rs = await new Promise<NodeJS.ReadableStream>((res, rej) => zip.openReadStream(entry, (e, s) => (e ? rej(e) : res(s!))));
@@ -101,7 +101,7 @@ export async function extractZipSafe(zipFile: string, dest: string, limits: Extr
             entryBytes += chunk.length;
             realTotal += chunk.length;
             if (entryBytes > entry.uncompressedSize || realTotal > limits.maxTotalBytes) {
-              cb(new UserError(t('{0} : taille réelle supérieure à la taille annoncée.', ZIP_REFUSED), t('N\'utilise pas cette archive.')));
+              cb(new UserError(t('{0} : taille réelle supérieure à la taille annoncée.', t(ZIP_REFUSED)), t('N\'utilise pas cette archive.')));
               return;
             }
             cb(null, chunk);

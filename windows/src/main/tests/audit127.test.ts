@@ -225,6 +225,6 @@ test('M5 : Linux, seul le Java de CE serveur est reconnu', { skip: process.platf
   await fake(12, '/usr/bin/firefox', srv);
   await fake(13, '/x/bin/java', root);
   const proc = path.join(root, 'proc');
-  assert.deepEqual(await Promise.all([10, 11, 12, 13, 14].map((p) => isJavaPidAlive(p, srv, proc))), [true, true, false, false, false]);
+  assert.deepEqual(await Promise.all([10, 11, 12, 13, 14].map((p) => isJavaPidAlive(p, srv, '', proc))), [true, true, false, false, false]);
   assert.equal(await isJavaPidAlive(process.pid, process.cwd()), false, 'ce processus (node) n\'est pas un serveur');
 });

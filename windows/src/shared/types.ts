@@ -319,6 +319,8 @@ export interface DeploymentRecord {
   sizeBytes: number;
   note: string;
   error?: string;
+  /** Calculé à l'affichage : le backup d'avant existe encore (la rétention a pu le supprimer). */
+  canRollback?: boolean;
 }
 
 export type ContentKind = 'mod' | 'plugin';

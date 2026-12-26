@@ -13,7 +13,7 @@ interface GuestView {
   error: string | null;
   connections: number;
   pinned: boolean;
-  mc: { ok: boolean; version: string | null; online: number | null; max: number | null; error: string | null } | null;
+  mc: { ok: boolean; version: string | null; online: number | null; max: number | null; error: string | null; hostLost?: boolean } | null;
 }
 interface Saved {
   id: string;
@@ -265,7 +265,7 @@ export function App() {
                     <div className="small" style={{ marginTop: 6 }}>{t('Version du serveur :')}{' '}<b>{view.mc.version ?? '?'}</b>{' '}{tj('· joueurs {0}/{1}', view.mc.online ?? '?', view.mc.max ?? '?')}<div className="muted">{t('Lance Minecraft dans cette version (avec le même loader et les mêmes mods si le serveur est moddé).')}</div>
                     </div>
                   )}
-                  {view?.mc && !view.mc.ok && <div className="alert warn small" style={{ marginTop: 6 }}>{view.mc.error}<div className="hint">{t('La connexion P2P fonctionne ; c\'est le serveur Minecraft de l\'hôte qui ne répond pas. Demande-lui de vérifier qu\'il est allumé.')}</div></div>}
+                  {view?.mc && !view.mc.ok && <div className="alert warn small" style={{ marginTop: 6 }}>{view.mc.error}<div className="hint">{view.mc.hostLost ? t('Vérifie que son serveur est allumé en mode « LocalChunk P2P ».') : t('La connexion P2P fonctionne ; c\'est le serveur Minecraft de l\'hôte qui ne répond pas. Demande-lui de vérifier qu\'il est allumé.')}</div></div>}
                   <div className="small" style={{ marginTop: 6 }}>{t('Connexions Minecraft actives :')}{' '}<b>{view?.connections ?? 0}</b>
                   </div>
                   <div className="muted small" style={{ marginTop: 6 }}>{t('Le trafic va directement de ton PC à celui de l\'hôte, chiffré de bout en bout. Le port local n\'est accessible que depuis ce PC.')}</div>

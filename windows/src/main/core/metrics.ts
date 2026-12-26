@@ -101,6 +101,7 @@ export class MetricsSampler extends EventEmitter {
       }
     });
     ps.on('error', () => undefined);
+    ps.stdin.on('error', () => undefined);
     this.ps = ps;
   }
 

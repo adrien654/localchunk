@@ -33,7 +33,7 @@ export function Home(props: { metrics: MetricsSample[]; servers: ServerView[]; o
               max={Math.round(totalGb)}
               color="#d8b25a"
               points={m.map((s) => ({ t: s.t, v: s.ramUsedMb / 1024 }))}
-              valueText={last ? `${(last.ramUsedMb / 1024).toFixed(1)} / ${totalGb.toFixed(0)} Go` : '—'}
+              valueText={last ? `${(last.ramUsedMb / 1024).toFixed(1)} / ${totalGb.toFixed(0)} ${t('Go')}` : '—'}
             />
           </div>
           <div className="card">
@@ -76,7 +76,7 @@ export function Home(props: { metrics: MetricsSample[]; servers: ServerView[]; o
                       <td>{statusLabel(s.status)}</td>
                       <td>{s.status === 'running' ? s.players.length : '—'}</td>
                       <td>{sm ? `${sm.cpu} %` : '—'}</td>
-                      <td>{sm ? `${(sm.ramMb / 1024).toFixed(1)} / ${s.ramMb / 1024} Go` : '—'}</td>
+                      <td>{sm ? `${(sm.ramMb / 1024).toFixed(1)} / ${s.ramMb / 1024} ${t('Go')}` : '—'}</td>
                       <td className="act" onClick={(e) => e.stopPropagation()}>
                         {(s.status === 'stopped' || s.status === 'crashed') && (
                           <button className="primary" onClick={() => void call<{ ok: boolean; confirm?: string }>('server:start', { id: s.id, force: false }).then((r) => (r.ok ? undefined : props.onSelect(s.id)), props.notifyError)}>{t('Démarrer')}</button>

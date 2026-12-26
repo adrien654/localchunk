@@ -8,10 +8,15 @@ import { UserError } from './errors';
 import { copyDir, pathExists, readJson, renameWithRetry, rmrf, sha256File, walkFiles, writeJsonAtomic, type WalkEntry } from './fsSafe';
 import { createZip, extractZipSafe } from './zip';
 import type { ServerProcess } from './process';
-import { t } from '../../shared/i18n';
+import { formatBytes as fmt, t } from '../../shared/i18n';
 
 export const MANIFEST_PATH = '__backup__/manifest.json';
 const FORMAT = 1;
+/**
+ * Sauvegarde confirmée par le serveur (« Saved the world » jusqu'à Minecraft 1.12). Ligne reconnue EN ENTIER : un joueur
+ * qui écrit « Saved the game » dans le chat ne peut pas faire copier le monde avant la fin de la sauvegarde.
+ */
+export const WORLD_SAVED = /^(?:\[[^\]]*\] ?)+: (?:System chat: )?(?:Saved the (?:game|world)|Sauvegarde terminée)[ .!]*$/;
 
 interface Manifest {
   format: number;
@@ -168,7 +173,7 @@ export class BackupStore {
       opts.onProgress?.(t('Sauvegarde du monde en cours (save-all)'), null);
       try {
         proc.send('save-off');
-        const saved = proc.waitForLine(/Saved the game|Sauvegarde terminée/i, 180_000);
+        const saved = proc.waitForLine(WORLD_SAVED, 180_000);
         proc.send('save-all flush');
         if (!(await saved)) throw new UserError(t('Le serveur n\'a pas confirmé la sauvegarde du monde.'), t('Réessaie le backup ; si ça recommence, arrête le serveur et fais un backup serveur éteint.'));
         opts.onProgress?.(t('Copie des fichiers'), null);
@@ -412,12 +417,6 @@ function forEachEntry(zipPath: string, fn: (name: string, stream: NodeJS.Readabl
       zip.readEntry();
     });
   });
-}
-
-export function fmt(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} Ko`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024).toFixed(0)} Mo`;
-  return `${(bytes / 1024 / 1024 / 1024).toFixed(1)} Go`;
 }
 
 export type { WalkEntry };

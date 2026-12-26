@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { AppInfo, BackupMeta, BackupVerifyResult, LogLine, MetricsSample, NetworkInfo, NetworkMode, P2PInfo, PlayitView, ProgressEvent, ServerView, StartResult } from '../shared/types';
 import { LineChart } from './Chart';
+import { Dialog } from './Dialog';
 // onglets secondaires chargés à la demande (l'écran d'accueil s'affiche plus vite).
 const panelTabs = () => import('./PanelTabs');
 const phase3 = () => import('./Phase3Tabs');
@@ -30,8 +31,7 @@ export function ProgressBar({ ratio }: { ratio: number | null }) {
 
 function Confirm(props: { title: string; children: ReactNode; confirmLabel: string; danger?: boolean; disabled?: boolean; onConfirm: () => void; onCancel: () => void }) {
   return (
-    <div className="overlay">
-      <div className="modal">
+    <Dialog label={props.title} onClose={props.onCancel}>
         <h2 style={{ marginBottom: 12 }}>{props.title}</h2>
         {props.children}
         <div className="actions">
@@ -40,8 +40,7 @@ function Confirm(props: { title: string; children: ReactNode; confirmLabel: stri
             {props.confirmLabel}
           </button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -63,6 +62,7 @@ export function ServerPanel(props: Props) {
   const { server: s } = props;
   const [tab, setTab] = useState<Tab>('overview');
   const [ramConfirm, setRamConfirm] = useState<string | null>(null);
+  const unsaved = useRef(false); // fichier, réglages ou planning modifiés, pas encore enregistrés
   const running = s.status === 'running' || s.status === 'starting';
   const busy = ['installing', 'starting', 'stopping', 'backing-up', 'restoring'].includes(s.status);
 
@@ -136,7 +136,11 @@ export function ServerPanel(props: Props) {
             ['manage', t('Gestion')],
           ] as [Tab, string][]
         ).map(([k, label]) => (
-          <button key={k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>
+          <button key={k} className={tab === k ? 'active' : ''} onClick={() => {
+            if (k === tab || (unsaved.current && !window.confirm(t('Fermer sans enregistrer les modifications ?')))) return;
+            unsaved.current = false;
+            setTab(k);
+          }}>
             {label}
           </button>
         ))}
@@ -160,9 +164,9 @@ export function ServerPanel(props: Props) {
             <BackupsTab {...props} />
           </>
         )}
-        {tab === 'schedule' && <ScheduleTab key={JSON.stringify(s.schedule ?? [])} {...props} />}
-        {tab === 'files' && <FilesTab {...props} />}
-        {tab === 'settings' && <SettingsTab {...props} />}
+        {tab === 'schedule' && <ScheduleTab key={JSON.stringify(s.schedule ?? [])} {...props} unsaved={unsaved} />}
+        {tab === 'files' && <FilesTab {...props} unsaved={unsaved} />}
+        {tab === 'settings' && <SettingsTab {...props} unsaved={unsaved} />}
 
         {tab === 'manage' && <ManageTab {...props} />}
         </Suspense>
@@ -508,8 +512,8 @@ function ConsoleTab({ server: s, logs: liveLogs, notifyError }: Props) {
         />
         <button className="primary" disabled={s.status !== 'running' && s.status !== 'starting'}>{t('Envoyer')}</button>
       </form>
-      <div className="muted small" style={{ marginTop: 6 }}>{t('Rappel : la whitelist est active. Pour te connecter, tape')}{' '}<code>{t('whitelist add TonPseudo')}</code>.
-      </div>
+      {s.whitelist && <div className="muted small" style={{ marginTop: 6 }}>{t('Rappel : la whitelist est active. Pour te connecter, tape')}{' '}<code>{t('whitelist add TonPseudo')}</code>.
+      </div>}
     </div>
   );
 }
@@ -667,7 +671,7 @@ function BackupsTab({ server: s, notify, notifyError }: Props) {
             <div className="row" style={{ flexWrap: 'wrap', gap: 16 }}>
               {(
                 [
-                  ['world', 'Monde (Overworld, Nether, End)'],
+                  ['world', t('Monde (Overworld, Nether, End)')],
                   ['mods', t('Mods / plugins et leurs données')],
                   ['configs', t('Configurations (whitelist, ops, bans…)')],
                 ] as const
@@ -705,7 +709,7 @@ function BackupsTab({ server: s, notify, notifyError }: Props) {
 function ManageTab({ server: s, info, notify, notifyError, onSelect }: Props) {
   const [name, setName] = useState(s.name);
   const [ramGb, setRamGb] = useState(s.ramMb / 1024);
-  const [dupName, setDupName] = useState(`${s.name} (copie)`.slice(0, 40));
+  const [dupName, setDupName] = useState(t('{0} (copie)', s.name).slice(0, 40));
   const [deleting, setDeleting] = useState(false);
   const [confirmName, setConfirmName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -766,7 +770,7 @@ function ManageTab({ server: s, info, notify, notifyError, onSelect }: Props) {
 
       <div className="card">
         <h3>{t('Importer')}</h3>
-        <div className="muted small" style={{ marginBottom: 8 }}>{t('Serveur arrêté. Un backup complet est fait juste avant ; si l\'import se passe mal, restaure « Avant import » dans l\'onglet Backups. Les archives sont vérifiées (zip slip, zip bomb, liens) avant toute copie.')}</div>
+        <div className="muted small" style={{ marginBottom: 8 }}>{t('Serveur arrêté. Un backup complet est fait juste avant ; si l\'import se passe mal, restaure « Avant import » dans l\'onglet Monde. Les archives sont vérifiées (zip slip, zip bomb, liens) avant toute copie.')}</div>
         <div className="row" style={{ flexWrap: 'wrap' }}>
           <button disabled={busy || !stopped} onClick={() => void run(async () => {
             const level = await call<string | null>('import:map', { id: s.id });

@@ -254,6 +254,7 @@ export class PlayitService extends EventEmitter {
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (d: string) => this.onData(d));
     child.stderr.on('data', () => undefined);
+    child.stdin.on('error', () => undefined); // agent mort pendant un envoi : « exit » s'en occupe
     child.on('error', (e) => this.log(`agent playit: ${describeForLog(e)}`));
     child.on('exit', (code) => this.onExit(child, code));
     this.log('agent playit démarré');

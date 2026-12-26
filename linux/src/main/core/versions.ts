@@ -206,7 +206,7 @@ export async function listLoaderVersions(type: ServerType, mc: string): Promise<
       return [];
     case 'paper': {
       const builds = await getJson<{ id: number; channel: string }[]>(`${PAPER}/versions/${encodeURIComponent(mc)}/builds`);
-      return builds.map((b) => ({ id: String(b.id), stable: b.channel === 'STABLE', note: b.channel === 'STABLE' ? undefined : `canal ${b.channel}` }));
+      return builds.map((b) => ({ id: String(b.id), stable: b.channel === 'STABLE', note: b.channel === 'STABLE' ? undefined : t('canal {0}', b.channel) }));
     }
     case 'purpur': {
       const v = await getJson<{ builds: { all: string[] } }>(`${PURPUR}/${encodeURIComponent(mc)}`);

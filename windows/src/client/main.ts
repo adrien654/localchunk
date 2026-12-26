@@ -170,16 +170,17 @@ function createWindow(): void {
 
 /** Lien localchunk:// reçu (1er lancement ou instance déjà ouverte) : pré-remplit le formulaire, sans connecter tout seul. */
 function handleArgv(argv: string[]): void {
+  // Deuxième lancement, avec ou sans lien : la fenêtre déjà ouverte revient au premier plan.
+  if (win) {
+    if (win.isMinimized()) win.restore();
+    win.focus();
+  }
   const raw = argv.find((a) => a.toLowerCase().startsWith('localchunk://'));
   if (!raw) return;
   const inv = parseInvite(raw);
   if (!inv) return log('lien d\'invitation invalide ignoré');
   pendingInvite = inv;
   send('client:invite', inv);
-  if (win) {
-    if (win.isMinimized()) win.restore();
-    win.focus();
-  }
 }
 
 app.on('second-instance', (_e, argv) => handleArgv(argv));
@@ -291,8 +292,10 @@ function registerIpc(): void {
     return publicServers();
   });
   handle('client:setName', async (p) => {
-    cfg.playerName = cleanName(p.name) ?? '';
-    saveCfg();
+    const name = cleanName(p.name) ?? '';
+    if (name === cfg.playerName) return name; // inchangé : la connexion P2P déjà préparée est gardée
+    cfg.playerName = name;
+    if (secureStorageAvailable()) saveCfg(); // sans trousseau (Linux), le nom vaut pour cette session
     if (guest && guest.getView().state !== 'connected') {
       await guest.destroy();
       guest = null;

@@ -148,6 +148,7 @@ export class P2PService extends EventEmitter {
         this.emit('changed', id);
       });
       await host.start();
+      this.warnings.delete(id); // un échec précédent n'est plus d'actualité
       this.hosts.set(id, host);
     })()
       .catch((e) => {

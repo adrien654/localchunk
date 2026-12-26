@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as fsp from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import * as path from 'node:path';
-import { system32 } from './winpaths';
+import { powershellExe, system32 } from './winpaths';
 import { t } from '../../shared/i18n';
 
 /** RAM toujours laissée à Windows : 2 Go. */
@@ -35,10 +35,10 @@ export async function findFreePort(taken: Set<number>, start = 25565, end = 2566
   throw new Error(t('Aucun port libre'));
 }
 
-function run(file: string, args: string[]): Promise<string> {
+function run(file: string, args: string[], env?: NodeJS.ProcessEnv): Promise<string> {
   // execFile : pas de shell, arguments fixes (jamais de texte utilisateur).
   return new Promise((resolve) => {
-    execFile(file, args, { windowsHide: true, timeout: 10_000 }, (err, stdout) => resolve(err ? '' : stdout));
+    execFile(file, args, { windowsHide: true, timeout: 20_000, env }, (err, stdout) => resolve(err ? '' : stdout));
   });
 }
 
@@ -50,10 +50,12 @@ export async function isElevated(): Promise<boolean> {
 }
 
 /**
- * Vrai si ce PID est encore le Java du serveur installé dans « dir ». Sous Linux, un PID est vite réattribué
- * (et un mod peut écrire ce qu'il veut dans le fichier pid) : on vérifie le programme ET son dossier de travail.
+ * Vrai si ce PID est encore le Java du serveur installé dans « dir ». Un PID est réattribué par le système (et un
+ * mod peut écrire ce qu'il veut dans le fichier pid) : « Forcer l'arrêt » ne doit jamais fermer un autre programme.
+ * Linux : programme ET dossier de travail. Windows : Java installé par l'app (runtimes), lancé au moment où le
+ * fichier pid a été écrit (deux serveurs utilisent le même java.exe).
  */
-export async function isJavaPidAlive(pid: number, dir: string, proc = '/proc'): Promise<boolean> {
+export async function isJavaPidAlive(pid: number, dir: string, runtimes = '', proc = '/proc'): Promise<boolean> {
   if (!Number.isInteger(pid) || pid <= 0 || pid > 0x7fffffff) return false;
   if (process.platform !== 'win32') {
     try {
@@ -64,6 +66,13 @@ export async function isJavaPidAlive(pid: number, dir: string, proc = '/proc'): 
       return false; // terminé, ou processus d'un autre utilisateur : jamais considéré comme le nôtre
     }
   }
-  const out = await run(path.join(system32(), 'tasklist.exe'), ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH']);
-  return /^"java(w)?\.exe"/im.test(out);
+  const written = await fsp.stat(path.join(dir, '.mcmanager-runtime', 'pid')).then((s) => s.mtimeMs, () => 0);
+  if (!written || !runtimes) return false;
+  // Script fixe : seul le PID (entier validé) y figure ; le dossier passe par une variable (accents compris).
+  const script = `$p = Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}'; if ($p -and $p.Name -eq 'java.exe' -and $p.ExecutablePath -and $p.ExecutablePath.StartsWith($env:LC_RUNTIMES, [StringComparison]::OrdinalIgnoreCase)) { [DateTimeOffset]::new($p.CreationDate).ToUnixTimeMilliseconds() }`;
+  // PSModulePath hérité de PowerShell 7 : Windows PowerShell ne trouverait plus ses propres commandes.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toLowerCase() !== 'psmodulepath'));
+  const out = await run(powershellExe(), ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], { ...env, LC_RUNTIMES: path.resolve(runtimes) + path.sep });
+  const started = Number(out.trim());
+  return started > 0 && Math.abs(written - started) < 60_000;
 }

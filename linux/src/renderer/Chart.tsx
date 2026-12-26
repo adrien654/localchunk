@@ -20,7 +20,7 @@ export function LineChart(props: { points: { t: number; v: number | null }[]; ma
     cur.push(`${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`);
   }
   if (cur.length) segs.push(cur.join(' '));
-  const last = [...pts].reverse().find((p) => p.v !== null)?.v ?? null;
+  const last = pts[pts.length - 1]?.v ?? null; // valeur actuelle : un serveur éteint affiche « — », pas sa dernière mesure
 
   return (
     <div className="chart">

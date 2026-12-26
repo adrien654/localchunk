@@ -75,14 +75,41 @@ export function safeFolderName(name: string): string {
 export async function writeFileAtomic(file: string, data: string | Buffer): Promise<void> {
   const tmp = `${file}.${crypto.randomBytes(6).toString('hex')}.tmp`;
   await fsp.mkdir(path.dirname(file), { recursive: true });
-  const fh = await fsp.open(tmp, 'wx', 0o600);
   try {
-    await fh.writeFile(data);
-    await fh.sync();
-  } finally {
-    await fh.close();
+    const fh = await fsp.open(tmp, 'wx', 0o600);
+    try {
+      await fh.writeFile(data);
+      await fh.sync();
+    } finally {
+      await fh.close();
+    }
+    await replaceFile(tmp, file);
+  } catch (e) {
+    await fsp.rm(tmp, { force: true }).catch(() => undefined); // un échec ne laisse pas de copie derrière lui
+    throw e;
   }
-  await renameWithRetry(tmp, file);
+}
+
+/**
+ * Remplace un fichier. Sous Windows, un fichier gardé ouvert ne peut pas être écrasé, mais il peut être
+ * renommé : Paper et Purpur gardent server.properties ouvert après « whitelist on / off ».
+ */
+async function replaceFile(tmp: string, file: string): Promise<void> {
+  try {
+    await renameWithRetry(tmp, file, 2);
+  } catch (e) {
+    const st = await fsp.lstat(file).catch(() => null);
+    if (process.platform !== 'win32' || !st?.isFile()) throw e;
+    const old = `${tmp}.old.tmp`;
+    await renameWithRetry(file, old);
+    try {
+      await renameWithRetry(tmp, file);
+    } catch (e2) {
+      await fsp.rename(old, file); // on remet l'ancien
+      throw e2;
+    }
+    await fsp.rm(old, { force: true }).catch(() => undefined);
+  }
 }
 
 export async function writeJsonAtomic(file: string, value: unknown): Promise<void> {

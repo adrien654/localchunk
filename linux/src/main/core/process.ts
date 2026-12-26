@@ -72,6 +72,8 @@ export class ServerProcess extends EventEmitter {
         resolve(exit);
       });
     });
+    // Commande envoyée à un serveur qui vient de mourir : sans cet écouteur, l'erreur ferait planter l'application.
+    child.stdin.on('error', () => undefined);
     this.attach(child.stdout, 'out');
     this.attach(child.stderr, 'err');
   }

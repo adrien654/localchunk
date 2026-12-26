@@ -102,8 +102,8 @@ export async function applyGrimMode(serverDir: string, mode: GrimMode, threshold
           if (key === 'commands' && isSeq(pair.value)) {
             const seq = pair.value as YAMLSeq;
             const kept = seq.items.map((i) => String((i as { value?: unknown })?.value ?? i)).filter((c) => KEEP.test(c));
-            if (mode === 'kick') kept.push(`${threshold}:${threshold} kick %player% Triche détectée (%check_name%)`);
-            if (mode === 'ban') kept.push(`${threshold}:0 ban %player% Triche détectée (%check_name%)`);
+            if (mode === 'kick') kept.push(`${threshold}:${threshold} kick %player% ${t('Triche détectée')} (%check_name%)`);
+            if (mode === 'ban') kept.push(`${threshold}:0 ban %player% ${t('Triche détectée')} (%check_name%)`);
             pair.value = doc.createNode(kept);
             lists++;
           } else walk(pair.value);
@@ -166,7 +166,7 @@ export function coreProtectArgs(p: { user?: string; time: string; radius?: strin
     if (!/^[A-Za-z0-9_#]{2,16}$/.test(p.user)) throw new UserError(t('Pseudo invalide.'), t('3 à 16 caractères : lettres, chiffres et « _ ».'));
     parts.push(`u:${p.user}`);
   }
-  if (!/^\d{1,4}[smhdw]$/.test(p.time)) throw new UserError(t('Durée invalide.'), 'Exemples : 30m, 2h, 1d, 1w.');
+  if (!/^\d{1,4}[smhdw]$/.test(p.time)) throw new UserError(t('Durée invalide.'), t('Exemples : {0}', '30m, 2h, 1d, 1w'));
   parts.push(`t:${p.time}`);
   const r = p.radius ?? '#global';
   if (!/^(#global|\d{1,4})$/.test(r)) throw new UserError(t('Rayon invalide.'), t('Un nombre de blocs, ou « #global ».'));

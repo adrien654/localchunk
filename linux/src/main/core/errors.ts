@@ -43,7 +43,7 @@ export function toUserFacing(err: unknown): UserFacingError {
     default:
       return {
         message: t('Une erreur inattendue est survenue.'),
-        hint: t('Réessaie. Si ça recommence, regarde le journal de l\'application (menu Aide) et note le message.'),
+        hint: t('Réessaie. Si ça recommence, le détail est dans le journal de l\'application : {0}', process.platform === 'win32' ? '%APPDATA%\\LocalChunk Serveur\\logs\\app.log' : '~/.config/LocalChunk Serveur/logs/app.log'),
       };
   }
 }

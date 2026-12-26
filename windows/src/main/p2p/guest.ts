@@ -27,6 +27,8 @@ export interface McStatus {
   online: number | null;
   max: number | null;
   error: string | null;
+  /** true = l'hôte lui-même ne répond plus (et pas seulement son serveur Minecraft). */
+  hostLost?: boolean;
 }
 
 const CONNECT_TIMEOUT = 25_000;
@@ -55,6 +57,7 @@ export class P2PGuest extends EventEmitter {
   private readonly seed: Buffer;
   private view: GuestView = { state: 'idle', serverKey: null, serverShort: null, serverName: null, localPort: null, error: null, connections: 0, pinned: false, mc: null };
   private live = new Set<net.Socket>();
+  private hostLost = false;
 
   constructor(
     private readonly playerName: string | null,
@@ -228,7 +231,12 @@ export class P2PGuest extends EventEmitter {
 
   private watchSpare(s: NoiseStream): void {
     s.once('close', () => {
-      if (this.spare === s) this.spare = null;
+      if (this.spare !== s) return;
+      this.spare = null;
+      // Réserve fermée (hôte arrêté, code changé, ou simple inactivité) : on vérifie, au lieu d'afficher « joignable » à tort.
+      if (!this.serverKey || this.view.state !== 'connected') return;
+      this.set({ mc: null });
+      void this.probe();
     });
   }
 
@@ -299,7 +307,7 @@ export class P2PGuest extends EventEmitter {
    */
   probe(): Promise<McStatus> {
     const port = this.view.localPort;
-    if (!port) return Promise.resolve({ ok: false, version: null, online: null, max: null, error: 'Pas connecté.' });
+    if (!port) return Promise.resolve({ ok: false, version: null, online: null, max: null, error: tx('Pas connecté.') });
     const varint = (n: number) => {
       const out: number[] = [];
       do {
@@ -319,8 +327,9 @@ export class P2PGuest extends EventEmitter {
         finished = true;
         clearTimeout(t);
         sock.destroy();
-        this.set({ mc: r });
-        resolve(r);
+        const mc = !r.ok && this.hostLost ? { ...r, error: tx('L\'hôte ne répond pas.'), hostLost: true } : r;
+        this.set({ mc });
+        resolve(mc);
       };
       const sock = net.connect(port, '127.0.0.1', () => {
         const host = Buffer.from('localhost');
@@ -357,7 +366,7 @@ export class P2PGuest extends EventEmitter {
       });
       sock.on('error', () => done({ ok: false, version: null, online: null, max: null, error: tx('Le serveur Minecraft de l\'hôte ne répond pas (éteint, en démarrage, ou mauvais port).') }));
       sock.on('close', () => done({ ok: false, version: null, online: null, max: null, error: tx('Le serveur Minecraft de l\'hôte a fermé la connexion.') }));
-      const t = setTimeout(() => done({ ok: false, version: null, online: null, max: null, error: tx('Le serveur Minecraft de l\'hôte ne répond pas.') }), 20_000);
+      const t = setTimeout(() => done({ ok: false, version: null, online: null, max: null, error: tx('Le serveur Minecraft de l\'hôte ne répond pas.') }), CONNECT_TIMEOUT + 5_000);
     });
   }
 
@@ -374,7 +383,9 @@ export class P2PGuest extends EventEmitter {
     let s: NoiseStream;
     try {
       s = await this.takeStream();
+      this.hostLost = false;
     } catch (e) {
+      this.hostLost = true;
       this.log(`p2p: flux impossible (${(e as Error).message})`);
       sock.destroy();
       return;

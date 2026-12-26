@@ -3,6 +3,7 @@ import type { Protections, AntiCheatStatus, DeploymentRecord, HybridOption, Inst
 import { SERVER_TYPE_INFO } from '../shared/types';
 import { call, errorText, fmtBytes, fmtDate } from './api';
 import type { Notify, NotifyError } from './App';
+import { Dialog } from './Dialog';
 import { locale, t as tx, tj } from '../shared/i18n';
 
 interface TabProps {
@@ -13,8 +14,7 @@ interface TabProps {
 
 function Modal(props: { title: string; children: ReactNode; confirm: string; danger?: boolean; disabled?: boolean; onConfirm: () => void; onCancel: () => void }) {
   return (
-    <div className="overlay">
-      <div className="modal">
+    <Dialog label={props.title} onClose={props.onCancel}>
         <h2 style={{ marginBottom: 12 }}>{props.title}</h2>
         {props.children}
         <div className="actions">
@@ -23,8 +23,7 @@ function Modal(props: { title: string; children: ReactNode; confirm: string; dan
             {props.confirm}
           </button>
         </div>
-      </div>
-    </div>
+    </Dialog>
   );
 }
 
@@ -332,7 +331,10 @@ export function AntiCheatTab({ server: s, notify, notifyError }: TabProps) {
   const { busy, run } = useRunner(notify, notifyError);
   const stopped = stoppedOf(s);
 
-  const load = () => call<AntiCheatStatus>('ac:status', { id: s.id }).then(setSt, notifyError);
+  const load = () => call<AntiCheatStatus>('ac:status', { id: s.id }).then((v) => {
+    setSt(v);
+    if (v.grim.mode) setGrimMode(v.grim.mode); // le menu montre la sanction réellement en place
+  }, notifyError);
   useEffect(() => {
     void load();
   }, [s.id, s.status]);
@@ -407,7 +409,7 @@ export function AntiCheatTab({ server: s, notify, notifyError }: TabProps) {
           </>
         ) : (
           <>
-            <div className="small" style={{ margin: '6px 0' }}>{tx('Plugin')}{' '}{st.grim.loaded === true ? tx('chargé au dernier démarrage') : st.grim.loaded === false ? <b style={{ color: 'var(--danger)' }}>{tx('pas chargé au dernier démarrage (regarde la console)')}</b> : tx('pas encore démarré')}{tj('. Sanctions actuelles :{0}', ' ')}<b>{st.grim.mode === 'alert' ? tx('alertes uniquement') : st.grim.mode === 'kick' ? tx('expulsion automatique') : st.grim.mode === 'ban' ? tx('bannissement automatique') : 'inconnues'}</b>
+            <div className="small" style={{ margin: '6px 0' }}>{tx('Plugin')}{' '}{st.grim.loaded === true ? tx('chargé au dernier démarrage') : st.grim.loaded === false ? <b style={{ color: 'var(--danger)' }}>{tx('pas chargé au dernier démarrage (regarde la console)')}</b> : tx('pas encore démarré')}{tj('. Sanctions actuelles :{0}', ' ')}<b>{st.grim.mode === 'alert' ? tx('alertes uniquement') : st.grim.mode === 'kick' ? tx('expulsion automatique') : st.grim.mode === 'ban' ? tx('bannissement automatique') : tx('inconnues')}</b>
             </div>
             {!st.grim.configExists ? (
               <div className="alert info small">{tx('Démarre le serveur une fois : GrimAC crée alors sa configuration, que tu pourras régler ici.')}</div>
@@ -549,7 +551,7 @@ export function DeploymentsCard({ server: s, notify, notifyError }: TabProps) {
   useEffect(() => {
     void load();
   }, [s.id, s.status]);
-  const failed = list?.find((d) => d.startCheck === 'failed' && d.status === 'ok' && d.before);
+  const failed = list?.find((d) => d.startCheck === 'failed' && d.status === 'ok' && d.canRollback);
   const stopped = stoppedOf(s);
 
   return (
@@ -603,7 +605,7 @@ export function DeploymentsCard({ server: s, notify, notifyError }: TabProps) {
                   <div className="row">
                     <button className="ghost" onClick={() => setNoteEdit({ id: d.id, note: d.note })}>{tx('Note')}</button>
                     {d.before && d.status !== 'rolled-back' && (
-                      <button disabled={busy || !stopped} title={stopped ? '' : tx('Arrête le serveur')} onClick={() => setConfirm(d)}>{tx('Revenir avant')}</button>
+                      <button disabled={busy || !stopped || !d.canRollback} title={!d.canRollback ? tx('Backup introuvable.') : stopped ? '' : tx('Arrête le serveur')} onClick={() => setConfirm(d)}>{tx('Revenir avant')}</button>
                     )}
                   </div>
                 </td>
@@ -655,10 +657,11 @@ export function DeploymentsCard({ server: s, notify, notifyError }: TabProps) {
 // ---------------------------------------------------------------------------
 const DAYS = [tx('Dim'), tx('Lun'), tx('Mar'), tx('Mer'), tx('Jeu'), tx('Ven'), tx('Sam')];
 
-export function ScheduleTab({ server: s, notify, notifyError }: TabProps) {
+export function ScheduleTab({ server: s, notify, notifyError, unsaved }: TabProps & { unsaved: { current: boolean } }) {
   const [tasks, setTasks] = useState<ScheduleTask[]>(s.schedule ?? []);
   const { busy, run } = useRunner(notify, notifyError);
   const dirty = JSON.stringify(tasks) !== JSON.stringify(s.schedule ?? []);
+  unsaved.current = dirty;
   const upd = (i: number, p: Partial<ScheduleTask>) => setTasks(tasks.map((t, j) => (j === i ? { ...t, ...p } : t)));
 
   return (
