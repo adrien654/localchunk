@@ -14,22 +14,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: windows-latest, dir: windows }
-          - { os: ubuntu-latest, dir: linux }
+        os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 90
     defaults:
       run:
-        working-directory: ${{ matrix.dir }}
+        working-directory: rust
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-      - run: npm ci --ignore-scripts
-      - run: npm audit --audit-level=high
-      - run: npm run typecheck
-      - run: npm test
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends build-essential pkg-config cmake clang libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libxcb1-dev libx11-xcb-dev libfontconfig-dev libfreetype-dev libssl-dev
+      - run: rustup toolchain install 1.100 --profile minimal && rustup default 1.100
+      - run: cargo test --workspace --locked --profile essai

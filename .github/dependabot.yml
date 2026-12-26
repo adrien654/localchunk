@@ -1,7 +1,7 @@
 version: 2
 updates:
-  - package-ecosystem: npm
-    directories: ["/windows", "/linux"]
+  - package-ecosystem: cargo
+    directory: "/rust"
     schedule: { interval: weekly }
     open-pull-requests-limit: 5
     groups:

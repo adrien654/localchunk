@@ -51,7 +51,9 @@ flowchart LR
 2. **Friends** install **LocalChunk Client** and enter that code.
 3. The client shows an address (`127.0.0.1`) to add in Minecraft › Multiplayer. That's it.
 
-A public P2P network (HyperDHT) is only used so that both PCs can find each other. After that, the connection goes **directly** from one PC to the other, end-to-end encrypted. Nobody can join without the code, and the host can change it at any time.
+A public P2P network is only used so that both PCs can find each other. After that, the connection goes **directly** from one PC to the other, end-to-end encrypted. If a direct connection is impossible, a relay takes over: it cannot read the traffic. Nobody can join without the code, and the host can change it at any time.
+
+> **Version 2 was rewritten in Rust.** The host and the players must both use version 2: it does not connect to 1.x versions.
 
 ## Screenshots
 
@@ -104,14 +106,14 @@ The easiest way: **[localchunk.com](https://localchunk.com)** has a direct downl
 | **Join**: LocalChunk Client | `LocalChunk-Client-Setup-X.Y.Z.exe` or `…-portable.exe` | `localchunk-client_X.Y.Z_amd64.deb` or `…x86_64.AppImage` |
 
 - **Windows**: the executables are not code-signed yet. If SmartScreen shows "Windows protected your PC", click "More info" › "Run anyway". SHA-256 checksums are listed in each release.
-- **Linux**: `sudo apt install ./localchunk-serveur_X.Y.Z_amd64.deb`, or make the AppImage executable (`chmod +x`) and run it. If it doesn't start: `sudo apt install libfuse2t64`.
+- **Linux**: `sudo apt install ./localchunk-serveur_X.Y.Z_amd64.deb`, or make the AppImage executable (`chmod +x`) and run it.
 - You need Minecraft Java Edition (official account) to play.
 
 ## FAQ
 
 **Is it really free?** Yes. No account, no subscription, no ads. The server runs on your PC.
 
-**Does my friend need to open anything on their router?** No, neither of you. If you are **both** on a mobile connection (4G/5G), the direct connection may fail because of the carrier.
+**Does my friend need to open anything on their router?** No, neither of you. If a direct connection is impossible, for example when you are **both** on 4G/5G, a relay takes over. The game may then be a little less responsive.
 
 **Does the server stay online when I turn off my PC?** No, it runs on your PC. LocalChunk stops it cleanly (world saved) when you close the app.
 
@@ -121,14 +123,14 @@ The easiest way: **[localchunk.com](https://localchunk.com)** has a direct downl
 
 ## Security
 
-Isolated interface, no administrator rights, downloaded files verified by checksum (official SHA-1/256/512), server files re-checked at every start, P2P connections encrypted and authenticated by the code, signed updates (Ed25519). Details (in French): [security report](windows/RAPPORT-SECURITE.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
+Native programs written in Rust, no administrator rights, downloaded files verified by checksum (official SHA-1/256/512), server files re-checked at every start, P2P connections encrypted and authenticated by the code, signed updates (Ed25519). To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Source code
 
-- [`windows/`](windows): code used for the Windows builds.
-- [`linux/`](linux): code used for the Linux builds (it also builds for Windows).
+- [`rust/`](rust): both apps, for Windows and Linux. Its [README](rust/README.md) (in French) explains how to build: `cargo test --workspace`, then `cargo build --release`.
+- The 1.x versions (Electron) stay available in the [history](https://github.com/adrien654/localchunk/tree/v1.2.8).
 
-Each folder has a README explaining how to build (Node.js 24, `npm ci`, `npm test`, `npm run dist`). Contributions are welcome: open an issue or a pull request.
+Libraries and their licenses: [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt). Contributions are welcome: open an issue or a pull request.
 
 ## Links
 

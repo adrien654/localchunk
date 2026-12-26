@@ -1,0 +1,7 @@
+target/
+paquets/essai/
+paquets/sortie/
+paquets/sortie-linux/
+paquets/publier/
+paquets/checksums-*.txt
+THIRD_PARTY_NOTICES.txt

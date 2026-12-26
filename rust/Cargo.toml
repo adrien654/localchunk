@@ -1,0 +1,30 @@
+[workspace]
+resolver = "3"
+members = ["coeur", "gestion", "interface", "client", "serveur"]
+
+[workspace.package]
+version = "2.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+overflow-checks = true
+
+# Même en développement, les calculs de chiffrement tournent à pleine vitesse.
+[profile.dev.package."*"]
+opt-level = 2
+
+# Essais : même code optimisé, compilation bien plus rapide.
+[profile.essai]
+inherits = "release"
+lto = false
+codegen-units = 64
+incremental = true

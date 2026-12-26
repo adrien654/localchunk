@@ -1,0 +1,33 @@
+générateur aléatoire du système indisponible
+fichier dans un dossier
+ (logiciel libre; +https://github.com/adrien654/localchunk)
+client HTTPS
+fils d'exécution
+destination non vide
+identifiant de serveur invalide
+save-all flush
+adresse constante
+could not
+caused by
+whitelist on
+whitelist off
+whitelist add {p}
+whitelist remove {p}
+Preparing spawn area: 
+Preparing level
+Preparing start region
+starting minecraft server
+fil des mesures
+LocalChunk playitd {VERSION}
+entrée redirigée
+sortie redirigée
+sortie connue
+sans fil
+règle de pare-feu invalide
+\GPU Engine(*)\Utilization Percentage
+Serveurs Minecraft
+Serveurs Minecraft - Backups
+%APPDATA%\LocalChunk Serveur
+page d'un serveur
+URL Protocol
+uninstall localchunk

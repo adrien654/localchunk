@@ -51,7 +51,9 @@ flowchart LR
 2. **Ses amis** installent **LocalChunk Client** et entrent ce code.
 3. Le client affiche une adresse (`127.0.0.1`) à mettre dans Minecraft › Multijoueur. C'est tout.
 
-Un réseau P2P public (HyperDHT) sert uniquement à ce que vos deux PC se trouvent. Ensuite, la connexion va **directement** de l'un à l'autre, chiffrée de bout en bout. Personne ne peut rejoindre sans le code, et l'hôte peut le changer à tout moment.
+Un réseau P2P public sert uniquement à ce que vos deux PC se trouvent. Ensuite, la connexion va **directement** de l'un à l'autre, chiffrée de bout en bout. Si la connexion directe est impossible, un relais prend la suite : il ne peut pas lire le trafic. Personne ne peut rejoindre sans le code, et l'hôte peut le changer à tout moment.
+
+> **La version 2 est réécrite en Rust.** L'hôte et les joueurs doivent tous avoir la version 2 : elle ne se connecte pas aux versions 1.x.
 
 ## Captures d'écran
 
@@ -104,14 +106,14 @@ Le plus simple : **[localchunk.com](https://localchunk.com)** propose un bouton 
 | **Rejoindre** : LocalChunk Client | `LocalChunk-Client-Setup-X.Y.Z.exe` ou `…-portable.exe` | `localchunk-client_X.Y.Z_amd64.deb` ou `…x86_64.AppImage` |
 
 - **Windows** : les exécutables ne sont pas encore signés. Si SmartScreen affiche « Windows a protégé votre ordinateur », clique sur « Informations complémentaires » › « Exécuter quand même ». Les empreintes SHA-256 sont indiquées dans chaque version.
-- **Linux** : `sudo apt install ./localchunk-serveur_X.Y.Z_amd64.deb`, ou rends l'AppImage exécutable (`chmod +x`) puis lance-la. Si elle ne démarre pas : `sudo apt install libfuse2t64`.
+- **Linux** : `sudo apt install ./localchunk-serveur_X.Y.Z_amd64.deb`, ou rends l'AppImage exécutable (`chmod +x`) puis lance-la.
 - Il te faut Minecraft Java Edition (compte officiel) pour jouer.
 
 ## Questions fréquentes
 
 **C'est vraiment gratuit ?** Oui. Pas de compte, pas d'abonnement, pas de publicité. Le serveur tourne sur ton PC.
 
-**Mon ami doit-il ouvrir quelque chose sur sa box ?** Non, ni lui ni toi. Si vous êtes **tous les deux** sur une connexion mobile (4G/5G), la connexion directe peut échouer à cause de l'opérateur.
+**Mon ami doit-il ouvrir quelque chose sur sa box ?** Non, ni lui ni toi. Si la connexion directe est impossible, par exemple quand vous êtes **tous les deux** en 4G/5G, un relais prend la suite. Le jeu peut alors être un peu moins réactif.
 
 **Le serveur reste-t-il en ligne si j'éteins mon PC ?** Non : il tourne sur ton PC. LocalChunk l'arrête proprement (monde sauvegardé) quand tu fermes l'app.
 
@@ -121,14 +123,14 @@ Le plus simple : **[localchunk.com](https://localchunk.com)** propose un bouton 
 
 ## Sécurité
 
-Interface isolée, aucun accès administrateur, fichiers téléchargés vérifiés par empreinte (SHA-1/256/512 officiels), fichiers du serveur revérifiés à chaque démarrage, connexions P2P chiffrées et authentifiées par le code, mises à jour signées (Ed25519). Détails : [rapport de sécurité](windows/RAPPORT-SECURITE.md). Pour signaler une faille, voir [SECURITY.md](SECURITY.md).
+Programmes natifs écrits en Rust, aucun accès administrateur, fichiers téléchargés vérifiés par empreinte (SHA-1/256/512 officiels), fichiers du serveur revérifiés à chaque démarrage, connexions P2P chiffrées et authentifiées par le code, mises à jour signées (Ed25519). Pour signaler une faille, voir [SECURITY.md](SECURITY.md).
 
 ## Code source
 
-- [`windows/`](windows) : code utilisé pour les versions Windows.
-- [`linux/`](linux) : code utilisé pour les versions Linux (il compile aussi pour Windows).
+- [`rust/`](rust) : les deux applications, pour Windows et Linux. Son [README](rust/README.md) explique comment compiler : `cargo test --workspace`, puis `cargo build --release`.
+- Les versions 1.x (Electron) restent dans l'[historique](https://github.com/adrien654/localchunk/tree/v1.2.8).
 
-Chaque dossier contient un README qui explique comment compiler (Node.js 24, `npm ci`, `npm test`, `npm run dist`). Les contributions sont les bienvenues : ouvre une issue ou une pull request.
+Bibliothèques et licences : [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt). Les contributions sont les bienvenues : ouvre une issue ou une pull request.
 
 ## Liens
 

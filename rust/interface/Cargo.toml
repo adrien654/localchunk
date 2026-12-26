@@ -1,0 +1,18 @@
+[package]
+name = "lc-interface"
+description = "Pièces d'interface communes aux applications LocalChunk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+lc-coeur = { path = "../coeur" }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+getrandom = "0.3"
+gpui = { version = "0.3.0", default-features = false, features = ["font-kit", "windows-manifest", "wayland", "x11"] }
+tokio = { version = "1", features = ["net", "time", "io-util", "sync"] }
+unicode-segmentation = "1"

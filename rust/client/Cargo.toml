@@ -1,0 +1,29 @@
+[package]
+name = "lc-client"
+description = "LocalChunk Client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[features]
+# Pour les essais seulement : dossier de données choisi par LC_CLIENT_TEST_ROOT. Jamais dans l'appli livrée.
+essai = []
+
+[dependencies]
+lc-coeur = { path = "../coeur" }
+lc-interface = { path = "../interface" }
+gpui = { version = "0.3.0", default-features = false, features = ["font-kit", "windows-manifest", "wayland", "x11"] }
+gpui_platform = { version = "0.3.0", features = ["wayland", "x11"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "io-util", "sync"] }
+zeroize = "1"
+sys-locale = "0.3"
+
+[target.'cfg(windows)'.dependencies]
+windows-registry = "0.6"
+
+[build-dependencies]
+embed-resource = "3"
