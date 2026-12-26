@@ -12,12 +12,20 @@
 </p>
 
 <p align="center">
-  <a href="https://localchunk.com"><b>🌐 localchunk.com</b></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/adrien654/localchunk/releases/latest"><b>⬇ Télécharger la dernière version</b></a>
+  <a href="https://github.com/adrien654/localchunk/releases"><img src="https://img.shields.io/github/downloads/adrien654/localchunk/total?style=flat&amp;logo=github&amp;color=2ea36f&amp;label=T%C3%A9l%C3%A9chargements" alt="Téléchargements"></a>
+  <a href="https://github.com/adrien654/localchunk"><img src="https://img.shields.io/github/stars/adrien654/localchunk?style=flat&amp;logo=github&amp;label=%C3%89toiles&amp;color=0969da" alt="Étoiles"></a>
+  <a href="https://github.com/adrien654/localchunk/releases/latest"><img src="https://img.shields.io/github/v/release/adrien654/localchunk?style=flat&amp;label=Version&amp;color=0969da" alt="Version"></a>
+  <a href="https://github.com/adrien654/localchunk/actions/workflows/tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/adrien654/localchunk/tests.yml?branch=main&amp;style=flat&amp;label=tests" alt="Tests"></a>
+  <a href="https://localchunk.com/fr/download"><img src="https://img.shields.io/badge/Windows%20%7C%20Linux-64%20bits-0969da?style=flat" alt="Windows, Linux"></a>
+  <a href="https://github.com/adrien654/localchunk/tree/main/rust"><img src="https://img.shields.io/badge/Rust-natif-b7410e?style=flat&amp;logo=rust" alt="Rust"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/adrien654/localchunk?style=flat&amp;label=Licence&amp;color=6e7781" alt="Licence"></a>
 </p>
 
-<p align="center">100 % gratuit &nbsp;·&nbsp; Open source (GPL-3.0) &nbsp;·&nbsp; Windows et Linux</p>
+<p align="center">
+  <a href="https://localchunk.com/fr/download"><img src="https://img.shields.io/badge/T%C3%A9l%C3%A9charger-LocalChunk%202-2ea36f?style=for-the-badge" alt="Télécharger LocalChunk"></a>
+  <a href="https://discord.gg/KpbC3zSnzU"><img src="https://img.shields.io/badge/Discord-Nous%20rejoindre-5865F2?style=for-the-badge&amp;logo=discord&amp;logoColor=white" alt="Discord"></a>
+  <a href="https://localchunk.com/fr/"><img src="https://img.shields.io/badge/Site-localchunk.com-e08a3c?style=for-the-badge" alt="localchunk.com"></a>
+</p>
 
 > **Première visite ?** Va sur **[localchunk.com](https://localchunk.com)** : présentation, guide pas à pas, FAQ et boutons de téléchargement direct pour chaque version.
 

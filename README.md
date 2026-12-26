@@ -12,12 +12,20 @@
 </p>
 
 <p align="center">
-  <a href="https://localchunk.com"><b>🌐 localchunk.com</b></a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/adrien654/localchunk/releases/latest"><b>⬇ Download the latest version</b></a>
+  <a href="https://github.com/adrien654/localchunk/releases"><img src="https://img.shields.io/github/downloads/adrien654/localchunk/total?style=flat&amp;logo=github&amp;color=2ea36f&amp;label=Downloads" alt="Downloads"></a>
+  <a href="https://github.com/adrien654/localchunk"><img src="https://img.shields.io/github/stars/adrien654/localchunk?style=flat&amp;logo=github&amp;label=Stars&amp;color=0969da" alt="Stars"></a>
+  <a href="https://github.com/adrien654/localchunk/releases/latest"><img src="https://img.shields.io/github/v/release/adrien654/localchunk?style=flat&amp;label=Version&amp;color=0969da" alt="Version"></a>
+  <a href="https://github.com/adrien654/localchunk/actions/workflows/tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/adrien654/localchunk/tests.yml?branch=main&amp;style=flat&amp;label=tests" alt="Tests"></a>
+  <a href="https://localchunk.com/download"><img src="https://img.shields.io/badge/Windows%20%7C%20Linux-64--bit-0969da?style=flat" alt="Windows, Linux"></a>
+  <a href="https://github.com/adrien654/localchunk/tree/main/rust"><img src="https://img.shields.io/badge/Rust-native-b7410e?style=flat&amp;logo=rust" alt="Rust"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/adrien654/localchunk?style=flat&amp;label=License&amp;color=6e7781" alt="License"></a>
 </p>
 
-<p align="center">100% free &nbsp;·&nbsp; Open source (GPL-3.0) &nbsp;·&nbsp; Windows &amp; Linux</p>
+<p align="center">
+  <a href="https://localchunk.com/download"><img src="https://img.shields.io/badge/Download-LocalChunk%202-2ea36f?style=for-the-badge" alt="Download LocalChunk"></a>
+  <a href="https://discord.gg/KpbC3zSnzU"><img src="https://img.shields.io/badge/Discord-Join%20us-5865F2?style=for-the-badge&amp;logo=discord&amp;logoColor=white" alt="Discord"></a>
+  <a href="https://localchunk.com"><img src="https://img.shields.io/badge/Website-localchunk.com-e08a3c?style=for-the-badge" alt="localchunk.com"></a>
+</p>
 
 > **New here?** Visit **[localchunk.com](https://localchunk.com)**: presentation, step-by-step guide, FAQ and direct download buttons for every version.
 
