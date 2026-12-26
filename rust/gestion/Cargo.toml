@@ -11,26 +11,26 @@ workspace = true
 
 [dependencies]
 lc-coeur = { path = "../coeur" }
-base64 = "0.22"
+base64 = "0.23"
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
 futures-util = { version = "0.3", default-features = false }
-getrandom = "0.3"
-md-5 = "0.10"
+getrandom = "0.4"
+md-5 = "0.11"
 regex = "1"
 netstat2 = "0.11"
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-sha1 = "0.10"
-sha2 = "0.10"
-sysinfo = { version = "0.37", default-features = false, features = ["system", "disk", "network"] }
+sha1 = "0.11"
+sha2 = "0.11"
+sysinfo = { version = "0.40", default-features = false, features = ["system", "disk", "network"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "io-util", "sync", "process", "fs"] }
 trash = "5"
 unicode-normalization = "0.1"
 url = "2"
-yaml-rust2 = "0.10"
+yaml-rust2 = "0.13"
 zeroize = "1"
-zip = { version = "4", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_LibraryLoader", "Win32_System_Performance", "Win32_System_Power", "Win32_System_Shutdown", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_LibraryLoader", "Win32_System_Performance", "Win32_System_Power", "Win32_System_Shutdown", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
