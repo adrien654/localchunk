@@ -23,7 +23,7 @@ zeroize = "1"
 sys-locale = "0.3"
 
 [target.'cfg(windows)'.dependencies]
-windows-registry = "0.6"
+windows-registry = "0.101"
 
 [build-dependencies]
 embed-resource = "3"
