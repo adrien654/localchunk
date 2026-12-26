@@ -339,7 +339,7 @@ impl Store {
         let mut z = archive::open(&zip)?;
         for i in 0..z.len() {
             let mut e = z.by_index(i).map_err(Error::technical)?;
-            let name = e.name().to_owned();
+            let name = e.name().map_err(Error::technical)?.into_owned();
             if name == MANIFEST || e.is_dir() {
                 continue;
             }

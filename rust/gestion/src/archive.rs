@@ -47,7 +47,7 @@ pub fn extract(zip: &Path, dest: &Path, limits: &Limits, progress: &dyn Fn(f32))
     let (mut seen, mut written, mut total) = (HashSet::new(), vec![], 0u64);
     for i in 0..n {
         let mut e = z.by_index(i).map_err(unreadable)?;
-        let name = e.name().to_owned();
+        let name = e.name().map_err(unreadable)?.into_owned();
         let parts = check_name(&name)?;
         if e.is_symlink() || e.unix_mode().is_some_and(|m| !matches!(m & 0o170_000, 0 | 0o100_000 | 0o040_000)) {
             bail!("Archive refusée par sécurité : elle contient un lien symbolique (« {0} »).", name.chars().take(80).collect::<String>(); "Les liens ne sont pas autorisés dans une archive importée.");
