@@ -1,0 +1,48 @@
+name: Build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths: ['rust/**', '.github/workflows/build.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - run: |
+          git config --global core.autocrlf false
+          git config --global core.eol lf
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.100 --profile minimal && rustup default 1.100
+        shell: bash
+      - name: NSIS
+        shell: bash
+        run: |
+          base=https://github.com/electron-userland/electron-builder-binaries/releases/download
+          mkdir -p "$RUNNER_TEMP/nsis" && cd "$RUNNER_TEMP/nsis"
+          curl -fsSL --retry 3 -o nsis.7z "$base/nsis-3.0.4.1/nsis-3.0.4.1.7z"
+          curl -fsSL --retry 3 -o resources.7z "$base/nsis-resources-3.4.1/nsis-resources-3.4.1.7z"
+          echo "9877df902530f96357d13a7a31ae2b9df67f48b11ffc9a1700a7c961574ec5fa  nsis.7z" | sha256sum -c
+          echo "593a9a92ef958321293ac6a2ee61e64bf1bd543142a5bd6b3d310709cc924103  resources.7z" | sha256sum -c
+          7z x -y -bso0 -onsis nsis.7z
+          7z x -y -bso0 -oresources resources.7z
+          echo "MAKENSIS=$(cygpath -w "$PWD/nsis/Bin/makensis.exe")" >> "$GITHUB_ENV"
+          echo "NSIS_PLUGINS=$(cygpath -w "$PWD/resources/plugins/x86-unicode")" >> "$GITHUB_ENV"
+      - run: node outils/paquets.mjs
+        working-directory: rust
+      - run: sha256sum *.exe | tee SHA256SUMS.txt
+        shell: bash
+        working-directory: rust/paquets/sortie
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: localchunk-windows
+          path: rust/paquets/sortie/
+          if-no-files-found: error
