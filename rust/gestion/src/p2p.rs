@@ -1,5 +1,3 @@
-//! Partage par code : un hôte P2P par serveur, actif seulement quand le serveur est prêt et réglé en mode P2P.
-//! L'identité et le code sont chiffrés par le système ; ceux des versions 1.x sont repris, donc le code ne change pas.
 use crate::fs_safe::{read_json, write_atomic, write_json};
 use crate::manager::Manager;
 use crate::text::{Error, Result};
@@ -22,8 +20,6 @@ struct Identity {
     code: String,
 }
 
-/// Appareils et choix d'un serveur. Les identités d'invités ont changé avec le nouveau réseau : ces listes sont
-/// donc propres à la version 2.
 #[derive(Serialize, Deserialize, Default, Clone, PartialEq)]
 #[serde(default)]
 struct Guests {
@@ -67,7 +63,6 @@ struct Inner {
 pub struct P2p(Arc<Inner>);
 
 impl P2p {
-    /// `data` : dossier de données de l'application.
     pub fn new(data: PathBuf, net: Net) -> Self {
         Self(Arc::new(Inner { data, net, slots: Mutex::default(), changed: watch::Sender::new(0) }))
     }
@@ -118,7 +113,6 @@ impl P2p {
         write_json(&self.file(id, "invites2.json"), g)
     }
 
-    /// Accorde les hôtes à l'état des serveurs. Appelé à chaque changement ; ne bloque jamais.
     pub fn sync(&self, m: &Manager) {
         let views = m.list();
         let ids: HashSet<&str> = views.iter().map(|v| v.cfg.id.as_str()).collect();
@@ -128,7 +122,6 @@ impl P2p {
             if let Some(Slot::On(h)) = slots.remove(&id) { tokio::spawn(async move { h.stop().await }); }
         }
         for v in views.iter().filter(|v| m.wants_p2p(&v.cfg.id)) {
-            // Échec précédent (pas de réseau) : nouvel essai toutes les 30 secondes.
             let retry = match slots.get(&v.cfg.id) { None => true, Some(Slot::Failed(t)) => t.elapsed() > Duration::from_secs(30), _ => false };
             if retry {
                 slots.insert(v.cfg.id.clone(), Slot::Starting);
@@ -149,13 +142,11 @@ impl P2p {
             if let Some(s) = self.slots().get_mut(&id) { *s = Slot::Failed(Instant::now()); }
             return self.touch();
         };
-        // Arrêté ou changé de mode pendant le démarrage.
         let keep = { let mut s = self.slots(); let k = matches!(s.get(&id), Some(Slot::Starting)) && m.wants_p2p(&id); if k { s.insert(id.clone(), Slot::On(h.clone())); } k };
         self.touch();
         if !keep { return h.stop().await; }
         let mut c = h.subscribe();
         while c.changed().await.is_ok() {
-            // Appareils déjà venus : gardés d'un démarrage à l'autre.
             let known: Vec<String> = h.known().iter().map(|k| hex(k)).collect();
             let mut g = self.guests(&id);
             if !h.stopped() && g.known != known { g.known = known; let _ = self.save_guests(&id, &g); }
@@ -187,7 +178,6 @@ impl P2p {
         })
     }
 
-    /// Nouveau code ET nouvelle identité : l'ancien code et l'ancien lien ne mènent plus nulle part.
     pub async fn regenerate(&self, m: &Manager, id: &str) -> Result<()> {
         self.renew(id)?;
         let mut g = self.guests(id);
@@ -225,7 +215,6 @@ impl P2p {
         Ok(())
     }
 
-    /// Serveurs supprimés : leur identité et leur code disparaissent aussi.
     pub fn prune(&self, m: &Manager) {
         let ids: HashSet<String> = m.list().into_iter().map(|v| v.cfg.id).collect();
         for e in std::fs::read_dir(self.0.data.join("p2p")).into_iter().flatten().flatten() {

@@ -1,4 +1,3 @@
-//! Onglets Joueurs, Fichiers, Réglages, Planning et Gestion.
 use crate::app::*;
 use gpui::{App, Div, Entity, PathPromptOptions, Role, SharedString, div, prelude::*, px, rgb};
 use lc_gestion::backups::bytes;
@@ -52,7 +51,6 @@ impl Files {
 
 pub struct Fields {
     list: Vec<(&'static Field, String)>,
-    /// Valeurs choisies dans les listes et les cases.
     picked: HashMap<&'static str, String>,
     typed: HashMap<&'static str, Input>,
     loaded: bool,
@@ -110,7 +108,6 @@ pub fn max_ram_gb() -> u64 {
     (Manager::ram_limits().1 / 1024).max(1)
 }
 
-/// Fichier choisi par l'utilisateur ; `then` n'est pas appelé s'il renonce.
 pub fn choose(folder: bool, cx: &mut Cx, then: impl FnOnce(&mut Server, PathBuf, &mut Cx) + 'static) {
     let ask = cx.prompt_for_paths(PathPromptOptions { files: !folder, directories: folder, multiple: false, prompt: None });
     cx.spawn(async move |this, cx| {
@@ -121,7 +118,6 @@ pub fn choose(folder: bool, cx: &mut Cx, then: impl FnOnce(&mut Server, PathBuf,
     .detach();
 }
 
-/// Icône du serveur : 64 × 64 pixels, quel que soit le format de départ.
 fn icon(file: &Path) -> Result<Vec<u8>> {
     let bad = |h: &str| Error::new(t("Image illisible."), t(h));
     if std::fs::metadata(file)?.len() > 10 << 20 { return Err(bad("Choisis une image PNG ou JPEG.")); }
@@ -136,9 +132,6 @@ fn icon(file: &Path) -> Result<Vec<u8>> {
 }
 
 impl Server {
-    // -----------------------------------------------------------------------
-    // Joueurs
-    // -----------------------------------------------------------------------
     pub fn load_people(&mut self, cx: &mut Cx) {
         let (m, id) = (self.core.m.clone(), self.id());
         self.read(cx, async move { m.players(&id) }, |me, r, cx| match r { Ok(l) => if let Some(p) = &mut me.panel { p.people.list = Some(l) }, Err(e) => me.fail(e, cx) });
@@ -191,9 +184,6 @@ impl Server {
         div().when(!on, |d| d.child(info().child(text(t("Serveur éteint : les joueurs ajoutés à la whitelist le seront automatiquement au prochain démarrage (le serveur retrouve alors leur compte Minecraft). Pour opérer, expulser ou bannir, démarre le serveur."))))).child(form).child(pair(wide, online, allow)).child(pair(wide, ops, bans))
     }
 
-    // -----------------------------------------------------------------------
-    // Fichiers
-    // -----------------------------------------------------------------------
     pub fn load_files(&mut self, cx: &mut Cx) {
         let (m, id, dir) = (self.core.m.clone(), self.id(), self.p().files.dir.clone());
         let from = dir.clone();
@@ -210,7 +200,6 @@ impl Server {
         let (m, id, r) = (self.core.m.clone(), self.id(), rel.clone());
         self.read(cx, async move { m.read_file(&id, &r) }, move |me, r, cx| match r {
             Ok(content) => {
-                // Les fins de ligne sont comparées telles que l'éditeur les rend.
                 let original = content.replace("\r\n", "\n");
                 let editor = cx.new(|cx| Editor::new(&original, !editable, cx));
                 cx.subscribe(&editor, |me: &mut Server, _, e: &EditorEvent, cx| match e { EditorEvent::Changed => cx.notify(), EditorEvent::Save => me.save_file(cx) }).detach();
@@ -272,15 +261,11 @@ impl Server {
             .children(up.map(|to| stop(entry(0, "..".into(), COPPER)).cursor_pointer().hover(|s| s.bg(rgb(0x2b303a))).on_click(cx.listener(move |me, _, _, cx| me.enter(to.clone(), cx))))).children(rows)
     }
 
-    // -----------------------------------------------------------------------
-    // Réglages
-    // -----------------------------------------------------------------------
     pub fn load_fields(&mut self, cx: &mut Cx) {
         let (m, id) = (self.core.m.clone(), self.id());
         self.read(cx, async move { m.fields(&id) }, |me, r, cx| {
             let l = match r { Ok(l) => l, Err(e) => return me.fail(e, cx) };
             let Some(old) = me.panel.as_ref().map(|p| &p.fields) else { return };
-            // Une saisie en cours n'est jamais effacée par un simple changement d'état du serveur.
             if old.loaded && old.dirty(cx) { return; }
             let typed = l.iter().filter_map(|(f, v)| match f.kind { FieldKind::Text(max) => Some((f.key, input(f.key, v, max, cx))), FieldKind::Int(..) => Some((f.key, input(f.key, v, 6, cx))), _ => None }).collect();
             let f = &mut me.p().fields;
@@ -333,9 +318,6 @@ impl Server {
         div().child(game).child(pair(wide, ports, icons)).child(card().child(heading("t-impose", t("Réglages de sécurité (imposés par l'application)")).mb(px(4.))).children(locked.into_iter().enumerate().map(|(i, (k, x))| line(i == 0).child(grow().child(text(t(k)))).child(div().font_family(FONTS.2).text_size(px(13.)).child(x)))))
     }
 
-    // -----------------------------------------------------------------------
-    // Planning
-    // -----------------------------------------------------------------------
     pub fn load_plan(&mut self, cx: &mut Cx) {
         let Some(v) = self.view().cloned() else { return };
         if !self.p().plan.dirty(&v, cx) { let n = Plan::new(&v, cx); self.p().plan = n; }
@@ -365,13 +347,9 @@ impl Server {
                 .child(grow()).child(self.btn("enregistrer", t("Enregistrer"), Kind::Primary, !self.working(&v.cfg.id) && p.dirty(v, cx), cx, |me, _, cx| { let (m, id, l) = (me.core.m.clone(), me.id(), me.p().plan.now(cx)); me.act(cx, t("Planning enregistré."), async move { m.set_schedule(&id, l).await }) }))))
     }
 
-    // -----------------------------------------------------------------------
-    // Gestion
-    // -----------------------------------------------------------------------
     pub fn load_upkeep(&mut self, cx: &mut Cx) {
         let Some(v) = self.view().cloned() else { return };
         self.read(cx, versions::list_minecraft(v.cfg.kind), move |me, r, _| {
-            // Seulement la version actuelle et les plus récentes : un monde ne revient pas en arrière.
             let l: Vec<VersionOption> = r.unwrap_or_default().into_iter().filter(|o| o.stable).collect();
             let at = l.iter().position(|o| o.id == v.cfg.mc_version);
             if let Some(p) = &mut me.panel { p.upkeep.versions = l.into_iter().take(at.map_or(20, |i| i + 1)).collect(); p.upkeep.at = at.unwrap_or(0); }
@@ -435,7 +413,6 @@ impl Server {
     }
 }
 
-/// Date lisible, ou rien.
 pub fn when(iso: &str) -> SharedString {
     date_time(iso).into()
 }

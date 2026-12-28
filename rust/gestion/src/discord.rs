@@ -1,5 +1,3 @@
-//! Messages Discord d'un serveur (webhook). Adresses officielles seulement, aucune mention possible, jeton jamais
-//! montré ni écrit dans un journal.
 use crate::text::Result;
 use crate::{bail, err};
 use regex::Regex;
@@ -10,7 +8,6 @@ use tokio::sync::mpsc;
 
 static WEBHOOK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^https://(?:(?:ptb|canary)\.)?(?:discord\.com|discordapp\.com)/api/webhooks/(\d{17,20})/([A-Za-z0-9_-]{60,100})$").unwrap());
 const AVATAR: &str = "https://localchunk.com/apple-touch-icon.png";
-/// Discord accepte 30 messages par minute et par webhook.
 const GAP: Duration = Duration::from_millis(2100);
 
 pub fn check(url: &str) -> Result<String> {
@@ -21,12 +18,10 @@ pub fn check(url: &str) -> Result<String> {
     bail!("Adresse de webhook Discord invalide."; "Dans Discord : Paramètres du salon › Intégrations › Webhooks › Nouveau webhook › Copier l'URL du webhook.")
 }
 
-/// Identifiant seulement, jamais le jeton.
 pub fn mask(url: &str) -> String {
     WEBHOOK.captures(url).map_or(String::new(), |c| format!("https://discord.com/api/webhooks/{}/••••••", &c[1]))
 }
 
-/// Neutralise la mise en forme Discord dans un nom choisi par quelqu'un.
 pub fn escape(s: &str) -> String {
     s.chars().take(100).flat_map(|c| "\\*_`~|>#[]()-".contains(c).then_some('\\').into_iter().chain([c])).collect()
 }
@@ -46,7 +41,6 @@ pub struct Notifier(mpsc::Sender<(String, Value)>);
 
 impl Notifier {
     pub fn new() -> Self {
-        // File courte : les messages en trop sont abandonnés plutôt que d'arriver une heure plus tard.
         let (tx, mut rx) = mpsc::channel::<(String, Value)>(20);
         tokio::spawn(async move {
             let c = client();
@@ -73,7 +67,6 @@ impl Default for Notifier {
     }
 }
 
-/// Bouton « Tester » : réponse claire si Discord refuse.
 pub async fn test(url: &str, text: &str) -> Result<()> {
     let r = client().post(check(url)?).json(&body(json!({ "content": text }))).send().await;
     let s = r.map_err(|_| err!("Discord est injoignable."; "Vérifie ta connexion Internet puis réessaie."))?.status();

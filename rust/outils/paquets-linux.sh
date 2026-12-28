@@ -1,17 +1,11 @@
 #!/bin/sh
-# Paquets Linux : AppImage et .deb du Serveur et du Client. À lancer dans une base Ubuntu 22.04 (glibc 2.35), pour que
-# les programmes marchent aussi sur les distributions plus récentes.
-# Usage : sh outils/paquets-linux.sh [--sans-compiler]     Résultat : paquets/sortie-linux/
 set -eu
 cd "$(dirname "$0")/.."
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 out=$PWD/paquets/sortie-linux
 runtime=$PWD/paquets/runtime-x86_64
-# Lanceur AppImage officiel, sans dépendance à libfuse2 (github.com/AppImage/type2-runtime).
 runtime_sha=617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46
-# Un paquet par nom de la version 1.x : c'est une mise à jour, pas une seconde application.
 deb_name() { if [ "$1" = serveur ]; then echo localchunk; else echo localchunk-client; fi; }
-# LC_PROFIL=essai : paquets d'essai, jamais à publier.
 profil=${LC_PROFIL:-release}
 [ "${1:-}" = --sans-compiler ] || cargo build --release --locked -p lc-serveur -p lc-client
 [ -f "$runtime" ] || curl -fsSL -o "$runtime" https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64
@@ -28,15 +22,12 @@ for app in serveur client; do
   pkg=localchunk-$app
   root=$(mktemp -d)
   chmod 755 "$root"
-  # Le programme est dans /usr/lib : le script de désinstallation de la version 1.x efface /usr/bin/$pkg juste après la
-  # copie des nouveaux fichiers. Le lien est donc posé en dernier, par postinst.
   install -Dm755 "$bin" "$root/usr/lib/$pkg/$pkg"
   install -Dm644 paquets/icone.png "$root/usr/share/icons/hicolor/512x512/apps/$pkg.png"
   install -Dm644 LICENSE "$root/usr/share/doc/$pkg/copyright"
   gzip -9nc THIRD_PARTY_NOTICES.txt > "$root/usr/share/doc/$pkg/THIRD_PARTY_NOTICES.txt.gz"
   chmod 644 "$root/usr/share/doc/$pkg/THIRD_PARTY_NOTICES.txt.gz"
   mkdir -p "$root/usr/share/applications"
-  # StartupWMClass : la fenêtre et son icône sont reliées dans la barre des tâches.
   cat > "$root/usr/share/applications/$pkg.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
@@ -51,7 +42,6 @@ $mime
 DESKTOP
   sed -i '/^$/d' "$root/usr/share/applications/$pkg.desktop"
 
-  # AppImage
   img=$(mktemp -d)
   chmod 755 "$img"
   cp -a "$root/usr" "$img/usr"
@@ -65,7 +55,6 @@ DESKTOP
   chmod 755 "$out/$label-$version-x86_64.AppImage"
   rm "$out/$pkg.squashfs"
 
-  # .deb : dépendances tirées des bibliothèques réellement liées, plus celles chargées au lancement.
   mkdir -p "$root/DEBIAN" debian
   printf 'Source: localchunk\n\nPackage: %s\nArchitecture: amd64\nDescription: x\n' "$pkg" > debian/control
   deps=$(dpkg-shlibdeps -O --ignore-missing-info "$bin" 2>/dev/null | sed -n 's/^shlibs:Depends=//p')

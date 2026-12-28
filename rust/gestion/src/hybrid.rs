@@ -1,4 +1,3 @@
-//! Serveurs hybrides (mods et plugins ensemble) : Arclight et Youer. Sans empreinte officielle, refusés.
 use crate::download::{Algo, Hash, json};
 use crate::model::{HybridKind, ServerType};
 use crate::text::Result;
@@ -13,7 +12,6 @@ const YOUER: &str = "https://api.mohistmc.com/project/youer";
 
 #[derive(Clone, Debug)]
 pub struct Build {
-    /// Identifie exactement cette version : « arclight:… » ou « youer:… ».
     pub key: String,
     pub kind: HybridKind,
     pub version: String,
@@ -33,7 +31,6 @@ pub fn name(k: HybridKind) -> &'static str {
     if k == HybridKind::Arclight { "Arclight" } else { "Youer" }
 }
 
-/// Un choix possible, ou l'explication de son absence.
 pub type Offer = std::result::Result<Build, (HybridKind, String)>;
 
 pub async fn offers(kind: ServerType, mc: &str) -> Result<Vec<Offer>> {
@@ -89,7 +86,6 @@ async fn youer(mc: &str) -> Offer {
     }
 }
 
-/// Retrouve exactement la version choisie.
 pub async fn resolve(kind: ServerType, mc: &str, key: &str) -> Result<Build> {
     match offers(kind, mc).await?.into_iter().flatten().find(|b| b.key == key) {
         Some(b) => Ok(b),
@@ -97,7 +93,6 @@ pub async fn resolve(kind: ServerType, mc: &str, key: &str) -> Result<Build> {
     }
 }
 
-/// Youer : ni contact extérieur, ni fonction IA. Réimposé à chaque démarrage.
 pub fn harden_youer(dir: &Path) -> Result<()> {
     let f = dir.join("youer-config/youer.yml");
     let Some(y) = yaml::read(&f) else { return Ok(()) };

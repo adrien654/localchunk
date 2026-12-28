@@ -1,8 +1,6 @@
-//! Courbe : la valeur actuelle est l'information principale.
 use crate::widgets::{ASH, FONTS, SEAM, row, text};
 use gpui::{Div, FontWeight, PathBuilder, SharedString, canvas, div, fill, point, prelude::*, px, rgb, size};
 
-/// `points` : du plus ancien au plus récent, None = pas de mesure. `keep` : nombre de points sur toute la largeur.
 pub fn chart(label: SharedString, value: String, points: Vec<Option<f32>>, max: f32, keep: usize, color: u32) -> Div {
     let line = canvas(
         |_, _, _| (),

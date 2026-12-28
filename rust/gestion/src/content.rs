@@ -1,4 +1,3 @@
-//! Mods et plugins de Modrinth : recherche, version compatible, téléchargement vérifié (SHA-512), diagnostic d'un plantage.
 use crate::download::{self, Algo, Hash, Hasher, json, post};
 use crate::fs_safe;
 use crate::model::{HybridKind, ServerConfig, ServerType};
@@ -24,7 +23,6 @@ impl Kind {
     }
 }
 
-/// Où ce contenu doit être installé.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Side {
     Server,
@@ -35,7 +33,6 @@ pub enum Side {
 
 fn side(kind: Kind, client: Option<&str>) -> Side {
     match (kind, client) {
-        // Certains plugins demandent AUSSI un mod chez les joueurs (chat vocal) : dans le doute, « à vérifier ».
         (Kind::Plugin, Some("required")) => Side::Unknown,
         (Kind::Plugin, _) => Side::Server,
         (_, Some("required")) => Side::Both,
@@ -45,7 +42,6 @@ fn side(kind: Kind, client: Option<&str>) -> Side {
     }
 }
 
-/// Serveur visé : type, version, et ce qu'on y installe.
 #[derive(Clone, Debug)]
 pub struct Target {
     pub server: ServerType,
@@ -55,7 +51,6 @@ pub struct Target {
 }
 
 impl Target {
-    /// `kind` = None : le contenu naturel du serveur. Un hybride accepte mods et plugins.
     pub fn of(cfg: &ServerConfig, kind: Option<Kind>) -> Result<Self> {
         let native = if cfg.kind.plugins() { Some(Kind::Plugin) } else if cfg.kind.mods() { Some(Kind::Mod) } else { None };
         let Some(k) = kind.or(native) else { bail!("Ce type de serveur n'accepte ni mods ni plugins."; "Passe sur Paper pour utiliser des plugins.") };
@@ -67,7 +62,6 @@ impl Target {
 
     fn loaders(&self) -> &'static [&'static str] {
         match (self.kind, self.server) {
-            // Youer implémente l'API Paper ; Arclight l'API Bukkit/Spigot.
             (Kind::Plugin, s) if s.mods() => if self.hybrid == Some(HybridKind::Youer) { &["paper", "spigot", "bukkit"] } else { &["spigot", "bukkit"] },
             (_, ServerType::Paper) => &["paper", "spigot", "bukkit"],
             (_, ServerType::Purpur) => &["purpur", "paper", "spigot", "bukkit"],
@@ -141,7 +135,6 @@ struct ApiFile {
 }
 
 impl ApiVersion {
-    /// Fichier principal, si son nom et son empreinte ont la forme attendue.
     fn file(&self) -> Option<(&ApiFile, Hash)> {
         let f = self.files.iter().find(|f| f.primary).or(self.files.first())?;
         let h = Hash::new(Algo::Sha512, f.hashes.get("sha512")?)?;
@@ -166,7 +159,6 @@ pub struct Choice {
     pub updated: Option<String>,
 }
 
-/// Meilleure version compatible : stable, sinon bêta, sinon alpha (avec avertissement).
 pub async fn choose(t: &Target, project: &str) -> Result<Choice> {
     if !valid_id(project) {
         bail!("Projet invalide."; "Choisis un projet dans la liste.");
@@ -186,7 +178,6 @@ pub async fn choose(t: &Target, project: &str) -> Result<Choice> {
     })
 }
 
-/// Refuse d'écraser un fichier existant.
 pub async fn fetch(server: &Path, t: &Target, c: &Choice, progress: download::Progress<'_>) -> Result<PathBuf> {
     let dest = server.join(t.kind.dir()).join(&c.file);
     if dest.exists() || fs_safe::sibling(&dest, "disabled").exists() {
@@ -196,7 +187,6 @@ pub async fn fetch(server: &Path, t: &Target, c: &Choice, progress: download::Pr
     Ok(dest)
 }
 
-/// Signaux de prudence, pas une garantie : popularité, activité, stabilité.
 pub fn risks(c: &Choice) -> Vec<String> {
     let mut out = vec![];
     if let Some(n) = c.downloads.filter(|n| *n < 5000) {
@@ -210,16 +200,12 @@ pub fn risks(c: &Choice) -> Vec<String> {
     out
 }
 
-// ---------------------------------------------------------------------------
-// Contenu installé
-// ---------------------------------------------------------------------------
 #[derive(Clone, Debug)]
 pub struct Installed {
     pub file: String,
     pub enabled: bool,
     pub size: u64,
     sha1: String,
-    /// Identifiant et nom lus dans le jar.
     pub id: Option<String>,
     pub name: Option<String>,
     pub project: Option<String>,
@@ -273,7 +259,6 @@ fn local(dir: &Path, kind: Kind, hashes: bool) -> Vec<Installed> {
     out
 }
 
-/// Contenu installé, reconnu par son empreinte. Sans réseau, la liste reste utilisable.
 pub async fn installed(dir: &Path, t: &Target, updates: bool) -> Result<Vec<Installed>> {
     let (d, k) = (dir.to_owned(), t.kind);
     let mut out = tokio::task::spawn_blocking(move || local(&d, k, true)).await?;
@@ -305,14 +290,10 @@ pub async fn installed(dir: &Path, t: &Target, updates: bool) -> Result<Vec<Inst
     Ok(out)
 }
 
-/// Noms lus dans les jars seulement, sans réseau.
 pub fn names(cfg: &ServerConfig) -> Vec<Installed> {
     cfg.content_dir().map(|d| local(&cfg.dir, if d == "mods" { Kind::Mod } else { Kind::Plugin }, false)).unwrap_or_default()
 }
 
-// ---------------------------------------------------------------------------
-// Plantage : quel mod ou plugin est probablement en cause ?
-// ---------------------------------------------------------------------------
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Suspect {
     pub file: String,

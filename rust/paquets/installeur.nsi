@@ -1,6 +1,3 @@
-; Installeur Windows de LocalChunk (Serveur ou Client). Lancé par outils/paquets.mjs.
-; Sans droits administrateur. Même emplacement et même entrée de désinstallation que la version 1.x, dont il prend
-; la place ; accepte les options de sa mise à jour automatique : /S --updated --force-run.
 Unicode true
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
@@ -37,7 +34,6 @@ VIAddVersionKey "LegalCopyright" "Copyright (C) 2026 Adrien654, GPL-3.0-or-later
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 
-; La langue de Windows est choisie toute seule ; anglais si elle manque.
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "French"
 !insertmacro MUI_LANGUAGE "Spanish"
@@ -57,10 +53,8 @@ Var Updated
 Var Run
 
 !macro Closed un
-; Attend que l'application soit fermée : un programme en marche ne peut pas être remplacé.
 Function ${un}WaitClosed
   StrCpy $R1 0
-  ; 30 secondes pour une mise à jour silencieuse, 3 secondes avant de poser la question sinon.
   StrCpy $R3 60
   IfSilent +2
   StrCpy $R3 6
@@ -109,7 +103,6 @@ Section
   Call WaitClosed
   SetOutPath "$INSTDIR"
 
-  ; Fichiers de la version 1.x (Electron) : liste fermée, l'utilisateur a pu choisir un dossier qui contient autre chose.
   ${If} ${FileExists} "$INSTDIR\resources\app.asar"
     RMDir /r "$INSTDIR\resources"
     RMDir /r "$INSTDIR\locales"
@@ -144,7 +137,6 @@ Section
   File "/oname=THIRD_PARTY_NOTICES.txt" "${NOTICES}"
   WriteUninstaller "$INSTDIR\Uninstall ${NAME}.exe"
 
-  ; Raccourcis : à la première installation seulement. Une mise à jour ne remet pas celui qu'on a supprimé.
   ReadRegStr $R3 HKCU "${UNKEY}" "UninstallString"
   ${If} $R3 == ""
   ${OrIf} ${FileExists} "$DESKTOP\${NAME}.lnk"
@@ -152,7 +144,6 @@ Section
     WinShell::SetLnkAUMI "$DESKTOP\${NAME}.lnk" "${AUMID}"
   ${EndIf}
   CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\${EXE}"
-  ; Même identité que l'application : sans elle, Windows peut montrer une autre icône ou un second bouton.
   WinShell::SetLnkAUMI "$SMPROGRAMS\${NAME}.lnk" "${AUMID}"
 
   WriteRegStr HKCU "Software\${GUID}" "InstallLocation" "$INSTDIR"
@@ -188,7 +179,6 @@ Section "Uninstall"
   Delete "$INSTDIR\LICENSE.txt"
   Delete "$INSTDIR\THIRD_PARTY_NOTICES.txt"
   Delete "$INSTDIR\Uninstall ${NAME}.exe"
-  ; Vide seulement : rien d'autre n'est jamais effacé. Les serveurs, backups et réglages restent.
   RMDir "$INSTDIR"
   WinShell::UninstAppUserModelId "${AUMID}"
   Delete "$DESKTOP\${NAME}.lnk"

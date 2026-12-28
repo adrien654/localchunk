@@ -1,6 +1,3 @@
-// Prépare les 13 langues de chaque application à partir de outils/textes.json : seulement les textes utilisés.
-// La clé est le texte français tel qu'il est écrit dans le code ; « fr » est ce qui s'affiche vraiment (vouvoiement).
-// Usage : node outils/langues.mjs   (échoue si un texte affiché n'a pas toutes ses traductions)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +11,6 @@ const APPS = {
   client: ['coeur/src/guest.rs', 'coeur/src/store.rs', ...common, ...rs('client/src')],
   serveur: [...common, ...rs('gestion/src'), ...rs('serveur/src')],
 };
-/** Chaînes d'un fichier Rust, dans l'ordre, avec le code qui précède chacune. */
 function strings(src) {
   const out = [];
   let code = '';
@@ -34,10 +30,8 @@ function strings(src) {
   }
   return out;
 }
-// Textes forcément affichés : t("…"), tf("…"), tr!("…"), les deux textes d'une erreur, et les textes des fonctions d'écran.
 const FIRST = /(?:\b(?:t|tf|Down|Err|UserError::new)\(|\b(?:tr|bail|err)!\()\s*$/;
 const SECOND = /(?:\b(?:bail|err)!\(\s*␁[^␁;]*;|\bUserError::new\(\s*␁\s*,)\s*$/;
-// Le reste : signalé s'il ressemble à une phrase.
 const PHRASE = /[à-ÿ]|[a-z]{3,} [a-z]{2,}/i;
 const NAMES = new Set(fs.readFileSync(path.join(root, 'outils/noms.txt'), 'utf8').split('\n').filter(Boolean));
 let bad = 0;

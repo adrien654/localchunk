@@ -10,7 +10,6 @@ publish.workspace = true
 unsafe_code = "forbid"
 
 [features]
-# Pour les essais seulement : dossier de données choisi par LC_CLIENT_TEST_ROOT. Jamais dans l'appli livrée.
 essai = []
 
 [dependencies]

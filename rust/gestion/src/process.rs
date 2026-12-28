@@ -1,5 +1,3 @@
-//! Un processus Java de serveur : lancé sans shell, commandé par son entrée standard (pas de RCON), arrêté par
-//! « stop », et tué seulement en dernier recours.
 use crate::system;
 use crate::text::Result;
 use crate::{bail, tr};
@@ -12,8 +10,6 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::sync::{mpsc, oneshot, watch};
 
-/// Lignes reconnues EN ENTIER, depuis l'en-tête du journal : un message de chat (« <Sam> ]: Bob joined the game »)
-/// ne peut pas se faire passer pour une arrivée ou une sauvegarde.
 static JOIN_LEAVE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:\[[^\]]*\] ?)+: (?:System chat: )?([A-Za-z0-9_]{3,16}) (joined|left) the game\s*$").unwrap());
 static DONE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\]: Done \([0-9.,]+s\)!").unwrap());
 static ANSI: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\x1b\[[0-9;?]*[ -/]*[@-~]").unwrap());
@@ -37,7 +33,6 @@ pub enum State {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Exit {
     pub code: Option<i32>,
-    /// Arrêt demandé. false = arrêt inattendu.
     pub requested: bool,
 }
 
@@ -68,7 +63,6 @@ fn lock(m: &Mutex<Shared>) -> MutexGuard<'_, Shared> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Une seule ligne, sans caractère de contrôle : impossible d'enchaîner une deuxième commande cachée.
 pub fn clean_command(input: &str) -> Result<String> {
     let c = input.trim();
     let c = c.strip_prefix('/').unwrap_or(c);
@@ -84,7 +78,6 @@ pub fn clean_command(input: &str) -> Result<String> {
     Ok(c.into())
 }
 
-/// Environnement minimal pour Java : rien d'inutile, aucun secret de l'environnement de l'application.
 fn environment() -> Vec<(String, String)> {
     const KEEP: &[&str] = &[
         "SystemRoot", "windir", "TEMP", "TMP", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "HOMEDRIVE", "HOMEPATH", "COMPUTERNAME", "USERNAME", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE", "OS", "PATHEXT",
@@ -104,7 +97,6 @@ impl Proc {
         let (exit_tx, exit) = watch::channel(None);
         let shared = Arc::new(Mutex::new(Shared { state: State::Starting, players: BTreeSet::new(), requested: false, waits: vec![] }));
         let mut stdin = child.stdin.take().expect("entrée redirigée");
-        // Une seule tâche écrit : deux commandes ne se mélangent jamais. Serveur mort : l'erreur est ignorée.
         tokio::spawn(async move {
             while let Some(l) = lines.recv().await {
                 if stdin.write_all(format!("{l}\n").as_bytes()).await.is_err() || stdin.flush().await.is_err() {
@@ -123,7 +115,6 @@ impl Proc {
                     Some(()) = killed.recv() => { let _ = child.start_kill(); }
                 }
             };
-            // Les dernières lignes d'abord. Un programme lancé par un mod peut garder la sortie ouverte : pas d'attente infinie.
             let _ = tokio::time::timeout(Duration::from_secs(3), async { let _ = tokio::join!(out, err); }).await;
             let e = {
                 let mut s = lock(&sh);
@@ -158,7 +149,6 @@ impl Proc {
         Ok(())
     }
 
-    /// À appeler AVANT d'envoyer la commande dont on attend la réponse : aucune ligne ne peut être manquée.
     pub fn wait_line(&self, re: &'static Regex, limit: Duration) -> impl Future<Output = bool> + use<> {
         let (tx, rx) = oneshot::channel();
         let mut s = lock(&self.shared);
@@ -177,7 +167,6 @@ impl Proc {
         }
     }
 
-    /// Arrêt propre : « stop », le serveur sauvegarde le monde. Tué seulement après `limit`.
     pub async fn stop(&self, limit: Duration, forced: impl FnOnce(String)) -> Exit {
         {
             let mut s = lock(&self.shared);

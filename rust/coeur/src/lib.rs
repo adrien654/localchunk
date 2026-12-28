@@ -1,6 +1,3 @@
-//! Cœur de LocalChunk : tout ce qui ne dépend pas de la fenêtre.
-//!
-//! Règle : rien ici ne bloque l'interface. Les calculs lents et le réseau tournent sur leurs propres fils.
 pub mod code;
 pub mod download;
 pub mod fs_safe;
@@ -17,7 +14,6 @@ pub mod text;
 pub mod update;
 pub mod wire;
 
-/// Erreur lisible : les deux textes sont des clés de traduction (français), traduites à l'affichage.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UserError {
     pub message: &'static str,

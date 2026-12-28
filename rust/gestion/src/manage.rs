@@ -1,4 +1,3 @@
-//! Suite du gestionnaire : réglages, joueurs, fichiers, backups, changements annulables, mods, imports, planning.
 use crate::anticheat::{self as ac, GrimAlert, GrimMode, Protections};
 use crate::backups::{self, Meta, Part, Request, Scope};
 use crate::content::{self, Choice, Installed, Kind, Target};
@@ -38,16 +37,11 @@ pub enum Act {
 pub struct Players {
     pub online: Vec<String>,
     pub allowed: Vec<String>,
-    /// Seront ajoutés au prochain démarrage.
     pub pending: Vec<String>,
     pub ops: Vec<String>,
-    /// Pseudo et raison.
     pub banned: Vec<(String, String)>,
 }
 
-// ---------------------------------------------------------------------------
-// Réglages de server.properties proposés dans le formulaire (jamais ceux de sécurité, qui sont imposés)
-// ---------------------------------------------------------------------------
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum FieldKind {
     Text(usize),
@@ -103,9 +97,6 @@ fn tr_key(k: &str) -> String {
     crate::text::t(k)
 }
 
-// ---------------------------------------------------------------------------
-// Fichiers
-// ---------------------------------------------------------------------------
 const EDITABLE: &[&str] = &["properties", "json", "json5", "yml", "yaml", "toml", "txt", "cfg", "conf", "ini", "mcmeta", "snbt"];
 const READABLE: &[&str] = &["log", "md"];
 const MAX_EDIT: u64 = 1 << 20;
@@ -123,11 +114,9 @@ fn extension(n: &str) -> String {
     n.rsplit_once('.').map_or(String::new(), |(_, e)| e.to_lowercase())
 }
 
-/// Dossiers acceptés depuis un server pack.
 const PACK_DIRS: &[&str] = &["mods", "config", "defaultconfigs", "kubejs", "plugins", "resourcepacks", "global_packs", "openloader", "scripts", "packmenu"];
 const PROGRAMS: &[&str] = &["bat", "cmd", "sh", "bash", "ps1", "psm1", "vbs", "vbe", "wsf", "hta", "exe", "msi", "dll", "com", "scr", "pif", "cpl", "lnk", "reg", "so", "dylib", "run", "appimage", "desktop", "deb", "rpm", "py", "pl"];
 
-/// Reconnu à son contenu, quel que soit son nom : Windows, Linux, macOS, script « #! ».
 fn is_program(p: &Path) -> bool {
     use std::io::Read;
     let mut b = [0u8; 4];
@@ -160,9 +149,7 @@ pub struct AntiCheat {
     pub worlds: bool,
     pub overworld: Option<u8>,
     pub nether: Option<u8>,
-    /// Anti-xray intégré : Paper et Purpur seulement, jamais sur un hybride.
     pub xray: bool,
-    /// Le serveur a redémarré depuis le dernier changement.
     pub xray_live: bool,
     pub grim: Option<String>,
     pub grim_mode: Option<GrimMode>,
@@ -174,9 +161,6 @@ pub struct AntiCheat {
 }
 
 impl Manager {
-    // -----------------------------------------------------------------------
-    // Réglages du serveur
-    // -----------------------------------------------------------------------
     async fn edit(&self, id: &str, f: impl FnOnce(&mut ServerConfig)) -> Result<()> {
         self.0.with(id, |s| f(&mut s.cfg))?;
         self.0.touch();
@@ -255,7 +239,6 @@ impl Manager {
         c.id = new_id();
         c.dir = self.0.paths.servers.join(format!("{}-{}", folder_name(&name), &c.id[..8]));
         (c.name, c.port, c.firewall, c.created_at, c.last_backup_at) = (name, system::free_port(&taken)?, None, now_iso(), None);
-        // Une copie ne redémarre pas et ne publie pas sur Discord à la place de l'original.
         c.schedule.clear();
         c.discord = None;
         self.0.step(id)(tr!("Copie du serveur"), None);
@@ -272,7 +255,6 @@ impl Manager {
         Ok(new)
     }
 
-    /// Backup obligatoire, puis dossier mis à la corbeille. Les backups sont gardés, le dernier est épinglé.
     pub async fn remove(&self, id: &str) -> Result<()> {
         self.must_be_stopped(id, tr!("Arrête le serveur avant de le supprimer."))?;
         let _busy = self.exclusive(id)?;
@@ -298,7 +280,6 @@ impl Manager {
             return done;
         }
         if c.firewall.is_some() {
-            // Sans gravité si la fenêtre Windows est refusée : la règle vise un java.exe et un port précis.
             let _ = system::remove_from_firewall(id).await;
         }
         self.0.lock().servers.remove(id);
@@ -306,9 +287,6 @@ impl Manager {
         self.save().await
     }
 
-    // -----------------------------------------------------------------------
-    // Joueurs
-    // -----------------------------------------------------------------------
     pub fn players(&self, id: &str) -> Result<Players> {
         let v = self.view(id)?;
         let read = |f: &str| -> Vec<Value> { fs_safe::read_json(&v.cfg.dir.join(f)).ok().flatten().unwrap_or_default() };
@@ -320,7 +298,6 @@ impl Manager {
         })
     }
 
-    /// Serveur allumé : commandes officielles. Éteint : ajouts gardés pour le prochain démarrage, retraits faits dans les fichiers.
     pub async fn player(&self, id: &str, act: Act, name: &str, reason: &str) -> Result<()> {
         let p = player(name)?;
         let why: String = note(reason).chars().take(100).collect::<String>().trim().into();
@@ -339,7 +316,7 @@ impl Manager {
             };
             proc.send(&c)?;
             self.track_op(id, &c);
-            tokio::time::sleep(Duration::from_millis(1200)).await; // le serveur écrit ses fichiers
+            tokio::time::sleep(Duration::from_millis(1200)).await;
             self.0.touch();
             return self.save().await;
         }
@@ -361,9 +338,6 @@ impl Manager {
         self.save().await
     }
 
-    // -----------------------------------------------------------------------
-    // Fichiers et réglages du jeu
-    // -----------------------------------------------------------------------
     pub fn files(&self, id: &str, rel: &str) -> Result<Vec<FileEntry>> {
         let dir = confined(&self.cfg(id)?.dir, rel)?;
         let Ok(l) = std::fs::read_dir(&dir) else { bail!("Dossier introuvable."; "Reviens au dossier parent.") };
@@ -416,7 +390,6 @@ impl Manager {
         self.reread_whitelist(id).await
     }
 
-    /// Réglages présents dans le fichier de CETTE version de Minecraft, avec leur valeur.
     pub fn fields(&self, id: &str) -> Result<Vec<(&'static Field, String)>> {
         let p = Properties::read(&self.cfg(id)?.dir);
         Ok(FIELDS.iter().filter_map(|f| Some((f, p.get(f.key)?))).collect())
@@ -446,9 +419,6 @@ impl Manager {
         Ok(())
     }
 
-    // -----------------------------------------------------------------------
-    // Changements annulables : backup avant (sinon rien n'est fait), changement, point de sauvegarde après
-    // -----------------------------------------------------------------------
     pub(crate) async fn deploy(&self, id: &str, kind: deployments::Kind, summary: String, scope: Scope, live: bool, apply: impl Future<Output = Result<Vec<String>>>) -> Result<()> {
         if !live {
             self.must_be_stopped(id, tr!("Arrête le serveur avant ce changement."))?;
@@ -499,7 +469,6 @@ impl Manager {
         done
     }
 
-    /// Un changement peut être annulé tant que le backup d'avant existe.
     pub fn deployments(&self, id: &str) -> Result<Vec<(Record, bool)>> {
         let kept: HashSet<String> = self.0.backups.list(id)?.into_iter().map(|b| b.id).collect();
         Ok(self.0.deployments.list(id).into_iter().map(|d| { let ok = d.before.as_ref().is_some_and(|b| kept.contains(b)); (d, ok) }).collect())
@@ -518,15 +487,11 @@ impl Manager {
             Scope::Full => self.restore(id, &before).await?,
             Scope::Configs => { self.restore_parts(id, &before, &[Part::Configs]).await?; }
         }
-        // Une restauration complète annule aussi les changements faits après celui-ci.
         self.0.deployments.update(id, |d| if d.id == r.id || (r.scope == Scope::Full && d.at >= r.at && d.status == Outcome::Ok) { d.status = Outcome::RolledBack })?;
         self.0.say(id, tr!("Retour à l'état d'avant « {0} » effectué.", r.summary));
         Ok(())
     }
 
-    // -----------------------------------------------------------------------
-    // Backups
-    // -----------------------------------------------------------------------
     pub fn backup_list(&self, id: &str) -> Result<Vec<Meta>> {
         self.0.backups.list(id)
     }
@@ -550,9 +515,6 @@ impl Manager {
         Ok(m)
     }
 
-    /// Les plus anciens non épinglés, au-delà du nombre choisi. Trois comptes séparés : ceux demandés par l'utilisateur
-    /// (à la main ou programmés), ceux faits autour d'un changement, et ceux de configuration. Quelques mods ajoutés ne
-    /// doivent jamais faire disparaître un backup que l'utilisateur a fait lui-même.
     fn prune(&self, id: &str) -> Result<()> {
         let keep = self.settings().retention;
         let all = self.0.backups.list(id)?;
@@ -601,7 +563,6 @@ impl Manager {
             self.safety(id, tr!("Avant restauration"), Scope::Full, backups::Kind::BeforeRestore).await?;
             let (me, dir, step, mm) = (self.clone(), self.cfg(id)?.dir, self.0.step(id), m.clone());
             let old = blocking(move || me.0.backups.restore(&mm, &dir, &step)).await?;
-            // Version, Java et lancement viennent du backup ; nom, dossier et port restent ceux d'aujourd'hui.
             self.0.with(id, |s| {
                 let c = &mut s.cfg;
                 (c.kind, c.mc_version, c.loader_version, c.java_major, c.launch) = (old.kind, old.mc_version, old.loader_version, old.java_major, old.launch);
@@ -652,14 +613,10 @@ impl Manager {
         done
     }
 
-    // -----------------------------------------------------------------------
-    // Imports
-    // -----------------------------------------------------------------------
     fn staging(&self) -> PathBuf {
         self.0.paths.servers.join(".travail").join(format!("import-{}", random_hex(4)))
     }
 
-    /// Remplace le monde par celui d'une archive.
     pub async fn import_map(&self, id: &str, zip: PathBuf) -> Result<()> {
         self.must_be_stopped(id, tr!("Arrête le serveur avant d'importer une map."))?;
         let _busy = self.exclusive(id)?;
@@ -686,8 +643,6 @@ impl Manager {
         done
     }
 
-    /// Server pack : seuls les dossiers de contenu connus sont copiés. Jamais de script, de programme, de jar de serveur
-    /// ni de réglage de sécurité.
     pub async fn import_pack(&self, id: &str, zip: PathBuf) -> Result<(usize, Vec<String>)> {
         let name: String = zip.file_name().unwrap_or_default().to_string_lossy().chars().take(80).collect();
         let out = std::sync::Mutex::new((0, vec![]));
@@ -710,7 +665,6 @@ impl Manager {
         Ok(out.into_inner().unwrap())
     }
 
-    /// Icône PNG de 64 × 64 déjà préparée par l'interface.
     pub fn set_icon(&self, id: &str, png: &[u8]) -> Result<()> {
         if png.len() > 512 << 10 || !png.starts_with(b"\x89PNG\r\n\x1a\n") {
             bail!("Image invalide."; "Choisis une image PNG ou JPEG.");
@@ -720,9 +674,6 @@ impl Manager {
         Ok(())
     }
 
-    // -----------------------------------------------------------------------
-    // Mods et plugins
-    // -----------------------------------------------------------------------
     pub fn target(&self, id: &str, kind: Option<Kind>) -> Result<Target> {
         Target::of(&self.cfg(id)?, kind)
     }
@@ -732,24 +683,21 @@ impl Manager {
         content::installed(&c.dir, &Target::of(&c, kind)?, updates).await
     }
 
-    /// Ce que l'installation va faire. Rien n'est installé ici.
     pub async fn plan(&self, id: &str, project: &str, kind: Option<Kind>) -> Result<Plan> {
         let c = self.cfg(id)?;
         let t = Target::of(&c, kind)?;
         let main = content::choose(&t, project).await?;
         let here = content::installed(&c.dir, &t, false).await?;
         let have: HashSet<&str> = here.iter().filter_map(|i| i.project.as_deref()).collect();
-        // Deux fichiers du même mod empêchent le serveur de démarrer.
         if have.contains(main.project.as_str()) {
             bail!("« {0} » est déjà installé.", main.title; "Utilise « Mettre à jour » ou supprime l'ancien fichier.");
         }
         let (mut deps, mut missing): (Vec<Choice>, Vec<String>) = (vec![], vec![]);
-        // Dépendances des dépendances comprises.
         let mut queue: VecDeque<String> = main.needs.iter().cloned().collect();
         let mut seen = HashSet::from([main.project.clone()]);
         while let Some(d) = queue.pop_front() {
             if have.contains(d.as_str()) || seen.contains(&d) { continue; }
-            if seen.len() > 40 { missing.push(d); continue; } // refusé plutôt qu'installé à moitié
+            if seen.len() > 40 { missing.push(d); continue; }
             seen.insert(d.clone());
             match content::choose(&t, &d).await {
                 Ok(v) if v.project != d && (have.contains(v.project.as_str()) || seen.contains(&v.project)) => {}
@@ -801,12 +749,10 @@ impl Manager {
             bail!("Aucune mise à jour disponible pour ce fichier."; "Actualise la liste.")
         };
         self.deploy(id, deployments::Kind::ModUpdate, tr!("Mise à jour de {0} → {1}", u.title, u.version), Scope::Full, false, async {
-            // L'ancien est mis de côté d'abord : beaucoup de projets gardent le même nom d'une version à l'autre.
             let aside = fs_safe::sibling(&p, "remplace");
             std::fs::rename(&p, &aside)?;
             let (dir, step) = (self.cfg(id)?.dir, self.0.step(id));
             let new = content::fetch(&dir, &t, &u, &|r| step(tr!("Téléchargement de {0}", u.file), r)).await.and_then(|new| {
-                // Désactivé avant, désactivé après.
                 if file.ends_with(".disabled") { std::fs::rename(&new, fs_safe::sibling(&new, "disabled"))?; }
                 Ok(())
             });
@@ -826,7 +772,6 @@ impl Manager {
         }).await
     }
 
-    /// Clé d'un mod ou plugin dans les empreintes, actif ou désactivé.
     fn content_key(&self, id: &str, p: &Path) -> Result<String> {
         let dir = self.cfg(id)?.dir;
         let rel = p.strip_prefix(&dir).map_err(|_| Error::technical("chemin"))?.to_string_lossy().replace('\\', "/");
@@ -841,7 +786,6 @@ impl Manager {
         if to.exists() {
             bail!("Un fichier du même nom existe déjà."; "Supprime le doublon d'abord.");
         }
-        // Désactiver puis réactiver un fichier altéré ne doit pas le faire accepter : sa référence est gardée de côté.
         let key = self.content_key(id, &p)?;
         let c = self.cfg(id)?;
         let kept = if on { c.disabled_refs.as_ref().and_then(|d| d.get(&key).cloned()) } else { c.content_snapshot.as_ref().map(|s| s.get(&key).cloned().unwrap_or_default()) };
@@ -864,10 +808,6 @@ impl Manager {
         self.0.with(id, |s| s.suspects.clear())
     }
 
-    // -----------------------------------------------------------------------
-    // Version
-    // -----------------------------------------------------------------------
-    /// Même type, Vanilla vers Paper ou Purpur, et Paper ↔ Purpur.
     pub fn can_become(from: ServerType, to: ServerType) -> bool {
         from == to || (to.plugins() && (from == ServerType::Vanilla || from.plugins()))
     }
@@ -889,7 +829,6 @@ impl Manager {
         self.deploy(id, deployments::Kind::Version, label.clone(), Scope::Full, false, async {
             self.0.with(id, |s| (s.cfg.kind, s.cfg.mc_version, s.cfg.loader_version, s.cfg.java_major) = (p.kind, p.mc.clone(), p.loader.clone(), p.java))?;
             if let Err(e) = self.install(id, &p).await {
-                // La fiche redevient celle d'avant ; les fichiers se retrouvent avec « Revenir en arrière ».
                 self.0.with(id, |s| { let keep = s.cfg.security_alerts.clone(); s.cfg = c.clone(); s.cfg.security_alerts = keep; })?;
                 return Err(e);
             }
@@ -897,9 +836,6 @@ impl Manager {
         }).await
     }
 
-    // -----------------------------------------------------------------------
-    // Hybrides : toujours essayés sur une COPIE du serveur avant d'être activés
-    // -----------------------------------------------------------------------
     pub async fn hybrid_offers(&self, id: &str) -> Result<Vec<hybrid::Offer>> {
         let c = self.cfg(id)?;
         hybrid::offers(c.kind, &c.mc_version).await
@@ -955,7 +891,6 @@ impl Manager {
             }
             false
         }).await.unwrap_or(false);
-        // Quelques secondes de plus : certains plantages arrivent juste après « Done ».
         tokio::time::sleep(Duration::from_secs(if ready { 5 } else { 0 })).await;
         let alive = p.state() == State::Running;
         p.stop(Duration::from_secs(60), |_| ()).await;
@@ -992,9 +927,6 @@ impl Manager {
         }).await
     }
 
-    // -----------------------------------------------------------------------
-    // Anti-triche
-    // -----------------------------------------------------------------------
     fn grim_file(&self, id: &str) -> PathBuf {
         self.0.paths.data.join("anticheat").join(format!("{id}.json"))
     }
@@ -1074,7 +1006,6 @@ impl Manager {
         self.deploy(id, deployments::Kind::Anticheat, tr!("Protections anti-triche"), Scope::Full, false, async { ac::write_protections(&c.dir, c.kind, &want) }).await
     }
 
-    /// Recherche ou annulation CoreProtect. Réponse lue dans la console pendant trois secondes.
     pub async fn core_protect(&self, id: &str, rollback: bool, user: &str, time: &str, radius: &str) -> Result<Vec<String>> {
         let args = ac::core_protect(user, time, radius)?;
         let Some(p) = self.0.with(id, |s| s.proc.clone().filter(|_| s.ready()))? else { bail!("Le serveur doit être allumé."; "Démarre le serveur pour consulter ou annuler des modifications.") };
@@ -1084,9 +1015,6 @@ impl Manager {
         Ok(self.lines(id, from).into_iter().map(|l| l.text.split_once("]: ").map_or(l.text.clone(), |(_, t)| t.to_owned())).filter(|t| !t.trim().is_empty()).take(300).collect())
     }
 
-    // -----------------------------------------------------------------------
-    // Paramètres, Discord, planning
-    // -----------------------------------------------------------------------
     pub async fn set_backups_root(&self, dir: PathBuf) -> Result<()> {
         if !dir.is_absolute() || is_inside(&self.0.paths.servers, &dir) {
             bail!("Le dossier de backup ne peut pas être dans le dossier des serveurs."; "Choisis un autre dossier (idéalement un disque externe).");
@@ -1120,7 +1048,6 @@ impl Manager {
         self.save_settings().await
     }
 
-    /// `url` : None = garder l'adresse actuelle, vide = tout couper.
     pub async fn set_discord(&self, id: &str, url: Option<&str>, players: bool, status: bool) -> Result<()> {
         let old = self.cfg(id)?.discord.map(|d| d.url);
         let new = match url.map(str::trim) {
@@ -1159,7 +1086,6 @@ impl Manager {
         self.edit(id, |c| c.schedule = clean).await
     }
 
-    /// Tourne tant que l'application est ouverte.
     pub async fn scheduler(self) {
         loop {
             tokio::time::sleep(Duration::from_secs(20)).await;
@@ -1170,7 +1096,6 @@ impl Manager {
         }
     }
 
-    /// Tâches à lancer maintenant. Chacune est marquée tout de suite : jamais lancée deux fois dans la même minute.
     pub fn due(&self, now: chrono::NaiveDateTime) -> Vec<(String, ScheduleTask)> {
         use chrono::Datelike;
         let (time, stamp, day) = (now.format("%H:%M").to_string(), now.format("%Y-%m-%d %H:%M").to_string(), now.weekday().num_days_from_sunday() as u8);
@@ -1213,7 +1138,6 @@ impl Manager {
 fn copy_pack(work: &Path, dir: &Path) -> Result<(usize, Vec<String>)> {
     let list = |d: &Path| -> Result<Vec<(String, PathBuf)>> { Ok(std::fs::read_dir(d)?.flatten().map(|e| (e.file_name().to_string_lossy().into_owned(), e.path())).collect()) };
     let mut top = list(work)?;
-    // Un seul dossier qui contient tout.
     if let [(n, p)] = &top[..]
         && p.is_dir() && !PACK_DIRS.contains(&n.to_lowercase().as_str())
     {
@@ -1227,7 +1151,6 @@ fn copy_pack(work: &Path, dir: &Path) -> Result<(usize, Vec<String>)> {
                 if blocked_name(&f.rel) || is_program(&f.abs) { skipped.push(format!("{name}/{}", f.rel)); continue; }
                 let to = join_rel(&dir.join(&low), &f.rel);
                 std::fs::create_dir_all(to.parent().expect("fichier dans un dossier"))?;
-                // Contenu recopié, jamais les droits : aucun fichier n'arrive exécutable.
                 std::io::copy(&mut std::fs::File::open(&f.abs)?, &mut std::fs::File::create(&to)?)?;
                 copied += 1;
             }

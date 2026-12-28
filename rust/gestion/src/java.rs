@@ -1,4 +1,3 @@
-//! Java officiel (Eclipse Adoptium), installé par l'application et contrôlé à chaque démarrage.
 use crate::download::{self, Algo, Hash, Progress};
 use crate::fs_safe::{self, join_rel, remove_dir, walk};
 use crate::model::Hashes;
@@ -28,7 +27,6 @@ struct Info {
     java_exe: String,
     #[serde(default)]
     files: Hashes,
-    /// `files` couvre tous les fichiers (avant la 1.2.8 : trois seulement).
     #[serde(default)]
     full: bool,
     #[serde(flatten)]
@@ -37,11 +35,9 @@ struct Info {
 
 pub struct Java {
     dir: PathBuf,
-    /// Une seule installation à la fois.
     lock: tokio::sync::Mutex<()>,
 }
 
-/// Empreintes de TOUS les fichiers : une bibliothèque ajoutée ou remplacée serait chargée par chaque serveur.
 fn hash_all(dir: &Path) -> Result<Hashes> {
     let mut out = Hashes::new();
     let files = walk(dir, &|rel, _| rel == "runtime.json", &mut |l| {
@@ -56,7 +52,6 @@ fn hash_all(dir: &Path) -> Result<Hashes> {
 pub enum Found {
     Ready(PathBuf),
     Missing,
-    /// Modifié depuis son installation : retiré, à réinstaller.
     Tampered,
 }
 
@@ -90,7 +85,6 @@ impl Java {
         Ok(Found::Ready(exe))
     }
 
-    /// Chemin de Java, installé si besoin. `tampered` est appelé si une copie modifiée vient d'être retirée.
     pub async fn ensure(&self, major: u32, step: &(dyn Fn(String, Option<f32>) + Send + Sync), tampered: &(dyn Fn() + Send + Sync)) -> Result<PathBuf> {
         if !(8..=99).contains(&major) {
             bail!("Version de Java invalide."; "Recrée le serveur.");
@@ -103,7 +97,6 @@ impl Java {
             Found::Tampered => tampered(),
             Found::Missing => {}
         }
-        // Version jamais publiée (Java 16…) : la version longue durée supérieure la plus proche.
         let mut found = None;
         for v in std::iter::once(major).chain(LTS.into_iter().filter(|v| *v > major)) {
             let url = format!("{API}/{v}/hotspot?os={}&architecture={ARCH}&image_type=jre&vendor=eclipse", TARGET.0);
@@ -162,7 +155,6 @@ fn unpack(zip: &Path, to: &Path) -> Result<()> {
     archive::extract(zip, to, &archive::Limits { entries: 5000, bytes: 1 << 30 }, &|_| ()).map(drop)
 }
 
-/// Archive officielle déjà vérifiée. `tar` du système : chemins absolus et « .. » refusés, aucun droit repris.
 #[cfg(not(windows))]
 fn unpack(tar: &Path, to: &Path) -> Result<()> {
     let _ = archive::LIMITS;
@@ -170,7 +162,6 @@ fn unpack(tar: &Path, to: &Path) -> Result<()> {
     let ok = std::process::Command::new("/usr/bin/tar").arg("-xzf").arg(tar).arg("-C").arg(to).args(["--no-same-owner", "--no-same-permissions", "--no-overwrite-dir"]).status()?;
     if ok.success() { Ok(()) } else { Err(err!("Installation de Java impossible (archive illisible)."; "Réessaie plus tard.")) }
 }
-
 
 #[cfg(test)]
 mod tests {

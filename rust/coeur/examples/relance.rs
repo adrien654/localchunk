@@ -1,5 +1,3 @@
-//! Essai : installe un fichier de mise à jour à la place d'un autre, puis le relance.
-//! Usage : relance <exécutable en place> <nouveau fichier>
 use lc_coeur::download::{Algo, Hasher};
 use lc_coeur::update::{File, Place, Ready};
 fn main() {

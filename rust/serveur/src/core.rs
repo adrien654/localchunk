@@ -1,4 +1,3 @@
-//! Le moteur : serveurs, partage, mesures, sur ses propres fils. L'interface ne l'attend jamais.
 use lc_coeur::net::Net;
 use lc_gestion::fs_safe::{read_json, write_json};
 use lc_gestion::manager::{Manager, Paths};
@@ -18,13 +17,10 @@ pub struct Core {
     pub p2p: P2p,
     pub playit: Playit,
     pub metrics: Metrics,
-    /// Windows ou Linux veut fermer la session : arrêt propre demandé.
     pub ending: Arc<Notify>,
-    /// Second lancement : la fenêtre passe devant.
     pub opened: Arc<Notify>,
 }
 
-/// Mêmes dossiers que la version 1.x : les serveurs, les codes et les réglages sont repris tels quels.
 pub fn paths() -> Paths {
     #[cfg(feature = "essai")]
     if let Some(r) = std::env::var_os("LC_SERVEUR_TEST_ROOT").map(std::path::PathBuf::from) {
@@ -43,7 +39,6 @@ fn network() -> Net {
     Net::public()
 }
 
-/// Avant une montée de version : registre, réglages et historiques sont copiés à part.
 fn keep_config(m: &Manager) -> Result<()> {
     let (data, root) = (&m.0.paths.data, m.settings().backups_root.join("_application"));
     let (marker, now) = (data.join("app-version.json"), env!("CARGO_PKG_VERSION"));
@@ -55,7 +50,6 @@ fn keep_config(m: &Manager) -> Result<()> {
         let label: String = v.chars().map(|c| if c.is_ascii_alphanumeric() || c == '.' || c == '-' { c } else { '_' }).take(30).collect();
         let to = root.join(format!("config-app-v{label}-{}", chrono::Utc::now().format("%Y-%m-%dT%H-%M-%S")));
         std::fs::create_dir_all(&to)?;
-        // Les webhooks Discord contiennent un jeton : ils ne sortent pas du dossier de l'application.
         if let Some(mut list) = read_json::<Vec<serde_json::Value>>(&data.join("servers.json")).ok().flatten() {
             for o in list.iter_mut().filter_map(|s| s.as_object_mut()) {
                 o.remove("discord");
@@ -87,8 +81,6 @@ impl Core {
         let _in = rt.enter();
         let data = p.data.clone();
         let m = Manager::load(p)?;
-        // Une sauvegarde impossible (disque absent) n'empêche pas d'utiliser l'application ; le marqueur reste, elle
-        // sera donc refaite au prochain lancement.
         let _ = keep_config(&m);
         let p2p = P2p::new(data.clone(), network());
         p2p.prune(&m);
@@ -109,7 +101,6 @@ impl Core {
     }
 }
 
-/// Le partage par code suit l'état des serveurs.
 async fn follow(m: Manager, p2p: P2p) {
     let mut changed = m.subscribe();
     let mut count = m.list().len();
@@ -118,13 +109,11 @@ async fn follow(m: Manager, p2p: P2p) {
         let n = m.list().len();
         if n < count { p2p.prune(&m); }
         count = n;
-        // Toutes les 15 secondes même sans changement : reprise après une coupure d'Internet.
         if let Ok(Err(_)) = tokio::time::timeout(Duration::from_secs(15), changed.changed()).await { return; }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
 }
 
-/// Le PC ne se met pas en veille tant qu'un serveur tourne.
 fn awake(m: &Manager) {
     let m = m.clone();
     let _ = std::thread::Builder::new().name("veille".into()).spawn(move || {

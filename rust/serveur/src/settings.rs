@@ -1,4 +1,3 @@
-//! Paramètres de l'application : langue, mises à jour, playit.gg, dossiers, notifications.
 use crate::app::*;
 use crate::tabs::choose;
 use gpui::{Div, SharedString, div, prelude::*, px, rgb};
@@ -15,7 +14,6 @@ use std::path::Path;
 const PROJECT: &str = "https://github.com/adrien654/localchunk";
 const NOTICES: &str = "https://github.com/adrien654/localchunk/blob/main/THIRD_PARTY_NOTICES.txt";
 
-/// Langue choisie (même fichier que la version 1.x), sinon celle du système.
 pub fn language(data: &Path) -> String {
     let kept = read_json::<serde_json::Value>(&data.join("language.json")).ok().flatten().and_then(|v| v["lang"].as_str().map(str::to_owned));
     kept.unwrap_or_else(|| sys_locale::get_locale().unwrap_or_default())
@@ -27,16 +25,13 @@ pub fn keep_language(data: &Path, lang: &str) -> Result<()> {
 
 const WELCOME: &str = "welcome.json";
 
-/// Le menu du premier lancement n'a pas encore été fermé.
 pub fn first_time(data: &Path) -> bool {
     !data.join(WELCOME).is_file()
 }
 
-/// Mises à jour et profil Discord.
 pub struct Prefs {
     pub update: Updater,
     presence: Presence,
-    /// « Redémarrer et mettre à jour » demandé.
     wanted: bool,
 }
 
@@ -49,13 +44,11 @@ impl Prefs {
 impl Server {
     pub fn start_updates(&mut self, cx: &mut Cx) {
         let mut seen = self.prefs.update.subscribe();
-        // Premier lancement : rien n'est contacté avant que l'utilisateur ait vu ces choix.
         if !self.welcome { self.go_online(); }
         cx.spawn(async move |this, cx| while seen.changed().await.is_ok() { if this.update(cx, |_, cx| cx.notify()).is_err() { return; } }).detach();
     }
 
     fn go_online(&self) {
-        // Une version d'essai ne contacte ni GitHub ni Discord.
         if !cfg!(feature = "essai") {
             self.core.rt.spawn(self.prefs.update.clone().run());
             self.core.rt.spawn(self.prefs.presence.clone().run());
@@ -70,7 +63,6 @@ impl Server {
         cx.notify();
     }
 
-    /// Menu du premier lancement : les choix qui comptent, déjà réglés, modifiables d'un clic.
     pub fn welcome_view(&self, cx: &mut Cx) -> Div {
         let s = self.core.m.settings();
         let busy = self.working("parametres");
@@ -108,7 +100,6 @@ impl Server {
         self.check(id, self.prefs.presence.on(), true, t("Afficher LocalChunk sur mon profil Discord"), cx, |me, on, _, cx| if let Err(e) = me.prefs.presence.set(on) { me.fail(e, cx) })
     }
 
-    /// Une mise à jour attend la fermeture pour s'installer.
     pub fn update_waiting(&self) -> bool {
         let auto = self.prefs.update.subscribe().borrow().auto;
         self.prefs.update.ready().is_some() && (auto || self.prefs.wanted)
@@ -124,7 +115,6 @@ impl Server {
         let root = s.backups_root.clone();
         let keep = [3usize, 5, 10, 20, 30, 50, 100];
         let mut counts: Vec<usize> = keep.to_vec();
-        // Valeur choisie dans une autre version : gardée dans la liste.
         if !counts.contains(&s.retention) { counts.push(s.retention); counts.sort_unstable(); }
         let at = counts.iter().position(|n| *n == s.retention).unwrap_or(0);
         let options = counts.iter().map(|n| (tf("{0} backups", &[&n.to_string()]), true)).collect();

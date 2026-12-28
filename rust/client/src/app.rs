@@ -1,4 +1,3 @@
-//! L'écran du Client. Il ne fait qu'afficher l'état reçu du moteur et lui envoyer des ordres.
 use crate::engine::{Cmd, Engine, Event};
 use lc_interface::i18n::{self, LANGS, date, rtl, t, tf};
 use lc_interface::input::{InputEvent, TextInput};
@@ -28,20 +27,16 @@ pub fn bind_keys(cx: &mut App) {
     cx.bind_keys([KeyBinding::new("tab", Next, None), KeyBinding::new("shift-tab", Previous, None), KeyBinding::new("escape", Escape, None)]);
 }
 
-/// Ce qui est connu dès l'ouverture, sans attendre le moteur.
 pub struct First {
-    /// Menu du premier lancement à montrer.
     pub welcome: bool,
     pub name: String,
     pub servers: Vec<Saved>,
     pub invite: Option<Invite>,
 }
 
-/// Mises à jour et profil Discord.
 pub struct Extras {
     pub update: Updater,
     pub presence: Presence,
-    /// « Redémarrer maintenant » demandé.
     pub wanted: Rc<std::cell::Cell<bool>>,
 }
 
@@ -60,9 +55,7 @@ pub struct Client {
     from: Option<SharedString>,
     toast: Option<(SharedString, Task<()>)>,
     langs_open: bool,
-    /// Où la liste a été fermée par un appui en dehors : le même clic sur son champ ne la rouvre pas.
     langs_shut: Option<gpui::Point<gpui::Pixels>>,
-    /// Reçoit le clavier quand rien d'autre ne l'a : Tab et Échap marchent toujours.
     base: gpui::FocusHandle,
     prepare: Option<Task<()>>,
 }
@@ -121,7 +114,6 @@ impl Client {
         me
     }
 
-    /// Champ qui a le clavier à l'ouverture.
     pub fn first_input(&self) -> Entity<TextInput> {
         if self.welcome { self.name.clone() } else { self.code.clone() }
     }
@@ -165,7 +157,6 @@ impl Client {
         self.name.update(cx, |i, _| i.labels(t("Ton nom (facultatif, visible par l'hôte)"), t("Pseudo")));
     }
 
-    /// Lien reçu : le formulaire est rempli, mais rien ne se connecte sans un clic.
     fn fill(&mut self, i: Invite, cx: &mut Context<Self>) {
         self.from = Some(i.name.clone().map_or_else(|| t("un serveur LocalChunk"), Into::into));
         let link = if i.host.is_some() { Invite { name: None, ..i }.link() } else { i.code.as_str().to_owned() };
@@ -176,7 +167,6 @@ impl Client {
         Invite::parse(self.code.read(cx).text())
     }
 
-    /// Code complet : tout ce qui est lent commence pendant que le joueur va cliquer.
     fn prepare_soon(&mut self, cx: &mut Context<Self>) {
         self.error = None;
         cx.notify();
@@ -341,7 +331,6 @@ impl Client {
             )
     }
 
-    /// `down` : la liste s'ouvre vers le bas.
     fn language_field(&self, down: bool, cx: &mut Context<Self>) -> Div {
         let (code, lang) = i18n::current();
         div()
@@ -378,7 +367,6 @@ impl Client {
             .when(self.langs_open, |d| d.child(deferred(self.languages(code, cx).map(|l| if down { l.top(px(36.)).max_h(px(290.)) } else { l.bottom(px(36.)) })).with_priority(1)))
     }
 
-    /// Menu du premier lancement : les choix qui comptent, déjà réglés, modifiables d'un clic.
     fn welcome(&self, cx: &mut Context<Self>) -> Div {
         let part = |d: Div| d.py(px(12.)).border_t_1().border_color(rgb(SEAM));
         div().size_full().flex().items_center().justify_center().child(
@@ -445,7 +433,6 @@ impl Client {
             .child(self.presence_check(cx))
     }
 
-    /// Ferme l'application ; la mise à jour s'installe puis la rouvre.
     fn restart(&mut self, cx: &mut Context<Self>) {
         self.extras.wanted.set(true);
         cx.quit();

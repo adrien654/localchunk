@@ -1,5 +1,3 @@
-//! Mesure l'arrivée d'un joueur sur l'hôte d'essai, par le réseau public.
-//! Usage : rejoindre <dossier de l'hôte d'essai>
 use lc_coeur::code::Invite;
 use lc_coeur::guest::{Guest, Minecraft};
 use lc_coeur::net::Net;

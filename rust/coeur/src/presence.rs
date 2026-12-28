@@ -1,5 +1,3 @@
-//! « Joue à LocalChunk » sur le profil Discord, par le Discord installé sur ce PC : aucun compte, aucun jeton, aucune
-//! connexion réseau. Un profil est public : ni nom de serveur, ni code, ni adresse, ni joueurs.
 use crate::fs_safe::{read_json, write_json};
 use crate::text::Result;
 use serde_json::{Value, json};
@@ -8,7 +6,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::watch;
 
-/// Identifiant public de l'application sur Discord (ce n'est pas un secret).
 const CLIENT_ID: &str = "1584615605082918954";
 const RETRY: Duration = Duration::from_secs(30);
 const MAX_FRAME: usize = 64 << 10;
@@ -41,7 +38,6 @@ impl Presence {
         let mut on = self.on.subscribe();
         loop {
             if on.wait_for(|v| *v).await.is_err() { return; }
-            // Discord efface l'activité dès que le canal est fermé.
             tokio::select! {
                 () = async { if let Some(s) = connect().await { let _ = show(s, start).await; } tokio::time::sleep(RETRY).await } => {}
                 _ = on.wait_for(|v| !*v) => {}
@@ -53,7 +49,6 @@ impl Presence {
 trait Pipe: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> Pipe for T {}
 
-/// Discord ouvre un canal numéroté de 0 à 9.
 async fn connect() -> Option<Box<dyn Pipe>> {
     #[cfg(windows)]
     for i in 0..10 {

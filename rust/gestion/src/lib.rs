@@ -1,4 +1,3 @@
-//! Gestion des serveurs Minecraft de LocalChunk, sans interface.
 pub use lc_coeur::{bail, download, err, fs_safe, text, tr};
 pub mod anticheat;
 pub mod archive;

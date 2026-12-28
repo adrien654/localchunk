@@ -1,5 +1,3 @@
-//! Fichiers YAML de Paper, Purpur, GrimAC et Youer : une valeur changée à la fois, commentaires et ordre gardés.
-//! Après chaque écriture, le résultat est relu par un vrai analyseur : la valeur doit être exactement celle voulue.
 use crate::text::Result;
 use crate::{bail, err, fs_safe};
 use std::path::Path;
@@ -78,11 +76,9 @@ impl Doc {
         self.lines.join("\n") + "\n"
     }
 
-    /// Fin du bloc de la clé en `at` : première ligne utile qui n'en fait plus partie.
     fn end(&self, at: usize, pad: usize) -> usize {
         let more = |l: &String| blank(l) || indent(l) > pad || (indent(l) == pad && l.trim_start().starts_with('-') && key_of(l).is_none());
         let mut e = at + 1 + self.lines[at + 1..].iter().take_while(|l| more(l)).count();
-        // Les commentaires qui suivent appartiennent à la clé d'après.
         while e > at + 1 && blank(&self.lines[e - 1]) {
             e -= 1;
         }
@@ -108,12 +104,10 @@ impl Doc {
                 }
                 Some(i) => {
                     let e = self.end(i, pad);
-                    // « clé: {} » ou « clé: null » : devient un vrai bloc.
                     if e == i + 1 { self.lines[i] = format!("{}{key}:", " ".repeat(pad)); }
                     (from, to, parent) = (i + 1, e, Some(pad));
                 }
                 None => {
-                    // Absente : ajoutée avec toute sa descendance, à la fin du bloc.
                     let mut add: Vec<String> = path[n..path.len() - 1].iter().enumerate().map(|(d, k)| format!("{}{k}:", " ".repeat(pad + 2 * d))).collect();
                     add.extend(v.lines(path[path.len() - 1], pad + 2 * (path.len() - 1 - n)));
                     self.lines.splice(to..to, add);
@@ -123,7 +117,6 @@ impl Doc {
         }
     }
 
-    /// Réécrit toutes les listes nommées `name`, où qu'elles soient. Renvoie leur nombre.
     pub fn rewrite_lists(&mut self, name: &str, f: &dyn Fn(Vec<String>) -> Vec<String>) -> usize {
         let (mut i, mut n) = (0, 0);
         while i < self.lines.len() {
@@ -155,7 +148,6 @@ fn load(text: &str) -> Option<Yaml> {
     if d.is_empty() { None } else { Some(d.swap_remove(0)) }
 }
 
-/// None : absent ou illisible.
 pub fn read(file: &Path) -> Option<Yaml> {
     (std::fs::metadata(file).ok()?.len() < 8 << 20).then_some(())?;
     load(&std::fs::read_to_string(file).ok()?)

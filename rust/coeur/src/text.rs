@@ -1,18 +1,15 @@
-//! Textes traduits et erreurs lisibles.
 pub use crate::i18n::tf;
 
 pub fn t(key: &str) -> String {
     crate::i18n::t(key).to_string()
 }
 
-/// `tr!("clé {0}", valeur)` : texte traduit, arguments de tout type affichable.
 #[macro_export]
 macro_rules! tr {
     ($k:literal) => { $crate::text::t($k) };
     ($k:literal, $($a:expr),+ $(,)?) => { $crate::text::tf($k, &[$(&($a).to_string()),+]) };
 }
 
-/// Erreur présentée à l'utilisateur : message clair, puis quoi faire. `definitive` : inutile de réessayer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Error {
     pub message: String,
@@ -27,7 +24,6 @@ impl Error {
         Self { message: message.into(), hint: hint.into(), definitive: true }
     }
 
-    /// Panne technique (disque, réseau) : le détail est montré, une nouvelle tentative peut réussir.
     pub fn technical(detail: impl std::fmt::Display) -> Self {
         Self { message: tr!("Une erreur inattendue est survenue."), hint: detail.to_string(), definitive: false }
     }
@@ -56,7 +52,6 @@ impl From<tokio::task::JoinError> for Error {
     }
 }
 
-/// `bail!("message {0}", x; "conseil")`
 #[macro_export]
 macro_rules! bail {
     ($k:literal $(, $a:expr)*; $h:literal $(, $b:expr)* $(,)?) => {

@@ -1,4 +1,3 @@
-//! La fenêtre du Serveur : barre latérale, accueil, messages, dialogues et pièces communes à tous les écrans.
 use crate::core::Core;
 use crate::panel::{Panel, Tab};
 use crate::settings::Prefs;
@@ -45,16 +44,13 @@ struct Toast {
     hint: SharedString,
 }
 
-/// Question posée avant une action. Une seule à la fois.
 pub struct Ask {
     pub title: SharedString,
     pub ok: SharedString,
     pub danger: bool,
     pub blocked: bool,
     pub body: Vec<(Look, SharedString)>,
-    /// Texte à saisir ; avec un second élément, il doit être recopié exactement.
     pub text: Option<(Input, Option<String>)>,
-    /// Cases à cocher (libellé, état) ; au moins une est nécessaire.
     pub choices: Vec<(SharedString, bool)>,
     run: Then,
 }
@@ -86,7 +82,6 @@ impl Ask {
 
 struct Menu {
     id: SharedString,
-    /// Vers le haut quand la place manque en dessous.
     up: bool,
     at: usize,
 }
@@ -99,7 +94,6 @@ pub struct Server {
     pub panel: Option<Panel>,
     pub wizard: Option<Wizard>,
     pub prefs: Prefs,
-    /// Menu du premier lancement.
     pub welcome: bool,
     ask: Option<Ask>,
     toasts: Vec<Toast>,
@@ -109,17 +103,13 @@ pub struct Server {
     closing: bool,
     logo: Arc<Image>,
     dialog: FocusHandle,
-    /// Reçoit le clavier quand rien d'autre ne l'a : Tab et Échap marchent toujours.
     base: FocusHandle,
-    /// Liste fermée par un appui en dehors, et où : le même clic sur son champ ne la rouvre pas.
     shut: Option<(SharedString, gpui::Point<gpui::Pixels>)>,
-    /// 0 : rien devant, 1 : assistant, 2 : question. Puis l'élément qui avait le clavier avant.
     front: u8,
     before: Option<FocusHandle>,
     pub slide: Rc<Cell<Bounds<Pixels>>>,
 }
 
-/// L'application refuse de démarrer : elle dit pourquoi.
 pub struct Refused {
     pub title: SharedString,
     pub text: SharedString,
@@ -131,12 +121,10 @@ impl Render for Refused {
     }
 }
 
-/// Fond de la fenêtre.
 fn sheet() -> Div {
     div().size_full().flex().bg(rgb(DEEPSLATE)).text_color(rgb(BONE)).text_size(px(14.)).line_height(relative(1.45)).font_family(FONTS.0).when(rtl(), |d| d.text_right())
 }
 
-/// Texte de plusieurs paragraphes.
 pub fn lines(s: &str) -> Div {
     div().flex().flex_col().gap(px(6.)).children(s.split('\n').filter(|l| !l.is_empty()).map(|l| text(l.to_owned())))
 }
@@ -188,12 +176,10 @@ pub fn side(id: impl Into<gpui::ElementId>, s: Side) -> Stateful<Div> {
     tag(id, t(k), tone)
 }
 
-/// Go, avec une décimale seulement si nécessaire.
 pub fn gb(mb: u64) -> String {
     if mb.is_multiple_of(1024) { (mb / 1024).to_string() } else { format!("{:.1}", mb as f32 / 1024.0) }
 }
 
-/// Milliers séparés par une espace fine insécable.
 pub fn thousands(n: u64) -> String {
     let s = n.to_string();
     let mut out = String::new();
@@ -204,14 +190,12 @@ pub fn thousands(n: u64) -> String {
     out
 }
 
-/// Ligne d'un tableau : filet au-dessus, sauf la première.
 pub fn line(first: bool) -> Div {
     row().py(px(8.)).gap(px(12.)).when(!first, |d| d.border_t_1().border_color(rgb(0x1f232a)))
 }
 pub fn col(w: f32) -> Div {
     div().w(px(w)).flex_none()
 }
-/// Boutons au bout d'une ligne ; ils passent dessous quand la place manque.
 pub fn acts() -> Div {
     row().flex_none().gap(px(6.)).map(|d| if rtl() { d.mr_auto() } else { d.ml_auto() })
 }
@@ -221,14 +205,12 @@ pub fn grow() -> Div {
 pub fn head(cells: impl IntoIterator<Item = Div>) -> Div {
     row().pb(px(6.)).gap(px(12.)).text_size(px(12.5)).text_color(rgb(ASH)).children(cells)
 }
-/// Petit texte gris.
 pub fn hint(s: impl Into<SharedString>) -> Div {
     div().text_size(px(12.5)).text_color(rgb(ASH)).child(text(s))
 }
 pub fn label(s: impl Into<SharedString>) -> Div {
     div().text_size(px(12.5)).text_color(rgb(ASH)).mt(px(10.)).mb(px(4.)).child(text(s))
 }
-/// Deux cartes côte à côte, ou l'une sous l'autre dans une fenêtre étroite.
 pub fn pair(wide: bool, a: Div, b: Div) -> Div {
     let half = |d: Div| if wide { d.flex_1().min_w_0() } else { d.w_full() };
     div().flex().gap(px(12.)).items_start().when(!wide, |d| d.flex_col().gap_0()).when(wide && rtl(), |d| d.flex_row_reverse()).child(half(a)).child(half(b))
@@ -237,7 +219,6 @@ pub fn problem(id: &'static str, e: &Error) -> Stateful<Div> {
     error().id(id).role(Role::Alert).aria_label(e.message.clone()).child(text(e.message.clone())).when(!e.hint.is_empty(), |d| d.child(hint(e.hint.clone()).mt(px(4.)).text_size(px(13.))))
 }
 
-/// Champ relié à la fenêtre : elle se redessine à chaque frappe (boutons actifs ou non).
 pub fn input(id: &'static str, content: &str, max: usize, cx: &mut Cx) -> Input {
     watch(cx.new(|cx| TextInput::new(id, 0, content, cx).max(max)), cx)
 }
@@ -263,13 +244,11 @@ impl Server {
         me
     }
 
-    /// Nouvelles du moteur.
     fn listen(&mut self, window: &mut Window, cx: &mut Cx) {
         let mut changed = self.core.m.subscribe();
         cx.spawn(async move |this, cx| {
             while changed.changed().await.is_ok() {
                 if this.update(cx, |me, cx| me.refresh(cx)).is_err() { return; }
-                // Une console bavarde ne redessine pas la fenêtre plus de vingt fois par seconde.
                 cx.background_executor().timer(Duration::from_millis(50)).await;
                 changed.mark_unchanged();
                 let _ = this.update(cx, |me, cx| me.refresh(cx));
@@ -283,7 +262,6 @@ impl Server {
             while measured.changed().await.is_ok() {
                 let r = this.update(cx, |me, cx| {
                     me.history = me.core.metrics.history();
-                    // Rien n'est redessiné si aucun graphique n'est à l'écran.
                     if me.page == Page::Home || me.panel.as_ref().is_some_and(|p| p.tab == Tab::Overview) { cx.notify(); }
                 });
                 if r.is_err() { return; }
@@ -324,10 +302,6 @@ impl Server {
         cx.notify();
     }
 
-    // -----------------------------------------------------------------------
-    // Actions
-    // -----------------------------------------------------------------------
-    /// Lance un travail sur les fils du moteur. `key` : ce qui est occupé pendant ce temps (« » : rien).
     pub fn run<T: Send + 'static>(&mut self, key: &str, cx: &mut Cx, job: impl Future<Output = Result<T>> + Send + 'static, then: impl FnOnce(&mut Self, Result<T>, &mut Cx) + 'static) {
         let key = key.to_owned();
         if !key.is_empty() { *self.busy.entry(key.clone()).or_default() += 1; }
@@ -344,15 +318,12 @@ impl Server {
         cx.notify();
     }
 
-    /// Lecture pour l'écran affiché : un résultat en retard est ignoré si l'utilisateur est passé à un autre serveur ou
-    /// à un autre onglet. Il ne doit jamais voir les joueurs ou les fichiers d'un autre serveur.
     pub fn read<T: Send + 'static>(&mut self, cx: &mut Cx, job: impl Future<Output = Result<T>> + Send + 'static, then: impl FnOnce(&mut Self, Result<T>, &mut Cx) + 'static) {
         let place = |me: &Self| (me.id(), me.panel.as_ref().map(|p| p.tab));
         let from = place(self);
         self.run("", cx, job, move |me, r, cx| if place(me) == from { then(me, r, cx) });
     }
 
-    /// Action sur le serveur affiché : message de réussite ou d'erreur, puis données de l'onglet relues.
     pub fn act(&mut self, cx: &mut Cx, ok: impl Into<SharedString>, job: impl Future<Output = Result<()>> + Send + 'static) {
         let (ok, key) = (ok.into(), self.id());
         self.run(&key, cx, job, move |me, r, cx| {
@@ -404,7 +375,6 @@ impl Server {
         cx.notify();
     }
 
-    /// Un dialogue qui s'ouvre prend le clavier ; quand il se ferme, le clavier revient où il était.
     fn move_focus(&mut self, window: &mut Window, cx: &mut Cx) {
         let front = if self.ask.is_some() { 2 } else if self.wizard.is_some() { 1 } else if self.welcome { 3 } else { 0 };
         if front == self.front { return; }
@@ -424,7 +394,6 @@ impl Server {
         });
     }
 
-    /// Quitte l'écran en cours, après confirmation si des modifications ne sont pas enregistrées.
     pub fn leave(&mut self, cx: &mut Cx, then: impl FnOnce(&mut Self, &mut Cx) + 'static) {
         self.menu = None;
         if !self.unsaved(cx) {
@@ -451,9 +420,6 @@ impl Server {
         self.run("", cx, async move { m.stop(&id).await }, |me, r, cx| if let Err(e) = r { me.fail(e, cx) });
     }
 
-    // -----------------------------------------------------------------------
-    // Fermeture
-    // -----------------------------------------------------------------------
     fn may_close(&mut self, cx: &mut Cx) -> bool {
         if self.closing { return false; }
         let on: Vec<&View> = self.list.iter().filter(|v| v.alive).collect();
@@ -478,8 +444,6 @@ impl Server {
         false
     }
 
-    /// Mondes sauvegardés, serveurs arrêtés, puis fermeture. Jamais plus de trois minutes.
-    /// `update` : installe la mise à jour prête. Jamais quand le PC s'éteint, elle serait coupée en plein milieu.
     pub fn shutdown(&mut self, update: bool, cx: &mut Cx) {
         if self.closing { return; }
         (self.closing, self.ask, self.menu) = (true, None, None);
@@ -494,10 +458,6 @@ impl Server {
         cx.notify();
     }
 
-    // -----------------------------------------------------------------------
-    // Pièces
-    // -----------------------------------------------------------------------
-    /// Bouton relié à la fenêtre.
     pub fn btn(&self, id: impl Into<gpui::ElementId>, label: impl Into<SharedString>, kind: Kind, on: bool, cx: &mut Cx, f: impl Fn(&mut Self, &mut Window, &mut Cx) + 'static) -> Stateful<Div> {
         button(id, label, kind, on).when(on, |b| b.on_click(cx.listener(move |me, _, w, cx| f(me, w, cx))))
     }
@@ -512,7 +472,6 @@ impl Server {
         i.clone()
     }
 
-    /// Liste déroulante. Souris, ou clavier : flèches puis Entrée.
     #[expect(clippy::too_many_arguments)]
     pub fn select(&self, id: impl Into<SharedString>, name: impl Into<SharedString>, value: usize, options: Vec<(SharedString, bool)>, on: bool, cx: &mut Cx, pick: impl Fn(&mut Self, usize, &mut Window, &mut Cx) + 'static) -> Div {
         let id: SharedString = id.into();
@@ -560,7 +519,6 @@ impl Server {
         }))
     }
 
-    /// Curseur horizontal, à la souris ou aux flèches.
     pub fn slider(&self, id: &'static str, name: SharedString, value: u64, max: u64, cx: &mut Cx, set: impl Fn(&mut Self, u64, &mut Cx) + 'static) -> Stateful<Div> {
         let (set, slot) = (Rc::new(set), self.slide.clone());
         let at = move |b: Bounds<Pixels>, x: Pixels| 1 + (((x - b.left()) / b.size.width).clamp(0.0, 1.0) * (max.max(2) - 1) as f32).round() as u64;
@@ -581,9 +539,6 @@ impl Server {
             .child(div().absolute().top(px(4.)).left(relative(ratio)).ml(px(-7.)).size(px(14.)).rounded(px(3.)).bg(rgb(BONE)))
     }
 
-    // -----------------------------------------------------------------------
-    // Barre latérale et accueil
-    // -----------------------------------------------------------------------
     fn item(&self, id: impl Into<gpui::ElementId>, name: SharedString, p: Page, cx: &mut Cx) -> Stateful<Div> {
         let active = self.page == p;
         stop(row().id(id)).role(Role::Button).aria_label(name).aria_selected(active).gap(px(10.)).px(px(10.)).py(px(8.)).rounded(px(3.)).border_1().border_color(gpui::transparent_black()).focus_visible(|s| s.border_color(rgb(GOLD))).cursor_pointer()
@@ -667,9 +622,6 @@ impl Server {
             )
     }
 
-    // -----------------------------------------------------------------------
-    // Dialogues et messages
-    // -----------------------------------------------------------------------
     pub fn dialog(&self, name: SharedString, body: Div) -> Div {
         div().absolute().inset_0().occlude().flex().items_center().justify_center().bg(rgba(0x0c0d10b8)).child(
             div().id("dialogue").role(Role::Dialog).aria_label(name.clone()).track_focus(&self.dialog).w(px(640.)).max_w(relative(0.92)).max_h(relative(0.88)).overflow_y_scroll().bg(rgb(SLATE)).rounded(px(4.)).border_2().border_color(rgb(SEAM)).px(px(24.)).py(px(22.)).shadow_lg()

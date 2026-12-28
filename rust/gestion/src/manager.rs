@@ -1,5 +1,3 @@
-//! Tous les serveurs de l'utilisateur : registre, création, démarrage, arrêt.
-//! L'état tient derrière un seul verrou, jamais gardé pendant une attente.
 use crate::backups::{self, Scope, Step, Store};
 use crate::deployments::{self, Check, Record};
 use crate::fs_safe::{self, folder_name, is_inside, join_rel, random_hex, remove_dir, write_atomic};
@@ -23,7 +21,6 @@ pub const MIN_RAM_MB: u64 = 1024;
 const MAX_LINES: usize = 3000;
 
 pub struct Paths {
-    /// Registre, Java, identités.
     pub data: PathBuf,
     pub servers: PathBuf,
     pub backups: PathBuf,
@@ -52,7 +49,6 @@ impl Console {
     }
 }
 
-/// Notification du système (plantage, alerte).
 #[derive(Clone, Debug)]
 pub struct Notice {
     pub title: String,
@@ -66,9 +62,7 @@ pub(crate) struct Server {
     pub proc: Option<Arc<Proc>>,
     pub console: Console,
     pub whitelist: bool,
-    /// Une seule opération longue à la fois.
     pub busy: bool,
-    /// Démarrage en préparation. true = « Arrêter » demandé entre-temps.
     pub launching: Option<Arc<AtomicBool>>,
     pub orphan: Option<u32>,
     pub started_on_lan: bool,
@@ -95,7 +89,6 @@ pub(crate) fn whitelist_on(cfg: &ServerConfig) -> bool {
     ["white-list", "enforce-whitelist"].iter().all(|k| p.get(k).is_some_and(|v| v.eq_ignore_ascii_case("true")))
 }
 
-/// Ce que l'interface affiche d'un serveur.
 #[derive(Clone, Debug)]
 pub struct View {
     pub cfg: ServerConfig,
@@ -108,14 +101,12 @@ pub struct View {
     pub progress: Option<(String, Option<f32>)>,
     pub ports: Vec<OpenPort>,
     pub suspects: Vec<crate::content::Suspect>,
-    /// Mode réseau changé pendant que le serveur tourne : Some(true) = encore ouvert au réseau local.
     pub network_pending: Option<bool>,
     pub webhook: Option<String>,
 }
 
 pub(crate) struct Data {
     pub servers: BTreeMap<String, Server>,
-    /// Lignes du registre écrites par une autre version et illisibles ici : gardées telles quelles.
     unreadable: Vec<Value>,
     pub settings: Settings,
 }
@@ -131,7 +122,6 @@ pub struct Inner {
     changed: watch::Sender<u64>,
     notices: broadcast::Sender<Notice>,
     noticed: Mutex<HashMap<String, Instant>>,
-    /// Un compte playit est lié (sinon le mode playit ne démarre pas).
     pub playit_linked: AtomicBool,
 }
 
@@ -140,7 +130,6 @@ pub struct Manager(pub Arc<Inner>);
 
 pub enum Started {
     Yes,
-    /// Avertissement à confirmer (mémoire).
     Confirm(String),
 }
 
@@ -174,7 +163,6 @@ pub(crate) fn new_id() -> String {
     format!("{}-{}-4{}-a{}-{}", &h[..8], &h[8..12], &h[13..16], &h[17..20], &h[20..])
 }
 
-/// Opération longue en cours : le serveur est libéré même si la tâche est interrompue.
 pub(crate) struct Busy(Arc<Inner>, String);
 impl Drop for Busy {
     fn drop(&mut self) {
@@ -191,7 +179,6 @@ impl Drop for Launching {
     fn drop(&mut self) {
         if let Some(s) = self.0.lock().servers.get_mut(&self.1) {
             s.launching = None;
-            // Préparation abandonnée : aucun processus n'a été lancé.
             if !s.alive() && matches!(s.status, Status::Starting | Status::Stopping) {
                 s.status = Status::Stopped;
                 s.progress = None;
@@ -201,7 +188,6 @@ impl Drop for Launching {
     }
 }
 
-/// Référence d'avant une opération, pour savoir ce qu'elle a réellement changé.
 pub(crate) struct FileState {
     target: Option<String>,
     launch: Option<String>,
@@ -247,7 +233,6 @@ impl Inner {
         if !self.lock().settings.notifications {
             return;
         }
-        // Pas plus d'une notification identique par minute.
         let mut n = self.noticed.lock().unwrap_or_else(|e| e.into_inner());
         n.retain(|_, t| t.elapsed() < Duration::from_secs(60));
         if n.insert(format!("{}|{title}", server.unwrap_or("")), Instant::now()).is_none() {
@@ -260,7 +245,6 @@ const SEALED_V1: &str = "enc1:";
 const SEALED: &str = "enc2:";
 
 impl Manager {
-    /// Relit les données existantes (y compris celles des versions 1.x).
     pub fn load(paths: Paths) -> Result<Self> {
         let settings_file = paths.data.join("settings.json");
         let mut settings: Settings = fs_safe::read_json(&settings_file).ok().flatten().unwrap_or(Settings { backups_root: PathBuf::new(), playit_enabled: false, retention: 10, notifications: true, extra: Map::new() });
@@ -268,7 +252,6 @@ impl Manager {
             settings.backups_root = paths.backups.clone();
         }
         settings.retention = if (1..=200).contains(&settings.retention) { settings.retention } else { 10 };
-        // Registre illisible : arrêt avec un message. Repartir de zéro ferait disparaître tous les serveurs.
         let raw: Vec<Value> = fs_safe::read_json(&paths.data.join("servers.json")).map_err(|e| err!("La liste des serveurs est illisible."; "{0}", e.hint))?.unwrap_or_default();
         let backups = Store::new(settings.backups_root.clone(), paths.servers.join(".travail"));
         let (mut servers, mut unreadable) = (BTreeMap::new(), vec![]);
@@ -287,7 +270,6 @@ impl Manager {
                 };
                 match open.and_then(|b| discord::check(std::str::from_utf8(&b).ok()?).ok()) {
                     Some(u) => d.url = u,
-                    // Chiffré par un autre PC ou un autre compte : à recoller.
                     None => cfg.discord = None,
                 }
             }
@@ -335,14 +317,12 @@ impl Manager {
         self.0.lock().settings.clone()
     }
 
-    /// Une seule écriture à la fois, toujours avec l'état le plus récent.
     pub async fn save(&self) -> Result<()> {
         let _one = self.0.save.lock().await;
         let list: Vec<Value> = {
             let d = self.0.lock();
             let one = |s: &Server| {
                 let mut c = s.cfg.clone();
-                // Le webhook contient un jeton : chiffré, ou absent si le chiffrement est indisponible.
                 c.discord = c.discord.and_then(|w| Some(Discord { url: format!("{SEALED}{}", lc_coeur::code::hex(&lc_coeur::secret::seal(w.url.as_bytes()).ok()?)), ..w }));
                 serde_json::to_value(c).ok()
             };
@@ -359,9 +339,6 @@ impl Manager {
         Ok(())
     }
 
-    // -----------------------------------------------------------------------
-    // Lecture
-    // -----------------------------------------------------------------------
     pub fn list(&self) -> Vec<View> {
         let mut v: Vec<View> = self.0.lock().servers.values().map(view).collect();
         v.sort_by(|a, b| a.cfg.created_at.cmp(&b.cfg.created_at));
@@ -373,7 +350,6 @@ impl Manager {
     pub fn cfg(&self, id: &str) -> Result<ServerConfig> {
         self.0.with(id, |s| s.cfg.clone())
     }
-    /// Lignes de console à partir de `from`.
     pub fn lines(&self, id: &str, from: u64) -> Vec<Line> {
         self.0.with(id, |s| s.console.lines.iter().filter(|l| l.seq >= from).cloned().collect()).unwrap_or_default()
     }
@@ -386,7 +362,6 @@ impl Manager {
     pub fn pids(&self) -> Vec<(String, u32)> {
         self.0.lock().servers.iter().filter(|(_, s)| s.alive()).filter_map(|(id, s)| Some((id.clone(), s.proc.as_ref()?.pid?))).collect()
     }
-    /// Serveur prêt à accueillir des joueurs par code, même pendant un backup à chaud.
     pub fn wants_p2p(&self, id: &str) -> bool {
         self.0.with(id, |s| s.cfg.network == NetworkMode::P2p && s.ready()).unwrap_or(false)
     }
@@ -406,9 +381,6 @@ impl Manager {
         if self.0.with(id, |s| s.alive() || s.launching.is_some())? { Err(Error::new(message, tr!("Clique sur Arrêter, puis recommence."))) } else { Ok(()) }
     }
 
-    // -----------------------------------------------------------------------
-    // Création
-    // -----------------------------------------------------------------------
     pub fn ram_limits() -> (u64, u64) {
         (MIN_RAM_MB, system::total_ram_mb().saturating_sub(RESERVED_RAM_MB).max(MIN_RAM_MB))
     }
@@ -455,7 +427,6 @@ impl Manager {
         }
         .await;
         if let Err(e) = done {
-            // Installation ratée : rien ne reste, ni dans la liste ni sur le disque.
             self.0.lock().servers.remove(&id);
             let _ = blocking(move || remove_dir(&dir)).await;
             let _ = self.save().await;
@@ -464,7 +435,6 @@ impl Manager {
         }
         self.0.with(&id, |s| s.whitelist = true)?;
         self.0.say(&id, tr!("Installation terminée. Tu peux démarrer le serveur."));
-        // Premier point de retour : son échec (disque de backup absent) n'empêche pas de jouer.
         if let Err(e) = self.creation_point(&id).await {
             self.0.say(&id, format!("{} {}", e.message, e.hint));
         }
@@ -485,7 +455,6 @@ impl Manager {
         self.save().await
     }
 
-    /// Java, puis les fichiers du serveur. Sert à la création et au changement de version.
     pub(crate) async fn install(&self, id: &str, plan: &Install) -> Result<()> {
         let cfg = self.cfg(id)?;
         for w in &plan.warnings {
@@ -493,7 +462,6 @@ impl Manager {
         }
         let java = self.java(id, plan.java).await?;
         let step = self.0.step(id);
-        // Quatre téléchargements à la fois ; chaque fichier est vérifié avant d'exister sous son vrai nom.
         let one = |a: versions::Artifact| {
             let (step, dir) = (step.clone(), cfg.dir.clone());
             async move {
@@ -531,7 +499,6 @@ impl Manager {
         self.0.java.ensure(major, &|t, r| step(t, r), &tampered).await
     }
 
-    /// Installeur officiel de Forge ou NeoForge. Deux essais : il garde les bibliothèques déjà reçues.
     async fn run_installer(&self, cfg: &ServerConfig, plan: &Install, java: &std::path::Path) -> Result<LaunchSpec> {
         let jar = &plan.artifacts[0].file;
         self.prefetch_server(cfg, jar).await?;
@@ -563,7 +530,6 @@ impl Manager {
         if join_rel(&cfg.dir, &f).is_file() {
             return Ok(LaunchSpec::Argsfile { args_file: f });
         }
-        // Certaines versions de Forge produisent un jar exécutable à la racine.
         let names: Vec<String> = std::fs::read_dir(&cfg.dir)?.flatten().filter_map(|e| e.file_name().into_string().ok()).filter(|n| n.ends_with(".jar") && !n.contains("installer")).collect();
         let pick = names.iter().find(|n| n.starts_with("forge-") && n.ends_with("-shim.jar")).or_else(|| names.iter().find(|n| n.starts_with("forge-") || n.starts_with("neoforge-")));
         match pick {
@@ -572,7 +538,6 @@ impl Manager {
         }
     }
 
-    /// L'installeur télécharge le serveur Mojang avec un délai trop court : il est posé d'avance, vérifié, là où il le cherche.
     async fn prefetch_server(&self, cfg: &ServerConfig, installer: &str) -> Result<()> {
         let zip = cfg.dir.join(installer);
         let text = blocking(move || archive::read_text(&zip, "install_profile.json", 5 << 20)).await.ok().flatten();
@@ -593,7 +558,6 @@ impl Manager {
             let mut v = props::creation_defaults(&c.name);
             v.extend(props::secure_defaults(c.port, c.network));
             props::apply(&c.dir, &v)?;
-            // Personne n'est opérateur par défaut.
             for f in ["ops.json", "whitelist.json"] {
                 write_atomic(&c.dir.join(f), b"[]\n")?;
             }
@@ -602,14 +566,11 @@ impl Manager {
         .await
     }
 
-    // -----------------------------------------------------------------------
-    // Démarrage et arrêt
-    // -----------------------------------------------------------------------
     pub async fn start(&self, id: &str, force: bool) -> Result<Started> {
         let cancelled = Arc::new(AtomicBool::new(false));
         let go = self.0.with(id, |s| {
             if s.alive() || s.launching.is_some() {
-                return Ok(false); // double clic : un seul lancement
+                return Ok(false);
             }
             if s.busy {
                 bail!("Une opération est en cours sur ce serveur."; "Attends qu'elle se termine.");
@@ -660,10 +621,8 @@ impl Manager {
             }
         }
         self.0.status(id, Status::Starting);
-        // Réglages de sécurité imposés à chaque démarrage, même si quelqu'un a modifié le fichier.
         let (dir, mut values) = (cfg.dir.clone(), props::secure_defaults(cfg.port, cfg.network));
         if cfg!(unix) && cfg.network == NetworkMode::Lan {
-            // Pas de règle de pare-feu posée sous Linux : seule la carte du réseau local écoute, avec la whitelist.
             let Some(ip) = system::private_ips().into_iter().next() else { bail!("Aucune adresse IPv4 privée disponible pour le réseau local."; "Vérifie ta connexion Internet.") };
             if !whitelist { bail!("La liste blanche doit être activée pour le réseau local sous Linux."; "") }
             values.retain(|v| v.0 != "server-ip");
@@ -704,7 +663,6 @@ impl Manager {
             Ok(a)
         })
         .await?;
-        // Dernier instant où « Arrêter » évite le lancement : décidé sous le même verrou que l'enregistrement du processus.
         let (proc, events) = {
             let mut d = self.0.lock();
             let Some(s) = d.servers.get_mut(id) else { bail!("Serveur introuvable."; "Il a peut-être été supprimé ; actualise la liste.") };
@@ -750,7 +708,6 @@ impl Manager {
         self.save().await
     }
 
-    /// Suit un processus de son lancement à sa fin.
     async fn follow(self, id: String, proc: Arc<Proc>, mut events: tokio::sync::mpsc::UnboundedReceiver<Event>) {
         let pending = self.0.deployments.list(&id).into_iter().find(|d| d.start_check == Check::Pending);
         let (mut ready, mut plugins) = (false, BTreeSet::new());
@@ -786,7 +743,6 @@ impl Manager {
                         if !s.busy { s.status = Status::Running; s.progress = None; }
                         std::mem::take(&mut s.cfg.pending_whitelist)
                     }).unwrap_or_default();
-                    // Joueurs ajoutés à la whitelist pendant que le serveur était éteint.
                     for p in &late { let _ = proc.send(&format!("whitelist add {p}")); }
                     if !late.is_empty() { self.0.say(&id, tr!("Ajoutés à la whitelist : {0}.", late.join(", "))); }
                     let _ = self.save().await;
@@ -840,7 +796,6 @@ impl Manager {
         self.0.touch();
     }
 
-    /// Pendant que le serveur tourne : nouveaux opérateurs, et ports ouverts en plus par un plugin ou un mod.
     async fn watch(&self, id: &str, proc: &Proc) {
         let (Some(pid), Ok(cfg)) = (proc.pid, self.cfg(id)) else { return };
         let _ = self.check_ops(id).await;
@@ -870,7 +825,6 @@ impl Manager {
 
     pub async fn restart(&self, id: &str) -> Result<Started> {
         self.stop(id).await?;
-        // Le port n'est libéré par le système qu'un court instant après la fin de Java.
         let port = self.cfg(id)?.port;
         for _ in 0..20 {
             if system::port_free(port) { break; }
@@ -900,7 +854,6 @@ impl Manager {
         let (proc, net) = self.0.with(id, |s| (s.proc.clone(), s.cfg.network))?;
         let Some(proc) = proc else { bail!("Le serveur est éteint."; "Démarre le serveur pour envoyer des commandes.") };
         let first = text.trim().trim_start_matches('/').split_whitespace().next().unwrap_or("").to_lowercase();
-        // Derrière playit et le P2P, tous les joueurs ont la même adresse : un ban-ip bannirait tout le monde.
         if matches!(net, NetworkMode::Playit | NetworkMode::P2p) && matches!(first.as_str(), "ban-ip" | "minecraft:ban-ip") {
             bail!("ban-ip est bloqué en mode playit/P2P : tous les joueurs passent par la même adresse IP, tu bannirais tout le monde."; "Utilise « ban Pseudo » (bannissement du compte), qui fonctionne normalement.");
         }
@@ -909,16 +862,12 @@ impl Manager {
         Ok(())
     }
 
-    // -----------------------------------------------------------------------
-    // Intégrité
-    // -----------------------------------------------------------------------
     pub(crate) async fn refresh_launch(&self, id: &str) -> Result<()> {
         let c = self.cfg(id)?;
         let (sha, deps) = blocking(move || Ok((c.launch.as_ref().and_then(|l| guard::hash_launch(&c.dir, l)), guard::launch_deps(&c.dir, c.launch.as_ref())?))).await?;
         self.0.with(id, |s| (s.cfg.launch_sha256, s.cfg.launch_deps, s.cfg.libs_sha256) = (sha, Some(deps), None))
     }
 
-    /// L'état actuel devient la référence complète : après une installation ou une restauration complète seulement.
     pub(crate) async fn refresh_references(&self, id: &str) -> Result<()> {
         self.refresh_launch(id).await?;
         let dir = self.cfg(id)?.dir;
@@ -941,9 +890,6 @@ impl Manager {
         .await
     }
 
-    /// Références mises à jour après un changement fait par l'application, SANS valider ce qui avait déjà été modifié
-    /// en dehors d'elle. `content` = false : l'opération n'écrit que des configurations, un .jar qui change à ce
-    /// moment-là ne vient donc pas de l'application.
     pub(crate) async fn adopt(&self, id: &str, before: FileState, content: bool) -> Result<()> {
         let after = self.file_state(id, content).await?;
         self.0.with(id, |s| {
@@ -965,8 +911,6 @@ impl Manager {
         self.save().await
     }
 
-    /// Avant chaque démarrage : un fichier du serveur, un mod ou un plugin modifié ou ajouté en dehors de l'application
-    /// bloque le lancement. Toutes les anomalies sont signalées, la première donne le message.
     async fn integrity(&self, id: &str, launch: &LaunchSpec) -> Result<()> {
         let (c, l) = (self.cfg(id)?, launch.clone());
         let (sha, deps, snap) = blocking(move || Ok((guard::hash_launch(&c.dir, &l).unwrap_or("absent".into()), guard::launch_deps(&c.dir, Some(&l))?, guard::content_snapshot(&c.dir)?))).await?;
@@ -974,7 +918,6 @@ impl Manager {
         self.0.with(id, |s| {
             let c = &mut s.cfg;
             let (mut main, mut libs) = (Hashes::new(), Hashes::new());
-            // Serveur créé avant ce contrôle : l'état actuel sert de référence.
             if *c.launch_sha256.get_or_insert_with(|| sha.clone()) != sha { main.insert(launch.file().into(), sha.clone()); }
             migrate_libs(c, &deps);
             let known = c.launch_deps.get_or_insert_default();
@@ -990,7 +933,6 @@ impl Manager {
                     err!("Démarrage bloqué : des bibliothèques du serveur ont été modifiées depuis leur installation."; "Réinstalle la version (onglet Gestion › Version) ou restaure un backup.")));
             }
             let r = c.content_snapshot.get_or_insert_with(|| snap.clone());
-            // Contenu déjà accepté sous un autre nom : Bukkit a installé un fichier de plugins/update.
             let accepted: BTreeSet<String> = r.values().cloned().collect();
             for (k, v) in &snap { if accepted.contains(v) { r.insert(k.clone(), v.clone()); } }
             let d = guard::diff(r, &snap);
@@ -1002,7 +944,6 @@ impl Manager {
                 problems.push((AlertKind::ContentChanged, tr!("Des mods ou plugins ont été ajoutés en dehors de l'application (sans vérification)."), d.added,
                     err!("Démarrage bloqué : des mods ou plugins ont été ajoutés sans vérification."; "Si tu les as ajoutés toi-même, accepte la modification dans l'alerte de l'onglet Aperçu, puis redémarre.")));
             }
-            // Fichiers retirés à la main : simple mise à jour de la référence.
             if problems.is_empty() { r.retain(|k, _| snap.contains_key(k)); }
         })?;
         let first = problems.first().map(|p| p.3.clone());
@@ -1049,7 +990,6 @@ impl Manager {
         Ok(())
     }
 
-    /// Opérateur nommé depuis l'application : ce n'est pas une anomalie.
     pub(crate) fn track_op(&self, id: &str, command: &str) {
         let mut w = command.trim().trim_start_matches('/').split_whitespace();
         let (Some(c), Some(name)) = (w.next().map(str::to_lowercase), w.next().map(str::to_lowercase)) else { return };
@@ -1061,7 +1001,6 @@ impl Manager {
         });
     }
 
-    /// `trust` : « c'est moi ». N'accepte que les fichiers de l'alerte, et seulement s'ils n'ont pas encore changé depuis.
     pub async fn resolve_alert(&self, id: &str, alert: &str, trust: bool) -> Result<()> {
         let cfg = self.cfg(id)?;
         let Some(a) = cfg.security_alerts.iter().find(|a| a.id == alert).cloned() else { return Ok(()) };
@@ -1087,7 +1026,6 @@ impl Manager {
                 for b in &bad { let _ = p.send(&format!("deop {b}")); }
                 tokio::time::sleep(Duration::from_millis(1200)).await;
             }
-            // Dans tous les cas, retrait direct : cas d'un fichier modifié à la main ou par un mod.
             let (f, names) = (cfg.dir.join("ops.json"), bad.clone());
             blocking(move || remove_names(&f, &names)).await?;
             self.0.with(id, |s| s.cfg.known_ops.get_or_insert_default().retain(|o| !bad.contains(o)))?;
@@ -1098,15 +1036,12 @@ impl Manager {
     }
 }
 
-/// Retire des joueurs d'un fichier officiel (ops.json, whitelist.json, banned-players.json).
 pub(crate) fn remove_names(file: &std::path::Path, names: &[String]) -> Result<()> {
     let l: Vec<Value> = fs_safe::read_json(file)?.unwrap_or_default();
     let kept: Vec<Value> = l.into_iter().filter(|e| !e["name"].as_str().is_some_and(|n| names.iter().any(|x| x.eq_ignore_ascii_case(n)))).collect();
     fs_safe::write_json(file, &kept)
 }
 
-/// 1.2.6 et avant : l'empreinte globale des bibliothèques devient une empreinte par fichier. Déjà modifiées, elles
-/// restent sans référence, donc signalées.
 fn migrate_libs(c: &mut ServerConfig, deps: &Hashes) {
     if c.launch_deps.is_none() {
         let intact = c.libs_sha256.is_none() || c.libs_sha256 == guard::legacy_libs(deps);
@@ -1119,7 +1054,6 @@ fn view(s: &Server) -> View {
     let lan = s.cfg.network == NetworkMode::Lan;
     let mut cfg = s.cfg.clone();
     let webhook = cfg.discord.as_ref().map(|d| discord::mask(&d.url));
-    // Le jeton du webhook ne sort jamais du gestionnaire.
     if let Some(d) = &mut cfg.discord { d.url.clear(); }
     View {
         status: s.status, alive: s.alive(), busy: s.busy || s.launching.is_some(), whitelist: s.whitelist, players: s.proc.as_ref().map(|p| p.players()).unwrap_or_default(), orphan: s.orphan.is_some(),
@@ -1134,7 +1068,6 @@ pub(crate) fn unhex(s: &str) -> Option<Vec<u8>> {
     b.chunks(2).map(|p| Some((n(p[0])? << 4) | n(p[1])?)).collect()
 }
 
-/// Paper : « [X] Enabling X v1 » ; Youer (journal traduit) : « [X]: Activation de X v1 ».
 fn enabled_plugin(l: &str) -> Option<String> {
     static RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"\[([A-Za-z0-9_.-]{2,40})\]:? (?:Enabling|Activation de) ([A-Za-z0-9_.-]{2,40}) v").unwrap());
     RE.captures(l).filter(|c| c[1] == c[2]).map(|c| c[1].to_owned())

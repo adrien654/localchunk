@@ -1,4 +1,3 @@
-//! Messages d'accueil échangés une seule fois, sur le premier flux d'une connexion : taille (2 octets) puis JSON.
 use iroh::endpoint::{RecvStream, SendStream};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::time::Duration;
@@ -7,7 +6,6 @@ pub const ALPN: &[u8] = b"localchunk/2";
 pub const VERSION: u32 = 2;
 const MAX_FRAME: usize = 2048;
 
-/// Raisons de fermeture, lues par l'autre côté.
 pub mod close {
     pub const LEAVE: u32 = 0;
     pub const DENIED: u32 = 1;
@@ -48,7 +46,6 @@ pub async fn send(tx: &mut SendStream, msg: &impl Serialize) -> std::io::Result<
     tx.write_all(&out).await.map_err(std::io::Error::other)
 }
 
-/// Rien n'est réservé en mémoire avant d'avoir vérifié la taille annoncée.
 pub async fn recv<T: DeserializeOwned>(rx: &mut RecvStream, limit: Duration) -> std::io::Result<T> {
     let read = async {
         let mut len = [0u8; 2];

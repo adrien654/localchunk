@@ -1,5 +1,3 @@
-//! Hôte et invité réels, reliés par un annuaire local : rien ne sort du PC. Le « serveur Minecraft » est un
-//! faux serveur qui compte ce qui lui parvient et répond au test de statut.
 use iroh::endpoint::Connection;
 use lc_coeur::code::{Code, Invite, Keys, Role, hex, proof};
 use lc_coeur::guest::{Guest, Minecraft, Phase};
@@ -16,8 +14,6 @@ use zeroize::Zeroizing;
 
 const STATUS: &[u8] = br#"{"version":{"name":"1.21.4"},"players":{"online":3,"max":20}}"#;
 
-/// Annuaire local (mêmes requêtes que le vrai : PUT et GET /pkarr/<clé>, 404 si absent). Il ne vérifie RIEN :
-/// c'est à LocalChunk de refuser une fiche falsifiée.
 #[derive(Clone)]
 struct Directory {
     url: String,
@@ -64,7 +60,6 @@ struct Mc {
     conns: Arc<AtomicUsize>,
 }
 
-/// Répond au statut ; sinon renvoie ce qu'il reçoit après le premier paquet.
 async fn minecraft() -> Mc {
     let l = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let (port, conns) = (l.local_addr().unwrap().port(), Arc::new(AtomicUsize::new(0)));
@@ -141,7 +136,6 @@ async fn until(what: &str, secs: u64, mut ok: impl FnMut() -> bool) {
     }
 }
 
-/// Partie complète à travers le pont : octets renvoyés à l'identique.
 async fn play(port: u16, size: usize) -> bool {
     let mut s = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
     s.write_all(&login()).await.unwrap();
@@ -193,14 +187,12 @@ async fn mauvais_code_refuse_sans_toucher_minecraft() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn lien_vers_un_autre_hote_refuse() {
-    // Deux hôtes, même code : le lien mène au bon, jamais à l'autre. L'hôte légitime est prévenu.
     let w = World::new().await;
     let real = w.host().await;
     let fake = Host::start(w.net.clone(), HostOptions { seed: [7; 32], ..w.options() }).await.unwrap();
     assert!(fake.warnings().contains(&Warning::Impostor));
     let g = w.guest();
     assert_eq!(g.join(w.link(&real), None, 0).await.unwrap().host, real.key());
-    // Hôte qui connaît l'adresse mais pas le code.
     let blind = Host::start(w.net.clone(), HostOptions { seed: [8; 32], code: Code::generate(), ..w.options() }).await.unwrap();
     assert!(g.join(w.link(&blind), None, 0).await.is_err());
 }
@@ -211,7 +203,6 @@ async fn annuaire_malveillant() {
     let h = w.host().await;
     let id = iroh::SecretKey::from_bytes(&w.code.derive().rendezvous).public().to_z32();
     let good = w.dir.cards.lock().unwrap()[&id].clone();
-    // Fiche d'un autre code, fiche modifiée d'un octet, fiche vide ou absurde : jamais suivies.
     let other = Host::start(w.net.clone(), HostOptions { seed: [9; 32], code: Code::generate(), ..w.options() }).await.unwrap();
     let foreign = w.dir.cards.lock().unwrap().iter().find(|(k, _)| **k != id && **k != h_id(&h) && **k != h_id(&other)).unwrap().1.clone();
     let mut flipped = good.clone();
@@ -244,7 +235,6 @@ async fn banni_expulse_et_accueil_ferme() {
     assert!(h.peers().is_empty(), "un expulsé ne revient pas tout seul");
     g.probe().await;
     until("retour demandé par le joueur", 5, || !h.peers().is_empty()).await;
-    // Accueil fermé : l'appareil connu passe, l'inconnu non.
     h.set_accepting(false);
     g.join(w.link(&h), None, 0).await.unwrap();
     assert!(w.guest().join(w.link(&h), None, 0).await.is_err());
@@ -270,12 +260,9 @@ async fn hote_redemarre_reconnexion_automatique() {
     h.stop().await;
     until("arrêt vu", 3, || matches!(rx.borrow().minecraft, Minecraft::HostLost(_))).await;
     println!("arrêt de l'hôte vu par le joueur en {} ms", t.elapsed().as_millis());
-    // Code seul, hôte arrêté : réponse immédiate, pas d'attente.
     let t = Instant::now();
     assert_eq!(w.guest().join(w.by_code(), None, 0).await.err().unwrap().message, "Aucun serveur trouvé avec ce code.");
-    // Bien moins que les délais du réseau, même sur un PC surchargé.
     assert!(t.elapsed() < Duration::from_secs(8), "{:?}", t.elapsed());
-    // Lien vers un hôte éteint : réponse rapide aussi.
     let t = Instant::now();
     assert!(w.guest().join(link, None, 0).await.is_err());
     assert!(t.elapsed() < Duration::from_secs(12), "{:?}", t.elapsed());
@@ -309,7 +296,6 @@ async fn preparation_accelere_et_reste_silencieuse() {
 async fn annulation_immediate() {
     let w = World::new().await;
     let g = w.guest();
-    // Hôte annoncé à une adresse qui ne répond jamais.
     let mute = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let key = iroh::SecretKey::generate();
     let card = iroh::address_lookup::EndpointInfo::new(key.public()).with_ip_addrs(vec![mute.local_addr().unwrap()]).to_pkarr_signed_packet(&key, 30).unwrap();
@@ -331,16 +317,12 @@ async fn identite_differente_pour_chaque_hote() {
     ga.join(a.by_code(), None, 0).await.unwrap();
     gb.join(b.by_code(), None, 0).await.unwrap();
     assert_ne!(ha.peers()[0].key, hb.peers()[0].key);
-    // Stable pour un même hôte : il peut bannir.
     let first = ha.peers()[0].key;
     ga.leave().await;
     Guest::new(a.net.clone(), seed).join(a.by_code(), None, 0).await.unwrap();
     assert_eq!(ha.known(), vec![first]);
 }
 
-// ---------------------------------------------------------------------------
-// Attaquant qui parle le protocole à la main.
-// ---------------------------------------------------------------------------
 struct Raw {
     ep: iroh::Endpoint,
     keys: Keys,
@@ -378,7 +360,6 @@ async fn messages_pieges_et_preuve_rejouee() {
         let c = a.connect(&w, &h).await.unwrap();
         assert!(!matches!(a.say(&c, junk).await, Some(Reply::Welcome { .. })));
     }
-    // Preuve valable volée sur une session, rejouée sur une autre par le même appareil.
     let c1 = a.connect(&w, &h).await.unwrap();
     let old = proof(&a.keys.auth, Role::Guest, &channel(&c1).unwrap(), &h.key(), a.ep.id().as_bytes());
     let c2 = a.connect(&w, &h).await.unwrap();
@@ -386,7 +367,6 @@ async fn messages_pieges_et_preuve_rejouee() {
     assert!(matches!(a.say(&c2, &hello).await, Some(Reply::Deny { .. })));
     assert!(matches!(a.auth(&c1, &h, 99).await, Some(Reply::Deny { reason: wire::Deny::Version })));
     assert_eq!(w.mc.conns.load(SeqCst), 0);
-    // L'hôte marche toujours.
     w.guest().join(w.by_code(), None, 0).await.unwrap();
 }
 
@@ -396,7 +376,6 @@ async fn invite_authentifie_mais_malveillant() {
     let h = w.host().await;
     let a = Raw::new(&w, &w.code).await;
     let c = a.connect(&w, &h).await.unwrap();
-    // Flux ouvert AVANT de donner le code : un seul est permis, l'hôte n'en traite pas d'autre.
     assert!(matches!(a.auth(&c, &h, wire::VERSION).await, Some(Reply::Welcome { .. })));
     for bad in [&b"GET / HTTP/1.1\r\n\r\n"[..], b"SSH-2.0-x\r\n", &[11, 0, 1, 0xff, 0xff, 0xff, 0xff, 0x0f, 0, 0, 1, 1]] {
         let (mut tx, mut rx) = c.open_bi().await.unwrap();
@@ -404,7 +383,6 @@ async fn invite_authentifie_mais_malveillant() {
         assert_eq!(rx.read(&mut [0; 16]).await.ok().flatten(), None);
     }
     assert_eq!(w.mc.conns.load(SeqCst), 0, "rien d'autre que Minecraft n'atteint le serveur");
-    // Huit parties ouvertes au plus à la fois.
     let mut open = vec![];
     for _ in 0..8 {
         let (mut tx, rx) = c.open_bi().await.unwrap();
@@ -422,7 +400,6 @@ async fn foule_muette_ne_bloque_personne() {
     let friend = w.guest();
     friend.join(w.by_code(), None, 0).await.unwrap();
     friend.leave().await;
-    // 60 identités qui se connectent sans jamais donner de code (32 places d'attente pour les inconnus).
     let mut crowd = vec![];
     for _ in 0..60 {
         let r = Raw::new(&w, &w.code).await;

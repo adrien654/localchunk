@@ -1,8 +1,3 @@
-//! Invité P2P : se connecte à UN hôte, ouvre 127.0.0.1:<port> pour Minecraft, et relie chaque connexion
-//! Minecraft à l'hôte par un flux chiffré.
-//!
-//! Réactivité : `prepare` fait d'avance tout ce qui est lent (étirement du code, annuaire, prise réseau) dès
-//! que le code est complet, sans rien envoyer à l'hôte. « Rejoindre » n'a plus que la connexion à faire.
 use crate::UserError;
 use crate::code::{Invite, Keys, Role, clean_name, guest_seed, hex, proof, proof_ok};
 use crate::gate::{Check, varint};
@@ -22,14 +17,12 @@ use tokio::task::JoinHandle;
 use zeroize::Zeroizing;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
-/// Hôte probablement éteint, ou simple nouvel essai : on n'insiste pas sur une adresse muette.
 const SHORT_TIMEOUT: Duration = Duration::from_secs(4);
 const HELLO_TIMEOUT: Duration = Duration::from_secs(15);
 const PREPARED_FOR: Duration = Duration::from_secs(60);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(12);
 const MAX_LOCAL: usize = 8;
 const MAX_STATUS: usize = 1 << 20;
-/// Reconnexion automatique : vite d'abord, puis toutes les 5 s, et toutes les 30 s après quelques minutes.
 fn retry_delay(tries: u32) -> Duration {
     Duration::from_millis(match tries {
         0 => 300,
@@ -49,14 +42,12 @@ pub enum Phase {
     Connected,
 }
 
-/// Dernier test du serveur Minecraft de l'hôte, à travers le tunnel.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum Minecraft {
     #[default]
     Testing,
     Up { version: Option<String>, online: Option<u64>, max: Option<u64> },
     Down(&'static str),
-    /// L'hôte lui-même ne répond plus (et pas seulement son serveur Minecraft).
     HostLost(&'static str),
 }
 
@@ -68,7 +59,6 @@ pub struct View {
     pub port: Option<u16>,
     pub connections: usize,
     pub minecraft: Minecraft,
-    /// Le trafic passe par un relais (toujours chiffré de bout en bout) au lieu d'aller en direct.
     pub relayed: bool,
 }
 
@@ -98,7 +88,6 @@ struct Shared {
     view: watch::Sender<View>,
     prepared: Mutex<Option<Arc<Prepared>>>,
     session: Mutex<Option<Session>>,
-    /// Demande de reconnexion immédiate (Minecraft se connecte, ou bouton « Tester »).
     wake: Notify,
 }
 
@@ -139,7 +128,6 @@ impl Guest {
         self.0.view.subscribe()
     }
 
-    /// Prépare la connexion en arrière-plan. L'hôte n'est pas contacté tant que « Rejoindre » n'est pas cliqué.
     pub async fn prepare(&self, invite: Invite) {
         let p = self.0.prepared_for(invite);
         let _ = p.cell.get_or_init(|| self.0.make_ready(&p.invite)).await;
@@ -149,7 +137,6 @@ impl Guest {
         self.leave().await;
         let s = &self.0;
         s.set(|v| *v = View { phase: Phase::Searching, ..View::default() });
-        // Annulée ou en échec : l'écran revient à l'accueil, quoi qu'il arrive.
         let mut undo = Undo(Some(s.clone()));
         let p = s.prepared_for(invite.clone());
         let warm = p.cell.initialized();
@@ -160,7 +147,6 @@ impl Guest {
             Err(e) => Err(e.clone()),
         };
         let mut ready = first.ok();
-        // Préparation un peu ancienne : l'hôte a pu changer de réseau entre-temps, un essai à neuf.
         if warm && matches!(attempt, Err(ref e) if [NOT_FOUND, UNREACHABLE, SILENT].contains(e)) {
             let fresh = s.make_ready(&invite).await?;
             attempt = open(&fresh, name.as_deref()).await;
@@ -202,14 +188,12 @@ impl Guest {
         Ok(Joined { host, server_name })
     }
 
-    /// Coupe tout de suite et prévient l'hôte.
     pub async fn leave(&self) {
         if let Some(ep) = self.cut() {
             let _ = tokio::time::timeout(Duration::from_secs(2), ep.close()).await;
         }
     }
 
-    /// Pareil, sans rien attendre : l'adieu à l'hôte part en arrière-plan.
     pub fn leave_now(&self) {
         if let Some(ep) = self.cut() {
             tokio::spawn(async move { ep.close().await });
@@ -229,7 +213,6 @@ impl Guest {
         Some(old.ep)
     }
 
-    /// Vérifie de bout en bout (pont local, tunnel, serveur) avec la requête « statut » officielle de Minecraft.
     pub async fn probe(&self) {
         let Some(port) = self.0.view.borrow().port else { return };
         self.0.set(|v| v.minecraft = Minecraft::Testing);
@@ -291,7 +274,6 @@ impl Shared {
         let found = self.net.find(&keys).await;
         let mut patience = CONNECT_TIMEOUT;
         let addr = match (&invite.host, found) {
-            // Identité connue (lien, serveur enregistré) : elle seule compte, la fiche du code ne donne que l'adresse.
             (Some(h), Ok(Found::At(a))) if a.id.as_bytes() == h => a,
             (Some(h), f) => {
                 if f == Ok(Found::Offline) {
@@ -308,7 +290,6 @@ impl Shared {
     }
 }
 
-/// Connexion chiffrée vers l'identité attendue, puis preuve mutuelle du code.
 async fn open(r: &Ready, name: Option<&str>) -> Result<(Connection, Option<String>), UserError> {
     let conn = match tokio::time::timeout(r.patience, r.ep.connect(r.addr.clone(), ALPN)).await {
         Ok(Ok(c)) => c,
@@ -325,7 +306,6 @@ async fn open(r: &Ready, name: Option<&str>) -> Result<(Connection, Option<Strin
     let _ = tx.finish();
     let e = match wire::recv::<Reply>(&mut rx, HELLO_TIMEOUT).await.map_err(refused)? {
         Reply::Welcome { proof: p, name } if proof_ok(&proof(&r.keys.auth, Role::Host, &ch, &host, &me), &p) => return Ok((conn, clean_name(&name))),
-        // L'hôte aussi doit prouver qu'il connaît le code.
         Reply::Welcome { .. } => FAKE_HOST,
         Reply::Deny { reason: Deny::Code } => BAD_CODE,
         Reply::Deny { reason: Deny::Version } => BAD_VERSION,
@@ -341,7 +321,6 @@ fn closed_code(conn: &Connection) -> Option<u64> {
     }
 }
 
-/// Surveille la connexion et la rétablit toute seule. Expulsé ou refusé : attend une demande du joueur.
 async fn supervise(s: Arc<Shared>, mut ready: Ready, name: Option<String>, link: watch::Sender<Option<Connection>>) {
     loop {
         let Some(conn) = link.borrow().clone() else { return };
@@ -369,11 +348,8 @@ async fn supervise(s: Arc<Shared>, mut ready: Ready, name: Option<String>, link:
                 tokio::select! { () = tokio::time::sleep(retry_delay(tries)) => {} () = s.wake.notified() => {} }
             }
             tries = tries.saturating_add(1);
-            // Toujours la MÊME identité d'hôte : seule son adresse est redemandée à l'annuaire.
             match s.net.find(&ready.keys).await {
                 Ok(Found::At(a)) if a.id == ready.addr.id => ready.addr = a,
-                // Toujours éteint : on redemandera, sans frapper à une adresse morte. Une fois sur quatre, on
-                // vérifie quand même, au cas où la fiche aurait été retirée par quelqu'un d'autre.
                 Ok(Found::Offline) if tries % 4 != 0 => continue,
                 _ => ready.addr = s.net.locate(ready.addr.id.as_bytes()).await.unwrap_or(ready.addr),
             }
@@ -392,14 +368,12 @@ async fn supervise(s: Arc<Shared>, mut ready: Ready, name: Option<String>, link:
     }
 }
 
-/// Ouvre le port sur 127.0.0.1 ET ::1 (« localhost » peut donner l'un ou l'autre). Jamais sur le réseau.
 async fn listen(preferred: u16) -> Option<(Vec<TcpListener>, u16)> {
     for p in std::iter::once(preferred).chain(25566..=25575).chain([0, 0, 0]) {
         let Ok(v4) = TcpListener::bind((Ipv4Addr::LOCALHOST, p)).await else { continue };
         let port = v4.local_addr().ok()?.port();
         match TcpListener::bind((Ipv6Addr::LOCALHOST, port)).await {
             Ok(v6) => return Some((vec![v4, v6], port)),
-            // Port pris en IPv6 par un autre programme : Minecraft pourrait se connecter à lui, on change de port.
             Err(e) if e.kind() == std::io::ErrorKind::AddrInUse || e.kind() == std::io::ErrorKind::PermissionDenied => {}
             Err(_) => return Some((vec![v4], port)),
         }
@@ -408,7 +382,6 @@ async fn listen(preferred: u16) -> Option<(Vec<TcpListener>, u16)> {
 }
 
 async fn accept(s: Arc<Shared>, l: TcpListener, link: watch::Receiver<Option<Connection>>, slots: Arc<Semaphore>) {
-    // Les ponts vivent dans cet ensemble : quitter le serveur les coupe tous.
     let mut bridges = tokio::task::JoinSet::new();
     loop {
         tokio::select! {
@@ -455,7 +428,6 @@ async fn bridge(s: &Shared, mut sock: TcpStream, mut link: watch::Receiver<Optio
 }
 
 fn packet(id: u8, body: &[u8]) -> Vec<u8> {
-    // Paquets de test courts : la longueur tient toujours sur un octet.
     let mut p = vec![(body.len() + 1) as u8, id];
     p.extend(body);
     p
@@ -487,7 +459,6 @@ async fn status(port: u16) -> Result<Minecraft, &'static str> {
     }
 }
 
-/// Paquet « statut » : longueur, identifiant, longueur du texte, JSON. None = pas encore complet.
 fn parse_status(b: &[u8]) -> Result<Option<&[u8]>, &'static str> {
     const ODD: &str = "Réponse inattendue du serveur.";
     let get = |at| match varint(b, at) {
@@ -520,9 +491,9 @@ mod tests {
     fn statut_minecraft_malveillant() {
         assert_eq!(parse_status(&[]), Ok(None));
         assert_eq!(parse_status(&[4, 0, 2, b'{', b'}']), Ok(Some(&b"{}"[..])));
-        assert!(parse_status(&[3, 0, 200, 1]).is_err()); // texte plus long que le paquet
+        assert!(parse_status(&[3, 0, 200, 1]).is_err());
         assert!(parse_status(&[0xff; 6]).is_err());
-        assert!(parse_status(&[0xff, 0xff, 0xff, 0x7f]).is_err()); // 256 Mo annoncés
+        assert!(parse_status(&[0xff, 0xff, 0xff, 0x7f]).is_err());
         let mut b = [0u8; 24];
         for i in 0..100_000 {
             getrandom::fill(&mut b).unwrap();
@@ -534,7 +505,6 @@ mod tests {
     async fn port_local_jamais_expose() {
         let (l, port) = listen(0).await.unwrap();
         assert!(l.iter().all(|x| x.local_addr().unwrap().ip().is_loopback()));
-        // Port demandé déjà pris : un autre est choisi.
         let (_l2, other) = listen(port).await.unwrap();
         assert_ne!(port, other);
     }

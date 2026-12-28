@@ -1,4 +1,3 @@
-//! Création d'un serveur en quatre étapes.
 use crate::app::*;
 use crate::tabs::max_ram_gb;
 use gpui::{Div, SharedString, Window, div, prelude::*, px, rgb};
@@ -16,7 +15,6 @@ pub struct Wizard {
     versions: Option<Vec<VersionOption>>,
     mc: usize,
     loaders: Option<Vec<VersionOption>>,
-    /// 0 : automatique.
     loader: usize,
     name: Input,
     ram: u64,
@@ -24,7 +22,6 @@ pub struct Wizard {
     plan: Option<Install>,
     eula: bool,
     error: Option<Error>,
-    /// Une réponse en retard (type ou version changés entre-temps) est ignorée.
     turn: u64,
 }
 

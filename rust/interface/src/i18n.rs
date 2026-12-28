@@ -1,4 +1,3 @@
-//! Textes traduits, au format de l'interface.
 use gpui::SharedString;
 pub use lc_coeur::i18n::{LANGS, current, rtl, set};
 
@@ -15,7 +14,6 @@ fn local(secs: i64) -> Option<chrono::DateTime<chrono::Local>> {
     chrono::Local.timestamp_opt(secs, 0).single()
 }
 
-/// Date courte dans l'ordre habituel de la langue.
 fn short(d: &chrono::DateTime<chrono::Local>) -> String {
     use chrono::Datelike;
     let (y, m, j) = (d.year(), d.month(), d.day());
@@ -33,7 +31,6 @@ pub fn date(secs: u64) -> String {
     i64::try_from(secs).ok().and_then(local).map(|d| short(&d)).unwrap_or_default()
 }
 
-/// « 2026-12-25T21:04:05Z » → date et heure locales.
 pub fn date_time(iso: &str) -> String {
     let d = chrono::DateTime::parse_from_rfc3339(iso).ok().and_then(|d| local(d.timestamp()));
     d.map(|d| format!("{} {}", short(&d), d.format("%H:%M"))).unwrap_or_default()

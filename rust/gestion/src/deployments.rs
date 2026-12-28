@@ -1,4 +1,3 @@
-//! Historique des changements faits par l'application : chacun peut être annulé.
 use crate::backups::Scope;
 use crate::fs_safe::{random_hex, read_json, write_json};
 use crate::model::now_iso;
@@ -31,7 +30,6 @@ pub enum Outcome {
     RolledBack,
 }
 
-/// Résultat du premier démarrage après le changement.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Check {
     #[serde(rename = "pending")]
@@ -54,7 +52,6 @@ pub struct Record {
     pub kind: Kind,
     pub summary: String,
     pub changes: Vec<String>,
-    /// Backup fait juste avant (aucun pour une création).
     pub before: Option<String>,
     pub after: Option<String>,
     pub scope: Scope,
@@ -101,7 +98,6 @@ impl Log {
         let _g = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         r.id = random_hex(6);
         r.at = now_iso();
-        // Historique illisible : une erreur, jamais un écrasement.
         let mut l: Vec<Record> = read_json(&self.file(server))?.unwrap_or_default();
         l.insert(0, r.clone());
         l.truncate(500);

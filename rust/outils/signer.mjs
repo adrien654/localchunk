@@ -1,6 +1,3 @@
-// Réunit les 8 paquets, écrit localchunk-update.json (SHA-512, tailles), le signe et calcule les empreintes du site.
-// Usage : node outils/signer.mjs --notes "texte court" [--sans-signer]      Résultat : paquets/publier/
-// Clé Ed25519 : variable LOCALCHUNK_SIGNING_KEY. Jamais dans ce dossier.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -37,7 +34,6 @@ fs.writeFileSync(path.join(root, 'paquets', `checksums-${v}.txt`), sums.join('\n
 if (!process.argv.includes('--sans-signer')) {
   const text = JSON.stringify(manifest, null, 2);
   const sig = crypto.sign(null, Buffer.from(text), crypto.createPrivateKey(fs.readFileSync(process.env.LOCALCHUNK_SIGNING_KEY))).toString('base64');
-  // La signature doit être acceptée par la clé publique intégrée aux applications.
   const pub = /const KEY: &str = "([^"]+)"/.exec(fs.readFileSync(path.join(root, 'coeur/src/update.rs'), 'utf8'))[1];
   const key = crypto.createPublicKey({ key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), Buffer.from(pub, 'base64')]), format: 'der', type: 'spki' });
   if (!crypto.verify(null, Buffer.from(text), key, Buffer.from(sig, 'base64'))) throw new Error('La clé privée ne correspond pas à la clé publique des applications');

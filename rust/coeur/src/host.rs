@@ -1,5 +1,3 @@
-//! Hôte P2P d'UN serveur Minecraft. Chaque connexion prouve le code, puis ses flux sont reliés à
-//! 127.0.0.1:<port>, et à rien d'autre.
 use crate::code::{Code, Keys, Role, clean_name, hex, proof, proof_ok};
 use crate::gate::{Bucket, Check, check_handshake};
 use crate::net::{Found, Net, channel};
@@ -19,23 +17,17 @@ pub type Key = [u8; 32];
 
 const MINUTE: Duration = Duration::from_secs(60);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
-/// Un inconnu envoie son code dès la connexion : inutile de lui garder une place longtemps.
 const HELLO_KNOWN: Duration = Duration::from_secs(15);
 const HELLO_STRANGER: Duration = Duration::from_secs(6);
-/// Poignées de main en cours, au total et par adresse : une seule adresse ne peut pas prendre toutes les places.
 const MAX_HANDSHAKES: usize = 64;
 const MAX_HANDSHAKES_PER_SOURCE: usize = 4;
-/// Connexions chiffrées pas encore authentifiées, comptées à part pour les appareils connus et les inconnus.
 const MAX_PENDING: usize = 32;
 const MAX_CONNS: usize = 64;
 const MAX_CONNS_PER_PEER: usize = 2;
 const MAX_STREAMS_PER_PEER: u32 = 8;
 const MAX_OPENS_PER_MIN: usize = 60;
 const MAX_FAILS_PER_MIN: usize = 20;
-/// Mauvais codes, toutes identités confondues. Assez haut pour qu'un petit envoi ne bloque pas les nouveaux
-/// amis ; à ce rythme, deviner un code de 40 bits prendrait des milliers d'années.
 const MAX_FAILS_TOTAL_PER_MIN: usize = 600;
-/// Envoi d'un invité vers le serveur : un joueur normal envoie quelques Ko/s.
 const GUEST_RATE: u32 = 2 << 20;
 const GUEST_BURST: u32 = 8 << 20;
 pub const MAX_KNOWN: usize = 500;
@@ -44,22 +36,17 @@ const ANNOUNCE_EVERY: Duration = Duration::from_secs(4 * 60);
 pub struct HostOptions {
     pub seed: Key,
     pub code: Code,
-    /// Port Minecraft local (le serveur écoute sur 127.0.0.1).
     pub mc_port: u16,
     pub server_name: String,
     pub banned: HashSet<Key>,
-    /// Appareils déjà venus avec le bon code.
     pub known: Vec<Key>,
     pub accepting: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Warning {
-    /// Beaucoup de mauvais codes : inconnus refusés une minute.
     WrongCodes,
-    /// L'annuaire mène ce code vers un AUTRE hôte : quelqu'un qui connaît le code se fait passer pour toi.
     Impostor,
-    /// Annuaire injoignable : les nouveaux invités ne trouveront pas le serveur.
     Directory,
 }
 
@@ -93,7 +80,6 @@ struct State {
     known: VecDeque<Key>,
     sources: HashMap<Source, usize>,
     handshakes: usize,
-    /// Connexions d'inconnus en attente du code, de la plus ancienne à la plus récente.
     strangers: VecDeque<Connection>,
     pending: HashMap<Key, usize>,
     pending_known: usize,
@@ -133,11 +119,9 @@ impl State {
         self.closed || self.banned.contains(k) || failed || (!known && (!self.accepting || self.paused_until.is_some_and(|t| now < t)))
     }
 
-    /// `guess` : vrai essai de code. Une connexion muette ne compte pas dans le plafond général.
     fn failed(&mut self, k: Key, guess: bool, now: Instant) {
         if self.fails.len() >= 2000 {
             self.fails.retain(|_, q| recent(q, now) > 0);
-            // Clés jetables en masse : on oublie tout plutôt que de grossir sans fin, le plafond général reste.
             if self.fails.len() >= 2000 {
                 self.fails.clear();
             }
@@ -163,7 +147,6 @@ impl State {
     }
 }
 
-/// Place rendue automatiquement, même si la tâche est interrompue.
 struct Slot<F: FnMut(&mut State)>(Arc<Inner>, F);
 impl<F: FnMut(&mut State)> Drop for Slot<F> {
     fn drop(&mut self) {
@@ -173,7 +156,6 @@ impl<F: FnMut(&mut State)> Drop for Slot<F> {
 
 impl Inner {
     fn lock(&self) -> MutexGuard<'_, State> {
-        // Une panique ailleurs ne doit pas rendre l'hôte muet : l'état reste cohérent entre deux opérations.
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -190,11 +172,9 @@ impl Inner {
         }
     }
 
-    /// Avant tout calcul de chiffrement : adresse prouvée, et place disponible pour cette adresse.
     fn enter(self: &Arc<Self>, inc: &Incoming) -> Option<impl Drop + Send + use<>> {
         let source = match inc.remote_addr() {
             IncomingAddr::Ip(a) => Source::Ip(match a.ip() {
-                // Un abonné IPv6 possède tout un bloc /64 : il compte pour une seule adresse.
                 IpAddr::V6(v6) if v6.to_ipv4_mapped().is_none() => IpAddr::V6((u128::from(v6) & !u128::from(u64::MAX)).into()),
                 ip => ip,
             }),
@@ -202,7 +182,6 @@ impl Inner {
             _ => Source::Other,
         };
         let mut st = self.lock();
-        // Le relais donne déjà l'identité : bannis refusés tout de suite, appareils connus gardent des places.
         let reserve = match source {
             Source::Relay(k) if st.refused(&k, Instant::now()) => return None,
             Source::Relay(k) if st.known.contains(&k) => 16,
@@ -226,7 +205,6 @@ impl Inner {
         }))
     }
 
-    /// Identité prouvée par le chiffrement, code pas encore donné.
     fn admit(self: &Arc<Self>, k: Key, conn: &Connection) -> Option<(bool, impl Drop + Send + use<>)> {
         let mut st = self.lock();
         let mine = st.pending.get(&k).copied().unwrap_or(0);
@@ -240,7 +218,6 @@ impl Inner {
             }
             st.pending_known += 1;
         } else {
-            // Plein : l'inconnu qui attend depuis le plus longtemps laisse sa place.
             if st.strangers.len() >= MAX_PENDING
                 && let Some(old) = st.strangers.pop_front()
             {
@@ -329,7 +306,6 @@ impl Inner {
         }
         let total: usize = st.peers.values().map(|p| p.conns.len()).sum();
         if total >= MAX_CONNS {
-            // Plein : une connexion sans joueur en jeu laisse sa place.
             let idle = st.peers.iter().find(|(o, p)| **o != k && p.streams == 0).map(|(o, _)| *o)?;
             for c in st.peers.remove(&idle)?.conns {
                 c.close(close::BUSY.into(), b"");
@@ -345,7 +321,6 @@ impl Inner {
             bucket: Arc::new(Mutex::new(Bucket::new(GUEST_RATE, GUEST_BURST))),
         });
         peer.name = name;
-        // Reconnexion après un changement de réseau : l'ancienne connexion est remplacée.
         if peer.conns.len() >= MAX_CONNS_PER_PEER {
             peer.conns.remove(0).close(close::REPLACED.into(), b"");
         }
@@ -381,7 +356,6 @@ impl Inner {
         self.notify();
     }
 
-    /// Un flux = une connexion Minecraft. Rien n'atteint le serveur avant un vrai premier paquet Minecraft.
     async fn bridge(self: Arc<Self>, k: Key, tx: SendStream, mut rx: RecvStream, bucket: Arc<Mutex<Bucket>>) {
         let mut first = Vec::with_capacity(256);
         let ok = tokio::time::timeout(HANDSHAKE_TIMEOUT, async {
@@ -413,7 +387,6 @@ impl Inner {
     }
 
     async fn announce(&self) {
-        // Fiche publiée par quelqu'un d'autre avec le même code ? Lui seul peut la signer s'il connaît le code.
         if let Ok(Found::At(a)) = self.net.find(&self.keys).await
             && a.id != self.ep.id()
         {
@@ -424,7 +397,6 @@ impl Inner {
     }
 }
 
-/// Copie dans un sens, au débit permis, puis signale la fin à l'autre bout.
 async fn pump(mut r: impl AsyncRead + Unpin, mut w: impl AsyncWrite + Unpin, bucket: Option<&Mutex<Bucket>>) {
     let mut buf = vec![0u8; 32 * 1024];
     while let Ok(n @ 1..) = r.read(&mut buf).await {
@@ -441,8 +413,6 @@ async fn pump(mut r: impl AsyncRead + Unpin, mut w: impl AsyncWrite + Unpin, buc
     let _ = w.shutdown().await;
 }
 
-/// Relie les deux sens. Dès qu'un côté ferme, l'autre a une seconde pour vider ses derniers octets
-/// (le message « Tu as été expulsé » de Minecraft arrive juste avant la fermeture).
 pub(crate) async fn join(in_r: impl AsyncRead + Unpin, in_w: impl AsyncWrite + Unpin, out_r: impl AsyncRead + Unpin, out_w: impl AsyncWrite + Unpin, bucket: Option<&Mutex<Bucket>>) {
     let up = pump(in_r, in_w, bucket);
     let down = pump(out_r, out_w, None);
@@ -474,7 +444,6 @@ impl Host {
             let inner = inner.clone();
             async move {
                 while let Some(inc) = inner.ep.accept().await {
-                    // Adresse IP pas encore prouvée : l'expéditeur doit d'abord répondre (contre l'usurpation).
                     if matches!(inc.remote_addr(), IncomingAddr::Ip(_)) && !inc.remote_addr_validated() {
                         let _ = inc.retry();
                         continue;
@@ -496,7 +465,6 @@ impl Host {
                     let retry = inner.lock().warnings.contains(&Warning::Directory);
                     let wait = tokio::time::sleep(if retry { Duration::from_secs(15) } else { ANNOUNCE_EVERY });
                     tokio::pin!(wait);
-                    // Nouveau relais (changement de réseau) : annoncé tout de suite.
                     loop {
                         tokio::select! {
                             () = &mut wait => break,
@@ -518,7 +486,6 @@ impl Host {
         *self.inner.ep.id().as_bytes()
     }
 
-    /// Prévient à chaque changement (invités, appareils connus, avertissements).
     pub fn subscribe(&self) -> watch::Receiver<()> {
         self.inner.changed.subscribe()
     }
@@ -569,7 +536,6 @@ impl Host {
         self.inner.notify();
     }
 
-    /// Retire la fiche de l'annuaire et prévient les invités : ils le voient tout de suite.
     pub async fn stop(&self) {
         let peers = {
             let mut st = self.inner.lock();
@@ -584,7 +550,6 @@ impl Host {
         }
         self.inner.notify();
         let _ = tokio::time::timeout(Duration::from_secs(3), self.inner.net.announce(&self.inner.ep, &self.inner.keys, false)).await;
-        // Les joueurs sont déjà prévenus : un réseau qui vient de disparaître ne retient pas la fermeture.
         let _ = tokio::time::timeout(Duration::from_secs(3), self.inner.ep.close()).await;
     }
 }

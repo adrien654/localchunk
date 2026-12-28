@@ -1,4 +1,3 @@
-//! La page d'un serveur : en-tête, alertes, onglets, aperçu et console.
 use crate::app::*;
 use crate::content::Content;
 use crate::defense::Defense;
@@ -42,13 +41,11 @@ pub struct Console {
     at: Option<usize>,
 }
 
-/// État des onglets du serveur affiché.
 pub struct Panel {
     pub tab: Tab,
     seen: (Status, usize),
     pub console: Console,
     pub share: Option<Share>,
-    /// Adresses de ce PC sur le réseau local ; réseau Windows réglé sur « Public ».
     net: (Vec<String>, bool),
     hook: Input,
     hook_on: (bool, bool),
@@ -82,7 +79,6 @@ impl Server {
         self.panel.as_mut().expect("page d'un serveur")
     }
 
-    /// Le serveur affiché a changé d'état ou un joueur est arrivé : l'onglet est relu.
     pub fn follow_server(&mut self, status: Status, players: usize, cx: &mut Cx) {
         self.read_console();
         let p = self.p();
@@ -103,7 +99,6 @@ impl Server {
         let n = c.lines.len();
         c.list.splice(n..n, new.len());
         c.lines.extend(new);
-        // Même longueur d'historique que le moteur.
         let extra = c.lines.len().saturating_sub(3000);
         if extra > 0 {
             c.lines.drain(..extra);
@@ -111,7 +106,6 @@ impl Server {
         }
     }
 
-    /// Relit les données de l'onglet affiché.
     pub fn reload(&mut self, cx: &mut Cx) {
         if self.panel.is_none() { return; }
         self.read_console();
@@ -201,7 +195,6 @@ impl Server {
             }
         };
         let _ = window;
-        // Sous les onglets : ni les boutons ni les onglets ne bougent quand une opération commence.
         let step = v.progress.as_ref().filter(|_| v.busy || !matches!(v.status, Status::Running | Status::Stopped | Status::Crashed)).map(|(s, ratio)| div().flex_none().px(px(22.)).pt(px(12.)).child(hint(s.clone()).mb(px(6.))).child(progress(*ratio, false)));
         div().size_full().flex().flex_col().child(self.top(&v, id, cx)).children(self.alerts(&v, cx)).child(bar).children(step).child(body)
     }
@@ -258,9 +251,6 @@ impl Server {
         out
     }
 
-    // -----------------------------------------------------------------------
-    // Aperçu
-    // -----------------------------------------------------------------------
     fn overview(&self, v: &View, wide: bool, cx: &mut Cx) -> Div {
         let Some(p) = &self.panel else { return div() };
         let id = v.cfg.id.clone();
@@ -301,7 +291,6 @@ impl Server {
             NetworkMode::Localhost => rows.push(self.address(0, format!("localhost:{port}"), "Depuis ce PC", cx)),
             NetworkMode::P2p => rows.push(self.address(0, format!("127.0.0.1:{port}"), "Pour toi, sur ce PC", cx)),
             _ => {
-                // Linux en mode Wi-Fi local : le serveur écoute sur une seule adresse privée, « localhost » ne répond pas.
                 let one = cfg!(unix) && net == NetworkMode::Lan;
                 rows.extend(p.net.0.iter().take(if one { 1 } else { 2 }).enumerate().map(|(i, ip)| self.address(i + 1, format!("{ip}:{port}"), "Depuis ton Wi-Fi", cx)));
                 if !one { rows.push(self.address(0, format!("localhost:{port}"), "Depuis ce PC", cx)); }
@@ -438,9 +427,6 @@ impl Server {
                 })))
     }
 
-    // -----------------------------------------------------------------------
-    // Console
-    // -----------------------------------------------------------------------
     fn command(&mut self, cx: &mut Cx) {
         let Some(p) = &mut self.panel else { return };
         let text = p.console.cmd.read(cx).text().to_owned();
@@ -460,7 +446,6 @@ impl Server {
         }
     }
 
-    /// ↑ et ↓ : commandes précédentes.
     fn recall(&mut self, up: bool, cx: &mut Cx) {
         let c = &mut self.p().console;
         c.at = match (c.at, up) { (None, true) => Some(0), (Some(i), true) => Some(i + 1), (Some(i), false) if i > 0 => Some(i - 1), _ => None }.map(|i| i.min(c.past.len().saturating_sub(1))).filter(|_| !c.past.is_empty());

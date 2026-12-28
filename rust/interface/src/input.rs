@@ -1,4 +1,3 @@
-//! Champ de saisie, repris de l'exemple « input » de GPUI (Zed Industries, licence Apache-2.0) et adapté.
 use std::ops::Range;
 
 use gpui::{
@@ -32,7 +31,6 @@ actions!(
     ]
 );
 
-/// Limite de saisie par défaut : la même que l'analyse des liens.
 const MAX: usize = 400;
 const DOT: &str = "•";
 
@@ -55,12 +53,9 @@ pub struct TextInput {
     last_layout: Option<ShapedLine>,
     last_bounds: Option<Bounds<Pixels>>,
     is_selecting: bool,
-    /// Texte plus long que le champ : décalage qui garde le curseur visible.
     scroll: Pixels,
     max: usize,
-    /// Secret (webhook) : jamais montré à l'écran.
     masked: bool,
-    /// Champ d'un dialogue : reste au clavier quand le reste ne l'est plus.
     modal: bool,
     mono: bool,
 }
@@ -370,7 +365,6 @@ impl EntityInputHandler for TextInput {
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
 
-        // Limite en caractères : un texte accentué ou japonais n'est pas raccourci.
         let room = self.max.saturating_sub(self.content.chars().count() - self.content[range.clone()].chars().count());
         let cut = new_text.char_indices().nth(room).map_or(new_text.len(), |(i, _)| i);
         let new_text = &new_text[..cut];
@@ -399,7 +393,6 @@ impl EntityInputHandler for TextInput {
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
 
-        // Limite en caractères : un texte accentué ou japonais n'est pas raccourci.
         let room = self.max.saturating_sub(self.content.chars().count() - self.content[range.clone()].chars().count());
         let cut = new_text.char_indices().nth(room).map_or(new_text.len(), |(i, _)| i);
         let new_text = &new_text[..cut];
@@ -488,7 +481,6 @@ struct TextElement {
 struct PrepaintState {
     line: Option<ShapedLine>,
     cursor: Option<PaintQuad>,
-    /// Cadre du texte, décalé quand il défile.
     text: Bounds<Pixels>,
     selection: Option<PaintQuad>,
 }
@@ -580,7 +572,6 @@ impl Element for TextElement {
             .shape_line(display_text, font_size, &runs, None);
 
         let cursor_pos = line.x_for_index(cursor);
-        // Champ au repos : on montre le début du texte. Sinon on suit le curseur, sans laisser de vide à droite.
         let room = bounds.size.width - px(2.);
         let scroll = if input.focus_handle.is_focused(window) {
             input.scroll.max(cursor_pos - room).min(cursor_pos).min(line.width() - room).max(px(0.))
@@ -644,7 +635,6 @@ impl Element for TextElement {
             cx,
         );
         let line = prepaint.line.take().unwrap();
-        // Rien ne dépasse du champ.
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             if let Some(selection) = prepaint.selection.take() {
                 window.paint_quad(selection)
@@ -667,7 +657,6 @@ impl Element for TextElement {
 impl Render for TextInput {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let focused = self.focus_handle.is_focused(window);
-        // Derrière un dialogue ouvert, la touche Tab ne s'arrête plus ici.
         let reach = self.modal || !crate::widgets::MODAL.load(std::sync::atomic::Ordering::Relaxed);
         div()
             .id(self.id)
@@ -761,12 +750,10 @@ impl TextInput {
         self.content.char_indices().nth(shown / DOT.len()).map_or(self.content.len(), |(i, _)| i)
     }
 
-    /// Position dans le texte affiché, qui diffère du contenu quand il est masqué.
     fn shown(&self, i: usize) -> usize {
         if self.masked { self.content[..i].chars().count() * DOT.len() } else { i }
     }
 
-    /// Textes dans la langue choisie.
     pub fn labels(&mut self, label: SharedString, placeholder: SharedString) {
         self.label = label;
         self.placeholder = placeholder;

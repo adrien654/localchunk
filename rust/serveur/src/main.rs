@@ -1,4 +1,3 @@
-//! LocalChunk Serveur : héberge des serveurs Minecraft sur ce PC.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
@@ -16,12 +15,10 @@ use lc_interface::{editor, i18n, input, instance};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// Essais automatiques : la fenêtre ne prend jamais le premier plan à la personne qui utilise le PC.
 pub fn discreet() -> bool {
     cfg!(feature = "essai") && std::env::var_os("LC_DISCRET").is_some()
 }
 
-/// Panne imprévue : gardée dans un journal, pour pouvoir la comprendre ensuite.
 fn journal(data: &std::path::Path) {
     let file = data.join("logs").join("app.log");
     let before = std::panic::take_hook();
@@ -47,7 +44,6 @@ fn main() {
     lc_interface::langues!();
     i18n::set(&settings::language(&data));
 
-    // Avant tout le reste : les mods auraient sinon tous les droits sur le PC.
     let refused = if lc_gestion::system::elevated() {
         Some((i18n::t("Lancé en administrateur"), i18n::t("Pour ta sécurité, LocalChunk refuse de fonctionner avec les droits administrateur : les serveurs (et les mods) auraient alors un accès total à ton PC.\n\nFerme-le et relance-le normalement (sans « Exécuter en tant qu'administrateur »).")))
     } else if mine.is_none() {
@@ -63,8 +59,6 @@ fn main() {
     let running = Rc::new(RefCell::new(None));
     let keep = running.clone();
     gpui_platform::application().run(move |cx: &mut App| {
-        // Identité Windows, la même que celle des raccourcis : icône, épinglage et notifications. Une version d'essai a la
-        // sienne, pour ne jamais se mélanger au LocalChunk installé.
         cx.set_app_identity(if cfg!(feature = "essai") { "local.localchunk.serveur.essai" } else { "local.localchunk.serveur" }, "LocalChunk Serveur");
         input::bind_keys(cx);
         editor::bind_keys(cx);
@@ -92,7 +86,6 @@ fn main() {
         }
         if !discreet() { cx.activate(true); }
     });
-    // Filet de sécurité : aucun serveur ne reste allumé sans personne pour le surveiller.
     if let Some(c) = running.borrow_mut().take() {
         c.rt.block_on(async {
             let _ = tokio::time::timeout(std::time::Duration::from_secs(180), c.m.stop_all()).await;

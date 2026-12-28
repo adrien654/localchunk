@@ -1,4 +1,3 @@
-//! Archives zip : création, lecture, et extraction protégée (chemins piégés, liens, bombes, doublons).
 use crate::fs_safe::{Entry, join_rel, safe_part};
 use crate::text::{Error, Result};
 use crate::{bail, err};
@@ -24,7 +23,6 @@ pub fn open(file: &Path) -> Result<ZipArchive<BufReader<File>>> {
     ZipArchive::new(BufReader::new(File::open(file)?)).map_err(unreadable)
 }
 
-/// Nom d'entrée sûr, ou refus de toute l'archive.
 pub fn check_name(name: &str) -> Result<Vec<&str>> {
     let parts: Vec<&str> = name.split('/').filter(|p| !p.is_empty()).collect();
     if name.starts_with('/') || name.contains(['\\', ':', '\0']) || parts.iter().any(|p| !safe_part(p)) {
@@ -33,7 +31,6 @@ pub fn check_name(name: &str) -> Result<Vec<&str>> {
     Ok(parts)
 }
 
-/// `dest` doit être vide ou absent. Renvoie les fichiers écrits.
 pub fn extract(zip: &Path, dest: &Path, limits: &Limits, progress: &dyn Fn(f32)) -> Result<Vec<String>> {
     std::fs::create_dir_all(dest)?;
     if std::fs::read_dir(dest)?.next().is_some() {
@@ -57,7 +54,6 @@ pub fn extract(zip: &Path, dest: &Path, limits: &Limits, progress: &dyn Fn(f32))
         }
         let rel = parts.join("/");
         let to = join_rel(dest, &rel);
-        // Windows ne distingue pas majuscules et minuscules : deux fichiers pourraient s'écraser.
         if !seen.insert(rel.to_lowercase()) && !e.is_dir() {
             bail!("Archive refusée par sécurité : fichier en double (« {0} »).", rel.chars().take(80).collect::<String>(); "Cette archive est incohérente.");
         }
@@ -73,7 +69,6 @@ pub fn extract(zip: &Path, dest: &Path, limits: &Limits, progress: &dyn Fn(f32))
         }
         std::fs::create_dir_all(to.parent().expect("fichier dans un dossier"))?;
         let mut out = std::fs::OpenOptions::new().write(true).create_new(true).open(&to)?;
-        // Taille réelle comparée à la taille annoncée, octet par octet : une annonce mensongère ne passe pas.
         let got = std::io::copy(&mut (&mut e).take(size + 1), &mut out).map_err(unreadable)?;
         if got != size {
             bail!("Archive refusée par sécurité : taille réelle différente de la taille annoncée."; "N'utilise pas cette archive.");
@@ -84,7 +79,6 @@ pub fn extract(zip: &Path, dest: &Path, limits: &Limits, progress: &dyn Fn(f32))
     Ok(written)
 }
 
-/// Déjà compressés : rangés tels quels, beaucoup plus vite.
 const STORED: &[&str] = &["mca", "mcc", "jar", "zip", "png", "jpg", "gz", "ogg", "dat", "nbt", "7z"];
 
 pub fn create(files: &[Entry], extra: &[(&str, &[u8])], out: &Path, progress: &dyn Fn(f32)) -> Result<()> {
@@ -109,7 +103,6 @@ pub fn create(files: &[Entry], extra: &[(&str, &[u8])], out: &Path, progress: &d
     Ok(())
 }
 
-/// Une entrée texte, ou None si elle n'existe pas.
 pub fn read_text(zip: &Path, name: &str, max: u64) -> Result<Option<String>> {
     let mut z = open(zip)?;
     let Some(i) = z.index_for_name(name) else { return Ok(None) };
@@ -150,7 +143,6 @@ mod tests {
             let out = d.join(random_hex(4));
             assert!(extract(&z, &out, &LIMITS, &|_| ()).is_err(), "{:?}", bad[0].0);
         }
-        // Lien symbolique.
         let p = d.join("lien.zip");
         let mut z = ZipWriter::new(File::create(&p).unwrap());
         z.add_symlink("lien", "/etc/passwd", SimpleFileOptions::default()).unwrap();

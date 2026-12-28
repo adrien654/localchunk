@@ -1,4 +1,3 @@
-//! Charge du PC et de chaque serveur, toutes les deux secondes, pendant cinq minutes.
 use crate::manager::Manager;
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
@@ -11,19 +10,15 @@ pub const KEEP: usize = 150;
 
 #[derive(Clone, Debug, Default)]
 pub struct Sample {
-    /// En % du PC entier.
     pub cpu: f32,
     pub ram_used_mb: u64,
     pub ram_total_mb: u64,
-    /// Moteur 3D le plus chargé, en %. None : mesure indisponible sur ce PC.
     pub gpu: Option<f32>,
-    /// Par serveur allumé : % du PC entier, et mémoire réellement utilisée par Java.
     pub servers: HashMap<String, (f32, u64)>,
 }
 
 #[cfg(windows)]
 use crate::windows::Gpu;
-/// Linux : seules les cartes AMD donnent cette mesure sans outil en plus.
 #[cfg(not(windows))]
 struct Gpu(std::path::PathBuf);
 #[cfg(not(windows))]
@@ -41,7 +36,6 @@ impl Gpu {
 pub struct Metrics {
     history: Arc<Mutex<VecDeque<Sample>>>,
     pub changed: watch::Receiver<()>,
-    /// Mesures suspendues quand personne ne les regarde.
     pub visible: watch::Sender<bool>,
 }
 

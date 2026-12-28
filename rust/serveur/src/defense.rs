@@ -1,4 +1,3 @@
-//! Onglet Anti-cheat : protections, anti-xray, GrimAC, CoreProtect.
 use crate::app::*;
 use crate::tabs::when;
 use gpui::{Div, SharedString, Window, div, prelude::*, px, rgb};
@@ -29,7 +28,6 @@ impl Defense {
     pub fn new(cx: &mut Cx) -> Self {
         Self { state: None, saved: Protections::default(), want: Protections::default(), afk: input("afk", "15", 4, cx), grim: 0, threshold: input("seuil", "50", 4, cx), user: input("co-pseudo", "", 16, cx), time: 1, out: None }
     }
-    /// Protections choisies à l'écran.
     fn chosen(&self, cx: &gpui::App) -> Protections {
         let min = self.afk.read(cx).text().trim().parse::<u32>().unwrap_or(15).clamp(1, 1440);
         Protections { afk_minutes: if self.want.afk_minutes > 0 { min } else { 0 }, ..self.want.clone() }
@@ -48,7 +46,6 @@ impl Server {
                 let Some(d) = me.panel.as_mut().map(|p| &mut p.defense) else { return };
                 if let Some(g) = a.grim_mode { d.grim = MODES.iter().position(|m| *m == g).unwrap_or(0); }
                 d.state = Some(a);
-                // Des cases modifiées mais pas encore enregistrées restent comme l'utilisateur les a mises.
                 if d.want == d.saved {
                     let afk = d.afk.clone();
                     if p.afk_minutes > 0 { let n = p.afk_minutes.to_string(); afk.update(cx, |i, cx| i.set_text(&n, cx)); }
@@ -60,7 +57,6 @@ impl Server {
         });
     }
 
-    /// Avertissement avant d'installer : c'est du code exécuté sur ce PC.
     fn ask_tool(&mut self, name: &'static str, project: &'static str, extra: SharedString, w: &mut Window, cx: &mut Cx) {
         let kind = self.view().map(|v| if v.cfg.kind.plugins() || (v.cfg.hybrid.is_some() && project != "ledger") { What::Plugin } else { What::Mod });
         let mut a = Ask::new(tf("Installer {0} ?", &[name]), t("Installer"), move |me, _, _, cx| {
@@ -114,7 +110,6 @@ impl Server {
         page.child(self.grim(v, d, s, free, cx)).child(self.grim_log(v, s, cx)).child(self.core_protect(v, d, s, free, cx))
     }
 
-    /// Serveur sans plugins : ce qui existe à la place.
     fn other_tools(&self, v: &View, page: Div, free: bool, cx: &mut Cx) -> Div {
         let why = match v.cfg.kind {
             ServerType::Vanilla => t("Le serveur Vanilla n'a ni anti-xray ni plugins : passe-le sur Paper (onglet Plugins) pour activer ces protections."),
@@ -185,7 +180,6 @@ impl Server {
             let (m, id, d) = (me.core.m.clone(), me.id(), &me.p().defense);
             let (user, time) = (d.user.clone(), TIMES[d.time]);
             let user = user.read(cx).text().trim().to_owned();
-            // Tout le monde : un retour arrière limité à un rayon n'a pas de centre depuis la console.
             let from = id.clone();
             me.run("coreprotect", cx, async move { m.core_protect(&id, undo, &user, time, "#global").await }, move |me, r, cx| match r { _ if me.id() != from => {} Ok(l) => if let Some(p) = &mut me.panel { p.defense.out = Some(l) }, Err(e) => me.fail(e, cx) });
         };

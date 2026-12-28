@@ -1,4 +1,3 @@
-//! Réglages du Client. Codes et identité sont chiffrés par le système, le reste est lisible.
 use crate::code::{Code, Invite, clean_name, hex, parse_hex32};
 use crate::host::Key;
 use crate::{UserError, secret};
@@ -17,7 +16,6 @@ const NO_KEYRING: UserError = UserError::new("Stockage sécurisé indisponible."
 pub struct Saved {
     pub host: String,
     pub name: String,
-    /// Chiffré par le système (hexadécimal).
     code: String,
     pub last_join: Option<u64>,
 }
@@ -40,7 +38,6 @@ struct Data {
     lang: Option<String>,
     identity: String,
     servers: Vec<Saved>,
-    /// Le menu du premier lancement a été fermé.
     welcomed: bool,
 }
 
@@ -55,7 +52,6 @@ fn unhex(s: &str) -> Option<Vec<u8>> {
     (b.len().is_multiple_of(2)).then(|| b.chunks_exact(2).map(|p| Some((nib(p[0])? << 4) | nib(p[1])?)).collect()).flatten()
 }
 
-/// « 2026-12-25T21:04:05.000Z » → secondes depuis 1970.
 fn unix(iso: &str) -> Option<u64> {
     let n = |r: std::ops::Range<usize>| iso.get(r)?.parse::<i64>().ok();
     let (y, m, d) = (n(0..4)?, n(5..7)?, n(8..10)?);
@@ -77,7 +73,6 @@ impl Store {
             serde_json::from_slice(&fs::read(&file).ok()?).ok()
         };
         let mut data = read().unwrap_or_else(|| {
-            // Fichier abîmé : mis de côté, jamais écrasé en silence.
             if file.exists() {
                 let _ = fs::rename(&file, file.with_extension("illisible.json"));
             }
@@ -95,8 +90,6 @@ impl Store {
         me
     }
 
-    /// Premier lancement après la version 1.x : nom, langue et serveurs enregistrés sont repris. L'ancien fichier
-    /// n'est pas modifié. L'identité d'appareil change avec le nouveau réseau.
     fn from_v1(dir: &Path) -> Option<Data> {
         let read = |f: &str| -> Option<serde_json::Value> {
             let f = dir.join(f);
@@ -107,7 +100,6 @@ impl Store {
         let text = |v: &serde_json::Value| v.as_str().unwrap_or_default().to_owned();
         let servers = old["servers"].as_array().into_iter().flatten().take(MAX_SERVERS).filter_map(|s| {
             let sealed = text(&s["code"]);
-            // Anciennes versions Linux sans trousseau : code écrit en clair.
             let raw = match sealed.strip_prefix("plain:").filter(|_| cfg!(target_os = "linux")) { Some(p) => Zeroizing::new(p.as_bytes().to_vec()), None => secret::open_v1(dir, &sealed)? };
             let code = Code::parse(std::str::from_utf8(&raw).ok()?)?;
             let sealed = hex(&secret::seal(code.as_str().as_bytes()).ok()?);
@@ -116,7 +108,6 @@ impl Store {
         Some(Data { player_name: text(&old["playerName"]), lang: read("language.json").and_then(|l| l["lang"].as_str().map(str::to_owned)), identity: String::new(), servers: servers.collect(), welcomed: false })
     }
 
-    /// Écriture complète à côté, puis remplacement : une coupure ne laisse jamais un fichier à moitié écrit.
     fn save(&self) -> Result<(), UserError> {
         let write = || -> std::io::Result<()> {
             if let Some(d) = self.file.parent() {
@@ -132,7 +123,6 @@ impl Store {
         write().map_err(|_| UserError::new("Enregistrement impossible.", "Vérifie l'espace disque et les droits du dossier."))
     }
 
-    /// Identité secrète de cet appareil. Sans stockage sécurisé, elle ne dure que cette session.
     pub fn identity(&mut self) -> Zeroizing<Key> {
         if let Some(raw) = unhex(&self.data.identity).and_then(|b| secret::open(&b).ok())
             && let Ok(k) = <Key>::try_from(raw.as_slice())
@@ -183,7 +173,6 @@ impl Store {
         self.save()
     }
 
-    /// Serveur déjà enregistré avec ce code : son identité reste épinglée.
     pub fn pinned(&self, code: &Code) -> Option<Key> {
         self.data.servers.iter().find(|s| s.invite().is_some_and(|i| i.code == *code)).and_then(Saved::key)
     }

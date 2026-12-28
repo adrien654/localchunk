@@ -1,14 +1,6 @@
-//! Phrases en arabe. GPUI place les mots d'une phrase mélangée (arabe et latin) dans le mauvais ordre et coupe
-//! les lignes à l'envers. Ici, chaque mot est placé à part, de droite à gauche, et passe à la ligne tout seul.
-//! Les passages en lettres latines (« LocalChunk Client », adresses, nombres) gardent leur sens.
-
-/// Morceau de phrase, dans l'ordre de lecture.
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub enum Piece {
-    /// Mot arabe, ponctuation comprise.
     Rtl(String),
-    /// Passage de gauche à droite : ponctuation ouvrante, texte, ponctuation fermante. La ponctuation
-    /// appartient à la phrase arabe, elle se place donc dans le sens de l'arabe.
     Ltr(String, String, String),
 }
 
@@ -17,7 +9,6 @@ fn arabic(c: char) -> bool {
 }
 
 fn flush(out: &mut Vec<Piece>, run: &mut Vec<&str>) {
-    // Un signe seul (« · ») en fin de passage latin sépare deux parties : il redevient un mot à part.
     let mut tail = vec![];
     while run.len() > 1 && run.last().is_some_and(|w| !w.chars().any(char::is_alphanumeric)) {
         tail.extend(run.pop());
@@ -36,7 +27,6 @@ fn flush(out: &mut Vec<Piece>, run: &mut Vec<&str>) {
 pub fn pieces(s: &str) -> Vec<Piece> {
     let (mut out, mut run) = (vec![], vec![]);
     for w in s.split_whitespace() {
-        // La virgule et le point d'interrogation arabes n'en font pas un mot arabe : « LocalChunk Client، ».
         if w.chars().any(|c| arabic(c) && c.is_alphanumeric()) {
             flush(&mut out, &mut run);
             out.push(Piece::Rtl(w.into()));
@@ -48,7 +38,6 @@ pub fn pieces(s: &str) -> Vec<Piece> {
     out
 }
 
-/// Marques invisibles : la ponctuation d'un mot arabe se place dans le sens de l'arabe (parenthèses comprises).
 pub fn mark(s: &str) -> String {
     format!("\u{200f}{s}\u{200f}")
 }

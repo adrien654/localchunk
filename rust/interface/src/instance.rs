@@ -1,19 +1,13 @@
-//! Une seule fenêtre à la fois. Un second lancement (ou un clic sur un lien localchunk://) prévient la première.
-//!
-//! Le canal porte un nom au hasard, écrit dans le dossier de l'utilisateur : un autre compte du PC ne peut ni
-//! le deviner ni prendre sa place pour intercepter un code d'invitation.
 use std::path::Path;
 use tokio::sync::mpsc::UnboundedSender;
 
 const MAX: usize = 512;
 
-/// true = une fenêtre est déjà ouverte, elle a reçu le lien.
 #[cfg(windows)]
 pub fn hand_over(app: &str, dir: &Path, link: &str) -> bool {
     use std::io::Write;
     let Ok(name) = std::fs::read_to_string(dir.join("instance")) else { return false };
     let ok = name.len() == 32 && name.bytes().all(|b| b.is_ascii_hexdigit());
-    // Le tuyau n'existe que tant que l'autre fenêtre vit : un fichier resté là après une coupure ne gêne pas.
     ok && std::fs::OpenOptions::new().write(true).open(format!(r"\\.\pipe\localchunk-{app}-{name}")).is_ok_and(|mut p| {
         let end = (0..=link.len().min(MAX)).rev().find(|i| link.is_char_boundary(*i)).unwrap_or(0);
         p.write_all(&link.as_bytes()[..end]).and_then(|()| p.flush()).is_ok()
@@ -62,7 +56,6 @@ pub async fn serve(_: &str, dir: &Path, tx: UnboundedSender<String>) -> std::io:
     use std::os::unix::fs::PermissionsExt;
     use tokio::io::AsyncReadExt;
     std::fs::create_dir_all(dir)?;
-    // Dossier réservé à cet utilisateur : personne d'autre n'atteint la prise.
     std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
     let _ = std::fs::remove_file(socket(dir));
     let l = tokio::net::UnixListener::bind(socket(dir))?;
@@ -77,7 +70,6 @@ pub async fn serve(_: &str, dir: &Path, tx: UnboundedSender<String>) -> std::io:
     }
 }
 
-/// Verrou du dossier de données. Juste après une mise à jour, l'ancienne application finit de se fermer : on l'attend.
 pub fn lock(data: &Path) -> Option<std::fs::File> {
     let updated = std::env::args().skip(1).any(|a| a == UPDATED);
     let start = std::time::Instant::now();
@@ -91,8 +83,6 @@ pub fn lock(data: &Path) -> Option<std::fs::File> {
 }
 pub use lc_coeur::update::UPDATED;
 
-/// Une seule application par dossier de données, version 1.x comprise : deux gestionnaires des mêmes mondes les
-/// abîmeraient. Le fichier est celui que la version 1.x verrouille elle-même.
 #[cfg(windows)]
 fn try_lock(data: &Path) -> Option<std::fs::File> {
     use std::os::windows::fs::OpenOptionsExt;
@@ -104,7 +94,6 @@ fn try_lock(data: &Path) -> Option<std::fs::File> {
 #[cfg(not(windows))]
 fn try_lock(data: &Path) -> Option<std::fs::File> {
     std::fs::create_dir_all(data).ok()?;
-    // Version 1.x : lien « SingletonLock » vers « machine-pid ».
     let old = std::fs::read_link(data.join("SingletonLock")).ok().and_then(|l| l.to_string_lossy().rsplit('-').next()?.parse::<u32>().ok());
     if old.is_some_and(|p| Path::new(&format!("/proc/{p}")).exists()) {
         return None;

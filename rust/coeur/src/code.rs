@@ -1,20 +1,12 @@
-//! Codes d'invitation, liens `localchunk://`, et preuves de connaissance du code.
-//!
-//! Le code « XXXX-XXXX » (40 bits) est étiré par Argon2id (64 Mo, 3 passes) : chaque essai hors ligne coûte
-//! cher en mémoire, ce qui gêne aussi les cartes graphiques. Il donne deux clés indépendantes :
-//!  - `rendezvous` : signe la fiche d'annuaire qui mène à l'hôte ;
-//!  - `auth` : ne quitte jamais la machine, sert aux preuves HMAC.
 use argon2::{Algorithm, Argon2, Params, Version};
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
 
-/// Sans caractères ambigus (pas de I, L, O, U). 32 symboles = 5 bits chacun.
 const ALPHABET: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const SALT: &[u8] = b"localchunk/v2/kdf";
 
-/// Code valide, déjà normalisé. Effacé de la mémoire quand il n'est plus utilisé, jamais affiché par erreur.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Code(Zeroizing<String>);
 
@@ -28,12 +20,10 @@ impl Code {
     pub fn generate() -> Self {
         let mut raw = [0u8; 8];
         getrandom::fill(&mut raw).expect("générateur aléatoire du système indisponible");
-        // 256 est un multiple de 32 : aucun symbole n'est favorisé.
         let s: String = raw.iter().map(|b| ALPHABET[(b & 31) as usize] as char).collect();
         Self(Zeroizing::new(format!("{}-{}", &s[..4], &s[4..])))
     }
 
-    /// Saisie tolérante : minuscules, espaces, O→0, I/L→1.
     pub fn parse(input: &str) -> Option<Self> {
         if input.len() > 40 {
             return None;
@@ -60,7 +50,6 @@ impl Code {
         &self.0
     }
 
-    /// Lent exprès (environ 0,1 s et 64 Mo) : à appeler hors du fil de l'interface.
     pub fn derive(&self) -> Keys {
         let params = Params::new(64 * 1024, 3, 1, Some(64)).expect("réglages Argon2 constants");
         let mut out = Zeroizing::new([0u8; 64]);
@@ -86,8 +75,6 @@ pub enum Role {
     Host,
 }
 
-/// Preuve liée au rôle, aux deux identités ET au secret de CETTE session chiffrée (`channel`) :
-/// une preuve captée ou relayée ailleurs ne vaut rien.
 pub fn proof(auth: &[u8; 32], role: Role, channel: &[u8; 32], host: &[u8; 32], guest: &[u8; 32]) -> [u8; 32] {
     let mut m = <Hmac<Sha256> as Mac>::new_from_slice(auth).expect("HMAC accepte toute taille de clé");
     m.update(match role {
@@ -100,13 +87,10 @@ pub fn proof(auth: &[u8; 32], role: Role, channel: &[u8; 32], host: &[u8; 32], g
     m.finalize().into_bytes().into()
 }
 
-/// Comparaison à temps constant.
 pub fn proof_ok(expected: &[u8; 32], got: &str) -> bool {
     parse_hex32(got).is_some_and(|g| bool::from(g.ct_eq(expected)))
 }
 
-/// Identité d'invité différente pour chaque hôte : stable pour lui (il peut bannir), mais deux hôtes ne
-/// peuvent pas savoir que c'est le même PC.
 pub fn guest_seed(seed: &[u8; 32], host: &[u8; 32]) -> Zeroizing<[u8; 32]> {
     let mut m = <Hmac<Sha256> as Mac>::new_from_slice(seed).expect("HMAC accepte toute taille de clé");
     m.update(b"localchunk/v2/guest-id");
@@ -135,19 +119,15 @@ pub fn parse_hex32(s: &str) -> Option<[u8; 32]> {
     Some(out)
 }
 
-/// « 1A2B…9F0C » : début et fin d'une identité, pour l'affichage.
 pub fn short_key(key: &[u8; 32]) -> String {
     let h = hex(key).to_uppercase();
     format!("{}…{}", &h[..4], &h[60..])
 }
 
-/// Identité publique d'un hôte à partir de sa graine secrète.
 pub fn public_key(seed: &[u8; 32]) -> [u8; 32] {
     *iroh::SecretKey::from_bytes(seed).public().as_bytes()
 }
 
-/// Nom affichable : lettres, chiffres et ponctuation simple, 40 caractères au plus. Aucun caractère de
-/// contrôle ni d'inversion du sens d'écriture.
 pub fn clean_name(n: &str) -> Option<String> {
     let kept: String = n.chars().take(400).filter(|c| c.is_alphanumeric() || " _-'.!".contains(*c)).collect();
     let s: String = kept.trim().chars().take(40).collect();
@@ -155,7 +135,6 @@ pub fn clean_name(n: &str) -> Option<String> {
     (!s.is_empty()).then(|| s.to_owned())
 }
 
-/// Invitation : lien complet (identité de l'hôte épinglée) ou code seul.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Invite {
     pub host: Option<[u8; 32]>,
@@ -182,7 +161,6 @@ impl Invite {
         }
         let get = |k: &str| u.query_pairs().find(|(n, _)| n == k).map(|(_, v)| v.into_owned());
         let host = match get("s").filter(|s| !s.is_empty()) {
-            // Identité présente mais illisible : lien refusé, jamais ramené à « code seul ».
             Some(s) => Some(parse_hex32(&s)?),
             None => None,
         };
@@ -258,7 +236,6 @@ mod tests {
     fn liens() {
         let i = Invite { host: Some([0xab; 32]), code: Code::parse("AB12-CD34").unwrap(), name: Some("L'île d'Été".into()) };
         assert_eq!(Invite::parse(&i.link()).unwrap(), i);
-        // Même forme de lien que les versions 1.x.
         let old = format!("localchunk://join?s={}&c=AB12-CD34&n=Test+1", "ab".repeat(32));
         assert_eq!(Invite::parse(&old).unwrap().name.as_deref(), Some("Test 1"));
         for bad in ["https://join?c=AB12-CD34", "localchunk://autre?c=AB12-CD34", "localchunk://join?s=zz&c=AB12-CD34", "localchunk://join?c=", "localchunk://join"] {

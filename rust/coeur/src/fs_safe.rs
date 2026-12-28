@@ -1,4 +1,3 @@
-//! Fichiers : chemins confinés, écritures complètes ou rien, parcours sans suivre les liens.
 use crate::text::Result;
 use crate::{bail, err};
 use serde::{Serialize, de::DeserializeOwned};
@@ -9,7 +8,6 @@ use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 use unicode_normalization::UnicodeNormalization;
 
-/// Lien symbolique ou jonction Windows : jamais suivi.
 pub fn is_link(m: &Metadata) -> bool {
     #[cfg(windows)]
     {
@@ -21,7 +19,6 @@ pub fn is_link(m: &Metadata) -> bool {
     m.file_type().is_symlink()
 }
 
-/// `child` est `parent` ou se trouve dedans, sans toucher au disque (« .. » résolus, casse ignorée sous Windows).
 pub fn is_inside(parent: &Path, child: &Path) -> bool {
     let norm = |p: &Path| {
         let mut out = vec![];
@@ -53,12 +50,10 @@ pub fn is_reserved_name(name: &str) -> bool {
         || (base.len() == 4 && (base.starts_with("com") || base.starts_with("lpt")) && base.as_bytes()[3].is_ascii_digit() && base.as_bytes()[3] != b'0')
 }
 
-/// Nom de fichier ou de dossier acceptable partout : pas de « .. », de flux NTFS, de nom réservé, de point final.
 pub fn safe_part(p: &str) -> bool {
     !p.is_empty() && p != "." && p != ".." && !is_reserved_name(p) && !p.ends_with(['.', ' ']) && !p.chars().any(|c| c < ' ' || "<>:\"|?*\\/".contains(c))
 }
 
-/// Chemin relatif donné par l'utilisateur, résolu sous `root` : aucun moyen d'en sortir, aucun lien sur le trajet.
 pub fn confined(root: &Path, relative: &str) -> Result<PathBuf> {
     let out = || err!("Chemin refusé : il sort du dossier du serveur."; "Choisis un fichier à l'intérieur du dossier du serveur.");
     if relative.len() > 1024 {
@@ -83,7 +78,6 @@ pub fn confined(root: &Path, relative: &str) -> Result<PathBuf> {
     Ok(cur)
 }
 
-/// Nom de dossier sûr tiré d'un nom affiché.
 pub fn folder_name(name: &str) -> String {
     let kept: String = name.nfkd().filter(|c| c.is_ascii_alphanumeric() || " _-".contains(*c)).collect();
     let s: String = kept.split_whitespace().collect::<Vec<_>>().join("-").chars().take(40).collect();
@@ -96,7 +90,6 @@ pub fn random_hex(n: usize) -> String {
     crate::code::hex(&b)
 }
 
-/// Un antivirus peut verrouiller un fichier un court instant : quelques nouvelles tentatives.
 pub fn rename_retry(from: &Path, to: &Path, tries: u32) -> std::io::Result<()> {
     for i in 1.. {
         match fs::rename(from, to) {
@@ -107,7 +100,6 @@ pub fn rename_retry(from: &Path, to: &Path, tries: u32) -> std::io::Result<()> {
     unreachable!()
 }
 
-/// Fichier complet écrit à côté, puis mis en place d'un coup : une coupure ne laisse jamais un fichier à moitié écrit.
 pub fn write_atomic(file: &Path, data: &[u8]) -> Result<()> {
     if let Some(d) = file.parent() {
         fs::create_dir_all(d)?;
@@ -133,8 +125,6 @@ pub fn sibling(file: &Path, ext: &str) -> PathBuf {
     file.with_file_name(n)
 }
 
-/// Sous Windows, un fichier gardé ouvert ne peut pas être écrasé mais peut être renommé : Paper garde
-/// server.properties ouvert après « whitelist on ».
 fn replace(tmp: &Path, file: &Path) -> std::io::Result<()> {
     let Err(e) = rename_retry(tmp, file, 3) else { return Ok(()) };
     if !cfg!(windows) || !file.is_file() {
@@ -154,7 +144,6 @@ pub fn write_json(file: &Path, v: &impl Serialize) -> Result<()> {
     write_atomic(file, &serde_json::to_vec_pretty(v)?)
 }
 
-/// None = fichier absent. Une erreur de lecture ou de format n'est jamais prise pour « vide ».
 pub fn read_json<T: DeserializeOwned>(file: &Path) -> Result<Option<T>> {
     match fs::read(file) {
         Ok(b) => Ok(Some(serde_json::from_slice(&b)?)),
@@ -187,7 +176,6 @@ pub fn sha256_file(p: &Path) -> std::io::Result<String> {
     }
 }
 
-/// Empreintes de beaucoup de fichiers, sur plusieurs cœurs. Le résultat garde l'ordre d'entrée.
 pub fn sha256_many(files: &[PathBuf]) -> std::io::Result<Vec<String>> {
     let threads = std::thread::available_parallelism().map_or(2, |n| n.get().clamp(2, 6)).min(files.len().max(1));
     let next = std::sync::atomic::AtomicUsize::new(0);
@@ -213,12 +201,10 @@ pub fn sha256_many(files: &[PathBuf]) -> std::io::Result<Vec<String>> {
 #[derive(Debug, Clone)]
 pub struct Entry {
     pub abs: PathBuf,
-    /// Séparateur « / » sur tous les systèmes.
     pub rel: String,
     pub size: u64,
 }
 
-/// Tous les fichiers d'un dossier. Les liens et jonctions sont ignorés et donnés à `link`.
 pub fn walk(root: &Path, exclude: &dyn Fn(&str, bool) -> bool, link: &mut dyn FnMut(&str)) -> std::io::Result<Vec<Entry>> {
     let mut out = vec![];
     let mut stack = vec![(root.to_path_buf(), String::new())];

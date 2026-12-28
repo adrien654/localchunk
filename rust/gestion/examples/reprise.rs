@@ -1,4 +1,3 @@
-//! Ouvre une COPIE des données d'une version 1.x et vérifie que rien ne se perd. N'affiche aucun nom ni secret.
 use lc_gestion::manager::{Manager, Paths};
 use serde_json::Value;
 use std::path::PathBuf;
@@ -16,7 +15,6 @@ async fn main() {
     for b in &before {
         let a = after.iter().find(|a| a["id"] == b["id"]).unwrap();
         for (k, v) in b.as_object().unwrap() {
-            // Vide, nul ou absent : même chose. Le webhook change de chiffrement.
             let nothing = v.is_null() || v.as_array().is_some_and(Vec::is_empty);
             if k != "discord" && a[k] != *v && !(nothing && (a[k].is_null() || a[k].as_array().is_some_and(Vec::is_empty))) {
                 lost += 1;

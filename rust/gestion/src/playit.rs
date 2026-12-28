@@ -1,5 +1,3 @@
-//! playit.gg : agent officiel, version figée et vérifiée. Tourne seulement si un serveur en mode playit est allumé.
-//! Règle de sécurité : un tunnel ne peut viser que CE PC et le port d'un serveur en mode playit, sinon l'agent est tué.
 use crate::download::{self, Algo, Hash, post};
 use crate::fs_safe::{random_hex, remove_dir, sha256_file, write_atomic};
 use crate::manager::Manager;
@@ -42,10 +40,8 @@ pub struct View {
     pub linked: bool,
     pub phase: Phase,
     pub message: Option<String>,
-    /// Adresse publique, port local, raison si le tunnel est désactivé.
     pub tunnels: Vec<(String, u16, Option<String>)>,
     pub notices: Vec<String>,
-    /// Page à ouvrir pendant la liaison du compte.
     pub claim: Option<String>,
 }
 
@@ -68,13 +64,11 @@ fn valid_key(s: &str) -> bool {
     (32..=512).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
-/// Port visé, si la destination est bien ce PC.
 fn local_port(dest: &str) -> Option<u16> {
     let (h, p) = dest.rsplit_once(':')?;
     ["127.0.0.1", "localhost", "[::1]"].contains(&h.to_lowercase().as_str()).then(|| p.parse().ok().filter(|p| *p > 0))?
 }
 
-/// Tunnels qui ne mènent pas à un serveur en mode playit.
 fn forbidden(tunnels: &[(String, String)], ports: &[u16]) -> Vec<String> {
     tunnels.iter().filter(|(_, d)| !local_port(d).is_some_and(|p| ports.contains(&p))).map(|(a, d)| format!("{a} → {d}")).collect()
 }
@@ -83,7 +77,6 @@ impl Playit {
     pub fn new(m: Manager) -> Self {
         let data = m.0.paths.data.clone();
         let me = Self(Arc::new(Inner { dir: data.join("playit"), data, m, view: watch::Sender::new(View::default()), key: Mutex::new(None), raw: Mutex::default(), linking: Mutex::new(None), wake: Notify::new(), kill: Notify::new() }));
-        // La clé ne doit jamais traîner en clair si l'application s'est arrêtée brutalement.
         let _ = remove_dir(&me.0.dir.join("run"));
         let read = |f: &str| std::fs::read(me.0.dir.join(f)).ok();
         let k = read("secret2.bin").and_then(|b| lc_coeur::secret::open(&b).ok()).or_else(|| lc_coeur::secret::open_v1_bytes(&me.0.data, &read("secret.bin")?));
@@ -110,10 +103,6 @@ impl Playit {
         self.set(|v| v.linked = on);
     }
 
-    // -----------------------------------------------------------------------
-    // Liaison du compte (parcours officiel de playit.gg)
-    // -----------------------------------------------------------------------
-    /// Page à ouvrir dans le navigateur.
     pub fn link(&self) -> String {
         let mut l = self.0.linking.lock().unwrap_or_else(|e| e.into_inner());
         if let (Some(h), Some(u)) = (&*l, &self.0.view.borrow().claim)
@@ -173,15 +162,11 @@ impl Playit {
         self.set(|v| *v = View { message: Some(tr!("Compte délié : la clé a été effacée de ce PC.")), ..View::default() });
     }
 
-    /// Nouvel essai demandé par l'utilisateur après un blocage ou une erreur.
     pub fn retry(&self) {
         self.set(|v| (v.phase, v.message) = (Phase::Off, None));
         self.0.wake.notify_one();
     }
 
-    // -----------------------------------------------------------------------
-    // Agent
-    // -----------------------------------------------------------------------
     fn ports(&self) -> Vec<u16> {
         self.0.m.list().iter().filter(|s| s.cfg.network == NetworkMode::Playit).map(|s| s.cfg.port).collect()
     }
@@ -189,7 +174,6 @@ impl Playit {
         self.key().is_some() && !matches!(self.0.view.borrow().phase, Phase::Blocked | Phase::BadKey) && self.0.m.list().iter().any(|s| s.alive && s.cfg.network == NetworkMode::Playit)
     }
 
-    /// Tourne pendant toute la vie de l'application.
     pub async fn run(self) {
         if !Self::available() { return; }
         let mut changed = self.0.m.subscribe();
@@ -207,7 +191,6 @@ impl Playit {
                 self.set(|v| if !matches!(v.phase, Phase::Blocked | Phase::BadKey) { (v.phase, v.message) = (Phase::Off, None); v.tunnels.clear(); });
                 continue;
             }
-            // Arrêt inattendu : au plus cinq relances en dix minutes, de plus en plus espacées.
             crashes.retain(|t| t.elapsed() < Duration::from_secs(600));
             crashes.push(Instant::now());
             if crashes.len() > 5 {
@@ -238,7 +221,6 @@ impl Playit {
         let key_file = self.0.dir.join("run").join("agent.key");
         std::fs::create_dir_all(self.0.dir.join("run"))?;
         std::fs::create_dir_all(self.0.dir.join("logs"))?;
-        // La clé n'est jamais un argument (visible dans la liste des processus) : elle passe par l'entrée standard.
         let mut child = system::command(&exe).args(["--ipc", "stdio", "--secret-path"]).arg(&key_file).arg("--log-path").arg(self.0.dir.join("logs/playitd.log")).current_dir(&self.0.dir)
             .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).kill_on_drop(true).spawn()?;
         let mut stdin = child.stdin.take().expect("entrée redirigée");
@@ -255,7 +237,6 @@ impl Playit {
                 },
                 () = self.0.kill.notified() => return self.end(child, stdin, true).await,
                 _ = changed.changed() => {
-                    // Un serveur a changé de mode : l'agent n'en sait rien, et le tunnel resterait ouvert sur Internet.
                     if !self.tunnels_allowed() { return self.end(child, stdin, true).await; }
                     if !self.wanted() { return self.end(child, stdin, false).await; }
                 }
@@ -284,7 +265,6 @@ impl Playit {
         false
     }
 
-    /// false : l'agent doit être arrêté tout de suite.
     async fn message(&self, v: &Value, stdin: &mut ChildStdin, sent: &mut bool, key_file: &std::path::Path) -> bool {
         let life = match v["message_kind"].as_str() {
             Some("hello") => { let _ = send(stdin, json!({ "type": "subscribe" })).await; return true; }
@@ -295,7 +275,6 @@ impl Playit {
         let bad_key = || { self.set(|v| (v.phase, v.message, v.tunnels) = (Phase::BadKey, Some(tr!("playit.gg a refusé la clé de cet agent (agent supprimé ou délié du compte ?). Délie puis relie ton compte.")), vec![])); false };
         let text = |v: &Value| v.as_str().unwrap_or("").chars().filter(|c| !c.is_control()).take(200).collect::<String>();
         match life["state"].as_str() {
-            // Une clé refusée ramène l'agent ici : jamais renvoyée en boucle.
             Some("waiting_for_secret") if *sent => return bad_key(),
             Some("waiting_for_secret") => {
                 let Some(k) = self.key().clone() else { return false };
@@ -306,7 +285,7 @@ impl Playit {
             Some("disabled_over_limit") => self.set(|v| (v.phase, v.message, v.tunnels) = (Phase::Limit, Some(tr!("Ton compte playit a atteint la limite de son offre (agents ou ports).")), vec![])),
             Some("error") => { let m = tr!("Erreur de l'agent playit : {0}", text(&life["data"]["message"])); self.set(|v| (v.phase, v.message) = (Phase::Error, Some(m))) }
             Some("running") => {
-                let _ = std::fs::remove_file(key_file); // déjà lue par l'agent
+                let _ = std::fs::remove_file(key_file);
                 let d = &life["data"];
                 let list = || d["tunnels"].as_array().into_iter().flatten();
                 *self.0.raw.lock().unwrap_or_else(|e| e.into_inner()) = list().map(|t| (text(&t["display_address"]), text(&t["destination"]))).collect();
@@ -328,7 +307,6 @@ async fn send(stdin: &mut ChildStdin, request: Value) -> std::io::Result<()> {
     stdin.write_all(l.as_bytes()).await?;
     stdin.flush().await
 }
-
 
 #[cfg(test)]
 mod tests {

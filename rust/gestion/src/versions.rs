@@ -1,4 +1,3 @@
-//! Quelles versions existent, et pour chacune : quoi télécharger, avec quelle empreinte et quel Java.
 use crate::download::{Algo, Hash, json, text};
 use crate::model::ServerType;
 use crate::text::Result;
@@ -34,7 +33,6 @@ fn stable(id: impl Into<String>) -> VersionOption {
 #[derive(Clone, Debug)]
 pub struct Artifact {
     pub url: String,
-    /// Chemin dans le dossier du serveur.
     pub file: String,
     pub hash: Hash,
     pub size: Option<u64>,
@@ -52,7 +50,6 @@ pub struct Install {
     pub mc: String,
     pub loader: Option<String>,
     pub java: u32,
-    /// Forge et NeoForge : le premier fichier est l'installeur officiel, à exécuter.
     pub installer: bool,
     pub artifacts: Vec<Artifact>,
     pub warnings: Vec<String>,
@@ -79,13 +76,11 @@ pub fn at_least(mc: &str, min: &str) -> bool {
     compare(mc, min) != Ordering::Less
 }
 
-/// Un numéro de version entre dans des adresses et des chemins : forme stricte.
 pub fn check(v: &str) -> Result<()> {
     let ok = (1..=64).contains(&v.len()) && v.as_bytes()[0].is_ascii_alphanumeric() && v.bytes().all(|b| b.is_ascii_alphanumeric() || b".+-_".contains(&b)) && !v.contains("..");
     if ok { Ok(()) } else { bail!("Version invalide."; "Choisis une version dans la liste.") }
 }
 
-/// Réponse gardée dix minutes : changer d'étape dans l'assistant ne relance pas les mêmes requêtes.
 async fn cached(url: &str) -> Result<String> {
     static CACHE: Mutex<BTreeMap<String, (Instant, String)>> = Mutex::new(BTreeMap::new());
     let hit = CACHE.lock().unwrap().get(url).filter(|(t, _)| t.elapsed() < Duration::from_secs(600)).map(|(_, s)| s.clone());
@@ -119,7 +114,6 @@ struct ManifestEntry {
     sha1: String,
 }
 
-/// Fiche d'une version, vérifiée avec l'empreinte donnée par le manifeste de Mojang.
 async fn mojang(mc: &str) -> Result<Value> {
     check(mc)?;
     let m: Manifest = cached_json(MOJANG).await?;
@@ -162,7 +156,6 @@ pub async fn list_minecraft(kind: ServerType) -> Result<Vec<VersionOption>> {
         ServerType::Purpur => {
             let p: Value = cached_json(PURPUR).await?;
             let mut l = newest_first(p["versions"].as_array().into_iter().flatten().filter_map(Value::as_str).map(stable).collect());
-            // Purpur suit Paper avec du retard : dit clairement, au lieu de laisser croire à une panne.
             if let (Some(first), Ok(m)) = (l.first_mut(), cached_json::<Manifest>(MOJANG).await)
                 && compare(&m.latest.release, &first.id) == Ordering::Greater
             {
@@ -174,7 +167,6 @@ pub async fn list_minecraft(kind: ServerType) -> Result<Vec<VersionOption>> {
             let g: Vec<Value> = cached_json(&format!("{FABRIC}/versions/game")).await?;
             g.iter().filter(|v| v["stable"] == true).filter_map(|v| v["version"].as_str()).map(stable).collect()
         }
-        // Forge 1.17 et plus : avant, le lancement se faisait autrement.
         ServerType::Forge => {
             let p: Value = cached_json(FORGE_PROMOS).await?;
             let mut l: Vec<VersionOption> = p["promos"].as_object().into_iter().flat_map(|o| o.keys()).filter_map(|k| k.rsplit_once('-')).map(|(mc, _)| mc).filter(|mc| at_least(mc, "1.17")).map(stable).collect();
@@ -194,7 +186,6 @@ pub async fn list_minecraft(kind: ServerType) -> Result<Vec<VersionOption>> {
     })
 }
 
-/// Builds (Paper, Purpur) ou versions du chargeur de mods, la plus récente d'abord.
 pub async fn list_loaders(kind: ServerType, mc: &str) -> Result<Vec<VersionOption>> {
     check(mc)?;
     Ok(match kind {
@@ -234,7 +225,6 @@ async fn maven(base: &str) -> Result<Vec<String>> {
     Ok(xml.split("<version>").skip(1).filter_map(|s| s.split_once("</version>")).map(|(v, _)| v.trim().to_owned()).filter(|v| check(v).is_ok()).collect())
 }
 
-/// 21.1.192 → 1.21.1 ; 21.0.x → 1.21 ; schéma de 2026 : 26.4.0.34-beta → 26.4.
 fn neoforge_mc(v: &str) -> Option<String> {
     let p: Vec<u32> = v.split('-').next()?.split('.').map(|x| x.parse().ok()).collect::<Option<_>>()?;
     match p[..] {
@@ -311,7 +301,6 @@ pub async fn resolve(kind: ServerType, mc: &str, loader: Option<&str>) -> Result
                 bail!("Profil Fabric inattendu : installation refusée par sécurité."; "Réessaie plus tard ou choisis une autre version.");
             }
             let arts = futures_util::future::try_join_all(libs.iter().map(fabric_lib)).await?;
-            // Seuls des réglages « -XX: » simples sont repris du profil : jamais un agent ni un chemin.
             let safe = |a: &str| a.strip_prefix("-XX:").is_some_and(|x| x.len() <= 60 && x.trim_start_matches(['+', '-']).bytes().all(|b| b.is_ascii_alphanumeric()));
             let jvm = p["arguments"]["jvm"].as_array().into_iter().flatten().filter_map(Value::as_str).filter(|a| safe(a)).map(str::to_owned).collect();
             out.fabric = Some(FabricLaunch { jvm, classpath: arts.iter().map(|a| a.file.clone()).collect() });
@@ -339,7 +328,6 @@ pub async fn resolve(kind: ServerType, mc: &str, loader: Option<&str>) -> Result
     Ok(out)
 }
 
-/// Bibliothèque Fabric : chemin Maven et empreinte (profil, sinon fichier publié à côté). Aucune = refus.
 async fn fabric_lib(lib: &Value) -> Result<Artifact> {
     let name = lib["name"].as_str().unwrap_or("");
     let p: Vec<&str> = name.split(':').collect();

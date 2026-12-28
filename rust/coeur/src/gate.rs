@@ -1,5 +1,3 @@
-//! Filtre entre un invité et le serveur Minecraft : seul le protocole Minecraft passe, à un débit raisonnable.
-//! L'invité ne choisit ni l'adresse ni le port (toujours 127.0.0.1:<port du serveur>).
 use std::time::{Duration, Instant};
 
 const MAX_HANDSHAKE: u32 = 1200;
@@ -11,7 +9,6 @@ pub enum Check {
     Bad,
 }
 
-/// Entier variable de Minecraft : (valeur, position suivante).
 pub fn varint(b: &[u8], at: usize) -> Result<(u32, usize), Check> {
     let mut v = 0u32;
     for i in 0..5 {
@@ -24,7 +21,6 @@ pub fn varint(b: &[u8], at: usize) -> Result<(u32, usize), Check> {
     Err(Check::Bad)
 }
 
-/// Premier paquet d'une connexion Minecraft (« handshake », ou ancien ping 0xFE).
 pub fn check_handshake(b: &[u8]) -> Check {
     if b.first() == Some(&0xfe) {
         return Check::Ok;
@@ -44,7 +40,6 @@ pub fn check_handshake(b: &[u8]) -> Check {
     let next = (|| {
         let (_, at) = varint(p, start + 1)?;
         let (host, at) = varint(p, at)?;
-        // Longueur annoncée par l'invité : bornée avant toute addition.
         if host > MAX_HANDSHAKE {
             return Err(Check::Bad);
         }
@@ -56,7 +51,6 @@ pub fn check_handshake(b: &[u8]) -> Check {
     }
 }
 
-/// Débit partagé par toutes les connexions d'un même invité.
 pub struct Bucket {
     tokens: f64,
     last: Instant,
@@ -69,7 +63,6 @@ impl Bucket {
         Self { tokens: burst.into(), last: Instant::now(), rate: rate.into(), burst: burst.into() }
     }
 
-    /// Attente avant de laisser passer n octets.
     pub fn take(&mut self, n: usize, now: Instant) -> Duration {
         let gained = now.saturating_duration_since(self.last).as_secs_f64() * self.rate;
         self.tokens = (self.tokens + gained).min(self.burst) - n as f64;
@@ -116,7 +109,6 @@ mod tests {
             }
             let _ = check_handshake(&b[..i % 49]);
         }
-        // Longueur d'adresse géante.
         assert_eq!(check_handshake(&[11, 0, 1, 0xff, 0xff, 0xff, 0xff, 0x0f, 0, 0, 1, 1]), Check::Bad);
     }
 

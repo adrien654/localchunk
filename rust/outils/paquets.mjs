@@ -1,9 +1,3 @@
-// Fabrique les paquets Windows : installeur et version portable du Serveur et du Client.
-// Usage : node outils/paquets.mjs            (paquets/sortie/)
-//         node outils/paquets.mjs --essai    (mêmes installeurs sous un autre nom et une autre identité, pour les
-//                                             essayer sans toucher au LocalChunk installé sur ce PC ; programmes
-//                                             compilés avec --profile essai --features …/essai)
-//         --sans-compiler : reprend les programmes déjà compilés
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -20,12 +14,10 @@ if (!essai && version.includes('-')) console.warn(`Attention : ${version} est un
 const nsisRoot = path.join(process.env.LOCALAPPDATA, 'electron-builder', 'Cache');
 const find = (d, name, depth = 5) => fs.existsSync(d) && depth ? fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? find(path.join(d, e.name), name, depth - 1) ?? [] : e.name === name ? [path.join(d, e.name)] : [])) : [];
 const makensis = process.env.MAKENSIS ?? find(nsisRoot, 'makensis.exe')[0];
-// Greffon NSIS qui donne son identité Windows à un raccourci.
 const plugins = process.env.NSIS_PLUGINS ?? find(nsisRoot, 'WinShell.dll').map(path.dirname).find((d) => d.endsWith('x86-unicode'));
 if (!plugins) throw new Error('WinShell.dll introuvable (variable NSIS_PLUGINS)');
 if (!makensis) throw new Error('makensis.exe introuvable (variable MAKENSIS)');
 
-// Les textes et les licences doivent être à jour avant de compiler.
 run('node', ['outils/langues.mjs']);
 if (!essai && !has('--sans-compiler')) {
   run('node', ['outils/licences.mjs']);
@@ -35,7 +27,6 @@ const out = path.join(root, 'paquets', essai ? 'essai' : 'sortie');
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 
-/** Identifiant de l'entrée de désinstallation, calculé comme le faisait la version 1.x : on prend sa place. */
 function guid(id) {
   const h = crypto.createHash('sha1').update(Buffer.from('50e065bc313411e69bab38c9862bdaf3', 'hex')).update(id).digest().subarray(0, 16);
   h[6] = (h[6] & 15) | 0x50;

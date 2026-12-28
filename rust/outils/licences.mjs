@@ -1,5 +1,3 @@
-// Écrit THIRD_PARTY_NOTICES.txt : licence et texte de chaque bibliothèque Rust livrée (Windows et Linux).
-// Usage : node outils/licences.mjs   (échoue si une licence est absente ou incompatible avec la GPL-3.0)
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -14,11 +12,9 @@ for (const target of ['x86_64-pc-windows-msvc', 'x86_64-unknown-linux-gnu']) {
   const nodes = new Map(m.resolve.nodes.map((n) => [n.id, n]));
   const todo = m.workspace_members.filter((id) => /lc-(client|serveur)/.test(by.get(id).name));
   const seen = new Set(todo);
-  // Seulement ce qui finit dans le programme : ni outils de compilation, ni essais.
   while (todo.length) for (const d of nodes.get(todo.pop()).deps) if (d.dep_kinds.some((k) => k.kind === null) && !seen.has(d.pkg)) { seen.add(d.pkg); todo.push(d.pkg); }
   for (const id of seen) if (by.get(id).source) all.set(id, by.get(id));
 }
-/** Une licence au choix (OR) suffit ; toutes celles liées par AND doivent convenir. */
 const fine = (e) => e.replace(/\//g, ' OR ').replace(/[()]/g, ' ').split(/ AND /).every((p) => p.split(/ OR /).some((l) => OK.has(l.trim())));
 const texts = new Map();
 const lines = [];

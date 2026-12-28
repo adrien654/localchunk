@@ -1,5 +1,3 @@
-//! Backups : archive zip avec manifeste, empreinte de chaque fichier, vérifiée avant toute restauration.
-//! Même format que les versions 1.x.
 use crate::fs_safe::{self, Entry, copy_dir, join_rel, random_hex, remove_dir, rename_retry, sha256_file, sha256_many, walk};
 use crate::model::{ServerConfig, ServerType, now_iso};
 use crate::process::{Proc, WORLD_SAVED};
@@ -91,7 +89,6 @@ struct ManifestFile {
     sha256: String,
 }
 
-/// Jamais sauvegardés : journaux, caches, verrou de monde, et tout ce qui ressemble à un secret.
 pub fn excluded(rel: &str, dir: bool) -> bool {
     let l = rel.to_lowercase();
     if dir {
@@ -148,11 +145,9 @@ pub type Step = Arc<dyn Fn(String, Option<f32>) + Send + Sync>;
 
 pub struct Store {
     root: RwLock<PathBuf>,
-    /// Sur le même disque que les serveurs : copie à chaud et restauration.
     staging: PathBuf,
 }
 
-/// Dossier de travail effacé dans tous les cas, même en cas d'erreur.
 struct Work(PathBuf);
 impl Drop for Work {
     fn drop(&mut self) {
@@ -199,7 +194,6 @@ impl Store {
     pub fn get(&self, server: &str, id: &str) -> Result<Meta> {
         let ok = (22..=40).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_hexdigit() || b"TZ-".contains(&b));
         let m = if ok { fs_safe::read_json::<Meta>(&self.dir(server)?.join(format!("{id}.json")))? } else { None };
-        // Fiche trafiquée : le nom d'archive ne doit jamais mener hors du dossier.
         match m {
             Some(m) if m.server_id == server && m.id == id && fs_safe::safe_part(&m.file) => Ok(m),
             _ => bail!("Backup introuvable."; "Actualise la liste des backups ; le disque de backup est peut-être débranché."),
@@ -224,7 +218,6 @@ impl Store {
         Ok(())
     }
 
-    /// Serveur allumé : save-off, save-all confirmé, copie rapide, save-on (toujours), puis compression de la copie.
     pub async fn create(&self, cfg: &ServerConfig, req: Request, proc: Option<Arc<Proc>>, step: Step) -> Result<Meta> {
         let id = format!("{}-{}", now_iso().replace([':', '.'], "-"), random_hex(3));
         let dir = self.dir(&cfg.id)?;
@@ -244,7 +237,6 @@ impl Store {
         })
         .await??;
 
-        // Un backup de configuration ne touche pas au monde : pas besoin d'arrêter les sauvegardes du jeu.
         let live = proc.filter(|p| req.scope == Scope::Full && p.alive());
         let hot = live.is_some();
         let mut source = cfg.dir.clone();
@@ -253,7 +245,6 @@ impl Store {
             let copy = self.staging.join(format!("backup-{id}"));
             work = Some(Work(copy.clone()));
             step(tr!("Sauvegarde du monde en cours (save-all)"), None);
-            /// `save-on` quoi qu'il arrive, même si l'opération est interrompue : sinon le monde ne serait plus sauvegardé.
             struct SaveOn(Arc<Proc>);
             impl Drop for SaveOn {
                 fn drop(&mut self) {
@@ -274,7 +265,6 @@ impl Store {
         }
 
         let mut config = cfg.clone();
-        // Jamais de secret ni de chemin de ce PC dans une archive que l'on peut donner.
         config.dir = PathBuf::new();
         config.discord = None;
         config.extra.remove("discord");
@@ -328,7 +318,6 @@ impl Store {
         if p.is_file() { Ok(p) } else { bail!("Fichier de backup introuvable."; "Si le backup est sur un disque externe, branche-le puis réessaie.") }
     }
 
-    /// Empreinte de l'archive, puis de chaque fichier dedans. Renvoie le nombre de fichiers contrôlés.
     pub fn verify(&self, m: &Meta) -> Result<usize> {
         let zip = self.zip_of(m)?;
         if sha256_file(&zip)? != m.sha256 {
@@ -358,7 +347,6 @@ impl Store {
         Ok(total)
     }
 
-    /// Extraction protégée dans un dossier temporaire, chaque fichier comparé au manifeste.
     fn unpack(&self, m: &Meta, step: &Step) -> Result<(Work, Manifest, Vec<Entry>)> {
         let zip = self.zip_of(m)?;
         step(tr!("Vérification de l'archive"), None);
@@ -384,7 +372,6 @@ impl Store {
         Ok((work, man, files))
     }
 
-    /// Serveur arrêté, état actuel déjà sauvegardé par l'appelant. L'ancien dossier n'est supprimé qu'une fois le nouveau en place.
     pub fn restore(&self, m: &Meta, target: &Path, step: &Step) -> Result<ServerConfig> {
         let (work, man, _) = self.unpack(m, step)?;
         step(tr!("Remplacement des fichiers"), None);
@@ -405,7 +392,6 @@ impl Store {
         Ok(man.config)
     }
 
-    /// Seules les catégories choisies sont remplacées. Renvoie le nombre de fichiers remis.
     pub fn restore_parts(&self, m: &Meta, target: &Path, parts: &[Part], step: &Step) -> Result<usize> {
         let (_work, _, files) = self.unpack(m, step)?;
         step(tr!("Remplacement des fichiers"), None);

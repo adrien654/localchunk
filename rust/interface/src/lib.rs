@@ -1,4 +1,3 @@
-//! Pièces d'interface communes au Client et au Serveur : champs, boutons, dialogues, éditeur, graphiques.
 pub mod bidi;
 pub mod chart;
 pub mod editor;
@@ -7,7 +6,6 @@ pub mod input;
 pub mod instance;
 pub mod widgets;
 
-/// Langues de l'application qui appelle cette macro (fichiers `langues/*.json`).
 #[macro_export]
 macro_rules! langues {
     () => {

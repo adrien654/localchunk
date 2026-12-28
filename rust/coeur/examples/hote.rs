@@ -1,6 +1,3 @@
-//! Hôte d'essai : relie un serveur Minecraft local au P2P, sans fenêtre.
-//! Usage : hote <port Minecraft> <dossier de sortie> [public]
-//! Écrit le lien dans <dossier>/lien.txt. S'arrête quand <dossier>/stop apparaît.
 use lc_coeur::code::{Code, Invite};
 use lc_coeur::host::{Host, HostOptions};
 use lc_coeur::net::Net;
@@ -8,7 +5,6 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-/// Annuaire local minimal : PUT et GET /pkarr/<clé>.
 async fn directory() -> String {
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/pkarr", l.local_addr().unwrap());
@@ -72,7 +68,6 @@ async fn main() {
             println!("invités : {now:?}");
             seen = now;
         }
-        // « redemarre » : l'hôte s'arrête 3 s puis revient avec la même identité.
         if std::fs::remove_file(dir.join("redemarre")).is_ok() {
             host.stop().await;
             println!("hôte arrêté");

@@ -1,4 +1,3 @@
-//! Téléchargements : HTTPS, liste fermée de sources officielles, empreinte obligatoire.
 use crate::text::{Error, Result};
 use crate::{bail, err, fs_safe, tr};
 use futures_util::StreamExt;
@@ -15,7 +14,6 @@ const HOSTS: &[&str] = &[
     "piston-meta.mojang.com", "piston-data.mojang.com", "launchermeta.mojang.com", "launcher.mojang.com",
     "fill.papermc.io", "fill-data.papermc.io", "api.purpurmc.org", "meta.fabricmc.net", "maven.fabricmc.net",
     "files.minecraftforge.net", "maven.minecraftforge.net", "maven.neoforged.net",
-    // Java (Eclipse Adoptium) : les fichiers sont hébergés sur GitHub.
     "api.adoptium.net", "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com",
     "api.playit.gg", "api.modrinth.com", "cdn.modrinth.com", "api.github.com", "api.mohistmc.com", "mohistmc.com",
 ];
@@ -38,7 +36,6 @@ pub struct Hash {
 }
 
 impl Hash {
-    /// None si l'empreinte n'a pas exactement la forme attendue.
     pub fn new(algo: Algo, value: &str) -> Option<Self> {
         let len = match algo {
             Algo::Sha512 => 128,
@@ -98,7 +95,6 @@ impl Hasher {
     }
 }
 
-/// HTTPS et hôte exactement dans la liste, y compris après chaque redirection.
 pub fn check_url(raw: &str) -> Result<Url> {
     let Ok(u) = Url::parse(raw) else {
         bail!("Adresse de téléchargement invalide."; "Réessaie plus tard ; si le problème persiste, la source officielle a peut-être changé.")
@@ -121,7 +117,6 @@ fn client() -> &'static Client {
             .https_only(true)
             .redirect(redirect::Policy::none())
             .connect_timeout(Duration::from_secs(20))
-            // Coupé seulement si plus RIEN n'arrive : un gros fichier lent mais actif n'est jamais interrompu.
             .read_timeout(Duration::from_secs(60))
             .build()
             .expect("client HTTPS")
@@ -154,7 +149,6 @@ fn network(e: reqwest::Error) -> Error {
     Error { message: tr!("Connexion impossible."), hint: e.without_url().to_string(), definitive: false }
 }
 
-/// Nouvelles tentatives sur une coupure passagère, jamais sur un refus (empreinte fausse, fichier absent…).
 async fn retry<T, F: Future<Output = Result<T>>>(mut f: impl FnMut() -> F) -> Result<T> {
     for i in 1.. {
         match f().await {
@@ -185,7 +179,6 @@ pub async fn json<T: DeserializeOwned>(url: &str) -> Result<T> {
     serde_json::from_str(&text(url, TEXT_LIMIT).await?).map_err(|_| err!("Réponse illisible de la source officielle."; "Réessaie plus tard."))
 }
 
-/// POST JSON vers une source autorisée. Aucune redirection suivie.
 pub async fn post<T: DeserializeOwned>(url: &str, body: &serde_json::Value) -> Result<T> {
     let r = client().post(check_url(url)?).timeout(Duration::from_secs(20)).json(body).send().await.map_err(network)?;
     if r.status().as_u16() == 429 {
@@ -199,8 +192,6 @@ pub async fn post<T: DeserializeOwned>(url: &str, body: &serde_json::Value) -> R
 
 pub type Progress<'a> = &'a (dyn Fn(Option<f32>) + Send + Sync);
 
-/// Télécharge à côté, vérifie, puis met en place. Empreinte fausse : le fichier n'existe jamais sous son vrai nom.
-/// Renvoie le SHA-256 du fichier.
 pub async fn file(url: &str, dest: &Path, expected: &Hash, size: Option<u64>, progress: Progress<'_>) -> Result<String> {
     retry(|| once(url, dest, expected, size, progress)).await
 }

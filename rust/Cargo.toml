@@ -18,11 +18,9 @@ codegen-units = 1
 strip = true
 overflow-checks = true
 
-# Même en développement, les calculs de chiffrement tournent à pleine vitesse.
 [profile.dev.package."*"]
 opt-level = 2
 
-# Essais : même code optimisé, compilation bien plus rapide.
 [profile.essai]
 inherits = "release"
 lto = false

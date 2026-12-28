@@ -1,5 +1,3 @@
-//! Anti-triche : anti-xray de Paper, GrimAC, CoreProtect, et protections à cocher. L'état affiché est toujours relu
-//! dans les fichiers.
 use crate::model::ServerType;
 use crate::props::{self, Properties};
 use crate::text::Result;
@@ -10,11 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::sync::LazyLock;
 
-// ---------------------------------------------------------------------------
-// Anti-xray (valeurs recommandées par la documentation de Paper)
-// ---------------------------------------------------------------------------
 const OVER_HIDDEN_1: &str = "chest coal_ore deepslate_coal_ore copper_ore deepslate_copper_ore raw_copper_block diamond_ore deepslate_diamond_ore emerald_ore deepslate_emerald_ore gold_ore deepslate_gold_ore iron_ore deepslate_iron_ore raw_iron_block lapis_ore deepslate_lapis_ore redstone_ore deepslate_redstone_ore";
-/// Sans « air » : il baisserait les images par seconde des joueurs.
 const OVER_HIDDEN_2: &str = "copper_ore deepslate_copper_ore raw_copper_block diamond_ore deepslate_diamond_ore gold_ore deepslate_gold_ore iron_ore deepslate_iron_ore raw_iron_block lapis_ore deepslate_lapis_ore redstone_ore deepslate_redstone_ore";
 const OVER_REPL_2: &str = "chest amethyst_block andesite budding_amethyst calcite coal_ore deepslate_coal_ore deepslate diorite dirt emerald_ore deepslate_emerald_ore granite gravel oak_planks smooth_basalt stone tuff";
 const NETHER_HIDDEN_1: &str = "ancient_debris nether_gold_ore nether_quartz_ore";
@@ -27,13 +21,11 @@ pub struct Worlds {
     pub nether: Option<String>,
 }
 
-/// Dossier du monde principal, limité à un nom simple.
 pub fn level_name(dir: &Path) -> String {
     let n: String = Properties::read(dir).get("level-name").unwrap_or_default().chars().filter(|c| c.is_ascii_alphanumeric() || "_- ".contains(*c)).collect();
     if n.trim().is_empty() { "world".into() } else { n.trim().into() }
 }
 
-/// Ancien format (world_nether/) ou nouveau (world/dimensions/minecraft/the_nether/).
 pub fn world_configs(dir: &Path) -> Worlds {
     let l = level_name(dir);
     let pick = |c: [String; 2]| c.into_iter().find(|f| dir.join(f).is_file());
@@ -69,7 +61,6 @@ pub fn set_xray(dir: &Path, w: &Worlds, mode: u8) -> Result<Vec<String>> {
     Ok(done)
 }
 
-/// Mode réellement écrit. None : fichier absent ou illisible.
 pub fn read_xray(dir: &Path, file: Option<&String>) -> Option<u8> {
     let y = yaml::read(&dir.join(file?))?;
     let x = at(&y, &XRAY);
@@ -77,9 +68,6 @@ pub fn read_xray(dir: &Path, file: Option<&String>) -> Option<u8> {
     x["engine-mode"].as_i64().filter(|m| (1..=3).contains(m)).map(|m| m as u8)
 }
 
-// ---------------------------------------------------------------------------
-// GrimAC : alertes seules par défaut
-// ---------------------------------------------------------------------------
 pub const PUNISHMENTS: &str = "plugins/GrimAC/punishments.yml";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -94,7 +82,6 @@ fn keep(c: &str) -> bool {
     ["[alert]", "[webhook]", "[log]"].iter().any(|k| l.contains(k))
 }
 
-/// Garde les alertes, retire toute sanction, puis ajoute celle choisie au seuil donné.
 pub fn set_grim(dir: &Path, mode: GrimMode, threshold: u32) -> Result<Vec<String>> {
     let file = dir.join(PUNISHMENTS);
     if !file.is_file() {
@@ -154,7 +141,6 @@ pub struct GrimAlert {
     pub check: String,
 }
 
-/// Préfixe de Grim juste après l'en-tête du journal : un joueur ne peut pas imiter une alerte dans le chat.
 pub fn parse_alert(line: &str) -> Option<GrimAlert> {
     static HEAD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(?:\[[^\]]*\] ?)+:\s*[\[(]?Grim(?:AC)?\b[^A-Za-z0-9_<]*(.*)$").unwrap());
     static BODY: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^([A-Za-z0-9_]{3,16}) failed ([A-Za-z][A-Za-z0-9 _-]{1,40}?)(?: \(|\s*$| x\d| VL)").unwrap());
@@ -162,7 +148,6 @@ pub fn parse_alert(line: &str) -> Option<GrimAlert> {
     Some(GrimAlert { at: String::new(), player: c[1].into(), check: c[2].trim().into() })
 }
 
-/// Paramètres CoreProtect validés : aucun texte libre n'arrive dans la console.
 pub fn core_protect(user: &str, time: &str, radius: &str) -> Result<String> {
     let user = user.trim();
     if user.is_empty() {
@@ -182,18 +167,13 @@ pub fn core_protect(user: &str, time: &str, radius: &str) -> Result<String> {
     Ok(format!("u:{user} t:{time} r:{r}"))
 }
 
-/// Mods qui changent les mouvements ou les combats : faux positifs probables.
 pub fn risky(name: &str) -> bool {
     static R: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)combat|epicfight|epic_fight|parcour|parkour|jetpack|elytra|grappl|climb|dash|doublejump|double_jump|wall_?jump|create|mekanism|valkyrien|immersive_portals|gravity|speed|sprint|slide|swim").unwrap());
     R.is_match(name)
 }
 
-// ---------------------------------------------------------------------------
-// Protections à cocher. None : option absente pour ce type de serveur, ou pas encore créée.
-// ---------------------------------------------------------------------------
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct Protections {
-    /// Minutes avant l'expulsion d'un joueur inactif. 0 = jamais.
     pub afk_minutes: u32,
     pub anti_fly: bool,
     pub secure_chat: bool,
@@ -224,7 +204,6 @@ pub fn read_protections(dir: &Path, kind: ServerType) -> Protections {
             out.item_obfuscation = Some(at(&g, &ITEMS).as_bool() == Some(true));
             out.packet_limiter = Some(number(&at(&g, &PACKETS)["max-packet-rate"]).is_some_and(|r| r > 0.0));
         }
-        // Décorations ET structures : les deux doivent être aléatoires.
         out.anti_seed = yaml::read(&dir.join(WORLD)).map(|w| ["feature-seeds", "structure-seeds"].iter().all(|k| w[*k][RANDOM].as_bool() == Some(true)));
     }
     out
@@ -244,7 +223,6 @@ pub fn write_protections(dir: &Path, kind: ServerType, want: &Protections) -> Re
     let afk = if want.afk_minutes > 0 { format!("{} min", want.afk_minutes) } else { tr!("désactivé") };
     let mut done = vec![tr!("server.properties : anti-AFK {0}, anti-vol {1}, chat signé {2}, liste des joueurs {3}", afk, state(want.anti_fly), state(want.secure_chat), if want.hide_players { tr!("masquée") } else { tr!("visible") })];
     if kind == ServerType::Purpur && dir.join("purpur.yml").is_file() {
-        // Purpur marque seulement le joueur « AFK » si kick-if-idle est faux.
         yaml::edit(&dir.join("purpur.yml"), &[(&["world-settings", "default", "gameplay-mechanics", "player", "idle-timeout", "kick-if-idle"], Value::Bool(want.afk_minutes > 0))])?;
     }
     let paper = [want.item_obfuscation, want.packet_limiter, want.anti_seed];
@@ -258,7 +236,6 @@ pub fn write_protections(dir: &Path, kind: ServerType, want: &Protections) -> Re
     let mut g: Vec<(Vec<&str>, Value)> = vec![];
     if let Some(on) = want.item_obfuscation { g.push((ITEMS.to_vec(), Value::Bool(on))); }
     if let Some(on) = want.packet_limiter {
-        // Valeurs par défaut de Paper. -1 = limiteur coupé.
         for (k, v) in [("action", Value::Str("KICK".into())), ("interval", Value::Real(7.0)), ("max-packet-rate", Value::Real(if on { 500.0 } else { -1.0 }))] {
             g.push((vec![PACKETS[0], PACKETS[1], k], v));
         }

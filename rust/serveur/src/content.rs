@@ -1,4 +1,3 @@
-//! Onglets Mods et Plugins : Modrinth, serveurs hybrides, passage d'un Vanilla à Paper.
 use crate::app::*;
 use gpui::{Div, SharedString, Window, div, prelude::*, px, rgb};
 use lc_gestion::backups::bytes;
@@ -43,7 +42,6 @@ impl Server {
         self.panel.as_ref().map(|p| p.content.kind)
     }
 
-    /// `updates` : interroge aussi Modrinth pour les nouvelles versions.
     pub fn load_content(&mut self, updates: bool, cx: &mut Cx) {
         let (m, id, kind) = (self.core.m.clone(), self.id(), self.kind_of_content());
         let Some(v) = self.view().cloned() else { return };
@@ -73,7 +71,6 @@ impl Server {
         let handle = w.window_handle();
         let (key, from) = (id.clone(), id.clone());
         self.run(&key, cx, async move { m.plan(&id, &project, kind).await }, move |me, r, cx| match r {
-            // La question porte sur le serveur d'où elle vient, jamais sur celui ouvert entre-temps.
             _ if me.id() != from => {}
             Ok(p) => { let a = me.install_question(&p, word, kind); cx.defer(move |cx| { let _ = handle.update(cx, |view, w, cx| if let Ok(me) = view.downcast::<Server>() { me.update(cx, |me, cx| me.ask(a, w, cx)) }); }) }
             Err(e) => me.fail(e, cx),
@@ -153,7 +150,6 @@ impl Server {
             .when(!off, |d| d.child(info().child(text(tf("Arrête le serveur pour ajouter, mettre à jour ou retirer des {0}s : un backup est fait automatiquement avant chaque changement.", &[word]))))).child(mine).child(more)
     }
 
-    /// Un Vanilla n'accepte pas de plugins : proposer Paper.
     pub fn no_plugins(&self, v: &View, cx: &mut Cx) -> Div {
         let (off, mc) = (stopped(v), v.cfg.mc_version.clone());
         card().child(heading("t-paper", t("Activer les plugins")).mb(px(8.))).child(text(format!("{} {} {}", t("Le serveur Vanilla n'accepte pas de plugins. Pour en utiliser (et activer l'anti-cheat), passe-le sur"), t("Paper"), t(": même version de Minecraft, même monde, compatible avec les plugins Bukkit/Spigot/Paper."))))

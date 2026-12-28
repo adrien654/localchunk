@@ -1,4 +1,3 @@
-//! Essai réel, sans fenêtre. Usage : reel <dossier jetable> <type> <version|recent> [complet]
 use lc_gestion::anticheat::{GrimMode, Protections};
 use lc_gestion::backups::Part;
 use lc_gestion::manage::Act;
@@ -64,7 +63,6 @@ async fn main() -> Result<()> {
     let t = Instant::now();
     m.stop(&id).await?;
     check(&format!("arrêt propre ({:.1} s)", t.elapsed().as_secs_f32()), wait(&m, &id, Status::Stopped, 5).await);
-    // Relecture complète depuis le disque, comme à la prochaine ouverture.
     m.save().await?;
     let again = Manager::load(paths())?;
     check("relu à l'identique", again.cfg(&id)? == m.cfg(&id)?);
@@ -92,7 +90,6 @@ async fn full(m: &Manager, id: &str, root: &std::path::Path) -> Result<()> {
     check("mod refusé serveur allumé", m.set_xray(id, 1).await.is_err());
     m.stop(id).await?;
 
-    // Sabotage : réglages, jar principal, plugin ajouté.
     std::fs::write(dir.join("server.properties"), read("server.properties").replace("online-mode=true", "online-mode=false").replace("server-ip=127.0.0.1", "server-ip="))?;
     std::fs::write(dir.join("plugins/intrus.jar"), "x")?;
     let e = m.start(id, false).await.err();
@@ -112,7 +109,6 @@ async fn full(m: &Manager, id: &str, root: &std::path::Path) -> Result<()> {
     check("opérateur inconnu signalé", m.cfg(id)?.security_alerts.iter().any(|a| a.message.contains("pirate")));
     m.stop(id).await?;
 
-    // Plugin de Modrinth, protections, annulation.
     m.set_xray(id, 2).await?;
     let ac = m.anticheat(id)?;
     check("anti-xray écrit partout", ac.overworld == Some(2) && ac.nether.is_none_or(|n| n == 2) && !ac.xray_live);
@@ -141,7 +137,6 @@ async fn full(m: &Manager, id: &str, root: &std::path::Path) -> Result<()> {
     let copy = m.duplicate(id, "Copie").await?;
     check("dupliqué", m.cfg(&copy)?.port != m.cfg(id)?.port);
 
-    // « Arrêter » pendant la préparation, puis arrêt brutal de Java.
     let (m2, id2) = (m.clone(), id.to_owned());
     let s = tokio::spawn(async move { m2.start(&id2, false).await.is_ok() });
     tokio::time::sleep(Duration::from_millis(30)).await;

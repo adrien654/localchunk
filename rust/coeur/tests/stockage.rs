@@ -1,4 +1,3 @@
-//! Fichier de réglages : ce qui est écrit sur le disque, et ce qui se passe s'il est abîmé ou trafiqué.
 #![cfg(windows)]
 use lc_coeur::code::Code;
 use lc_coeur::secret;
@@ -30,9 +29,7 @@ fn rien_en_clair_et_relecture_identique() {
     let inv = again.servers()[0].invite().unwrap();
     assert_eq!((inv.host, inv.code == code), (Some([7; 32]), true));
     assert_eq!(again.pinned(&code), Some([7; 32]));
-    // Même serveur rejoint deux fois : une seule ligne.
     again.remember([7; 32], &Code::generate(), "Chez Léa").unwrap();
-    // Menu du premier lancement : montré une seule fois.
     assert!(!again.welcomed());
     again.end_welcome().unwrap();
     assert!(Store::load(&d).welcomed());
@@ -52,7 +49,6 @@ fn fichier_abime_ou_trafique() {
         assert!(d.join("client2.illisible.json").exists(), "l'ancien fichier est gardé");
         fs::remove_file(d.join("client2.illisible.json")).unwrap();
     }
-    // Ligne trafiquée : nom piégé nettoyé, identité invalide écartée, code illisible refusé sans plantage.
     let k = "ab".repeat(32);
     fs::write(d.join("client2.json"), format!(r#"{{"player_name":"<b>{}","identity":"zz","servers":[{{"host":"{k}","name":"\u202e<x>","code":"é1","last_join":99999999999999}},{{"host":"court","name":"a","code":"","last_join":null}}]}}"#, "a".repeat(900))).unwrap();
     let mut s = Store::load(&d);
@@ -71,7 +67,6 @@ fn chiffrement_du_systeme() {
     assert!(secret::open(&b).is_err() && secret::open(&[]).is_err());
 }
 
-/// Dossier de la version 1.x, avec les secrets chiffrés comme le faisait Electron.
 #[test]
 fn reprise_de_la_version_1() {
     let d = dir("reprise");
@@ -86,7 +81,6 @@ fn reprise_de_la_version_1() {
     assert_eq!((one.name.as_str(), one.last_join, one.host.as_str()), ("Chez Tom", Some(1_798_232_645), k.as_str()));
     assert!(one.invite().unwrap().code == code);
     assert_eq!(fs::read_to_string(d.join("client.json")).unwrap(), old, "ancien fichier intact");
-    // Ensuite, seul le nouveau fichier compte : un serveur oublié ne revient pas.
     let mut s = Store::load(&d);
     s.forget(&k).unwrap();
     assert!(Store::load(&d).servers().is_empty());

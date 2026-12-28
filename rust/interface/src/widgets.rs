@@ -1,4 +1,3 @@
-//! Pièces de l'interface : mêmes couleurs et mêmes formes que l'appli actuelle.
 use crate::bidi::{Piece, mark, pieces};
 use crate::i18n::rtl;
 use gpui::{AnyElement, Div, ElementId, FontWeight, Role, SharedString, Stateful, Toggled, div, prelude::*, px, rgb};
@@ -25,10 +24,8 @@ pub const FONTS: (&str, &str, &str) = ("Segoe UI", "Bahnschrift", "Cascadia Mono
 pub const FONTS: (&str, &str, &str) = ("sans-serif", "sans-serif", "monospace");
 
 thread_local!(static INERT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
-/// Un dialogue est ouvert : les champs situés derrière ne prennent plus le clavier.
 pub(crate) static MODAL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Construit ce qui est derrière un dialogue : visible, mais la touche Tab n'y va pas.
 pub fn behind<T>(modal: bool, f: impl FnOnce() -> T) -> T {
     MODAL.store(modal, std::sync::atomic::Ordering::Relaxed);
     INERT.set(modal);
@@ -37,22 +34,18 @@ pub fn behind<T>(modal: bool, f: impl FnOnce() -> T) -> T {
     r
 }
 
-/// Accessible au clavier, sauf derrière un dialogue.
 pub fn stop(d: Stateful<Div>) -> Stateful<Div> {
     if INERT.get() { d } else { d.tab_index(0) }
 }
 
-/// Ligne qui suit le sens de lecture (de droite à gauche en arabe).
 pub fn row() -> Div {
     div().flex().items_center().gap(px(8.)).when(rtl(), |d| d.flex_row_reverse())
 }
 
-/// Rangée poussée au bout de la ligne : à droite, ou à gauche en arabe (`justify_end` veut toujours dire la droite).
 pub fn row_end() -> Div {
     if rtl() { row().justify_start() } else { row().justify_end() }
 }
 
-/// Texte affiché dans le sens de lecture de la langue.
 pub fn text(s: impl Into<SharedString>) -> AnyElement {
     let s = s.into();
     if !rtl() {
@@ -69,7 +62,6 @@ pub fn text(s: impl Into<SharedString>) -> AnyElement {
         .into_any_element()
 }
 
-/// Texte lu par les lecteurs d'écran.
 pub fn say(id: impl Into<ElementId>, s: impl Into<SharedString>) -> Stateful<Div> {
     let s = s.into();
     div().id(id).role(Role::Label).aria_label(s.clone()).child(text(s))
@@ -120,7 +112,6 @@ pub fn card() -> Div {
     div().bg(rgb(SLATE)).rounded(px(4.)).px(px(18.)).py(px(16.)).mb(px(12.)).flex().flex_col()
 }
 
-/// Message avec un filet de couleur du côté de lecture.
 pub fn alert(bg: u32, edge: u32) -> Div {
     let d = div().bg(rgb(bg)).rounded(px(3.)).px(px(14.)).py(px(11.)).mb(px(12.)).border_color(rgb(edge));
     if rtl() { d.border_r_3() } else { d.border_l_3() }
@@ -175,9 +166,6 @@ pub fn checkbox(id: impl Into<ElementId>, on: bool, label: impl Into<SharedStrin
         .child(div().flex_1().min_w_0().child(text(label)))
 }
 
-// ---------------------------------------------------------------------------
-// Pièces du Serveur
-// ---------------------------------------------------------------------------
 pub fn small(d: Stateful<Div>) -> Stateful<Div> {
     d.text_size(px(12.5))
 }
@@ -186,7 +174,6 @@ pub fn heading(id: impl Into<ElementId>, s: impl Into<SharedString>) -> Stateful
     title(id, 3, s).text_size(px(16.))
 }
 
-/// Étiquette neutre.
 pub fn tag(id: impl Into<ElementId>, s: impl Into<SharedString>, tone: Tone) -> Stateful<Div> {
     let s = s.into();
     let (bg, fg) = match tone {
@@ -206,7 +193,6 @@ pub enum Tone {
     Bad,
 }
 
-/// Barre d'avancement. None : durée inconnue.
 pub fn progress(ratio: Option<f32>, still: bool) -> Div {
     use gpui::{Animation, AnimationExt, relative};
     let bar = div().h_full().bg(rgb(VERDIGRIS));
@@ -217,12 +203,10 @@ pub fn progress(ratio: Option<f32>, still: bool) -> Div {
     })
 }
 
-/// Bouton discret (icône ou texte court).
 pub fn quiet(id: impl Into<ElementId>, label: impl Into<SharedString>, shown: impl Into<SharedString>) -> Stateful<Div> {
     stop(div().id(id)).role(Role::Button).aria_label(label.into()).cursor_pointer().px(px(6.)).py(px(2.)).rounded(px(3.)).text_color(rgb(ASH)).hover(|s| s.text_color(rgb(BONE)).bg(rgb(TUFF))).focus_visible(|s| s.bg(rgb(TUFF_HI))).child(shown.into())
 }
 
-/// Zone qui défile et remplit la place restante.
 pub fn scroller(id: impl Into<ElementId>) -> Stateful<Div> {
     div().id(id).flex_1().min_h_0().overflow_y_scroll().px(px(22.)).pt(px(16.)).pb(px(24.))
 }

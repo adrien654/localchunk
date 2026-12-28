@@ -1,8 +1,3 @@
-//! Mises à jour signées, communes aux deux applications.
-//!
-//! Le manifeste est signé Ed25519 par la clé du projet, gardée hors du dépôt : un compte GitHub piraté ne suffit pas
-//! à pousser une fausse version. Chaque fichier est vérifié (SHA-512 et taille) au téléchargement puis juste avant
-//! d'être lancé, et une version plus ancienne n'est jamais acceptée.
 use crate::download::{self, Algo, Hash, Hasher};
 use crate::fs_safe::{random_hex, read_json, remove_dir, write_json};
 use crate::text::Result;
@@ -19,7 +14,6 @@ use tokio::sync::watch;
 const REPO: &str = "adrien654/localchunk";
 const KEY: &str = "CNYTO2oWPOZvw+eOomYOYAJDh6Wflt1qhL4dv5Uq6Cs=";
 const MANIFEST: &str = "localchunk-update.json";
-/// Option donnée à la nouvelle version : l'ancienne est peut-être encore en train de se fermer.
 pub const UPDATED: &str = "--updated";
 const EVERY: Duration = Duration::from_secs(6 * 3600);
 
@@ -42,11 +36,9 @@ pub struct View {
     pub progress: Option<f32>,
     pub auto: bool,
     pub portable: bool,
-    /// Paquet .deb : c'est le système qui installe, l'application donne seulement l'adresse.
     pub page: Option<String>,
 }
 
-/// Façon dont cette application est installée.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Place {
     Installed,
@@ -59,7 +51,6 @@ impl Place {
     pub fn here() -> Self {
         let exe = std::env::current_exe().unwrap_or_default();
         if cfg!(windows) {
-            // Le programme de désinstallation est posé à côté par l'installeur.
             let near = exe.parent().and_then(|d| std::fs::read_dir(d).ok()).into_iter().flatten().flatten();
             let installed = near.into_iter().any(|e| { let n = e.file_name().to_string_lossy().to_lowercase(); n.starts_with("uninstall localchunk") && n.ends_with(".exe") });
             return if installed { Self::Installed } else { Self::Portable(exe) };
@@ -100,14 +91,12 @@ struct Asset {
     browser_download_url: String,
 }
 
-/// « 2.0.0-alpha.1 » → ([2, 0, 0], préversion).
 fn parse(v: &str) -> Option<([u32; 3], bool)> {
     let (n, pre) = v.split_once('-').map_or((v, false), |(n, _)| (n, true));
     let p: Vec<u32> = n.split('.').map(|x| if x.len() <= 4 && x.bytes().all(|b| b.is_ascii_digit()) { x.parse().ok() } else { None }).collect::<Option<_>>()?;
     Some((p.try_into().ok()?, pre))
 }
 
-/// `a` est-elle plus récente que `b` ? Une version illisible n'est jamais plus récente.
 pub fn newer(a: &str, b: &str) -> bool {
     match (parse(a), parse(b)) { (Some((x, p)), Some((y, q))) => x > y || (x == y && !p && q), _ => false }
 }
@@ -117,7 +106,6 @@ fn valid_name(n: &str) -> bool {
     b.len() <= 125 && b.first().is_some_and(u8::is_ascii_alphanumeric) && b.iter().all(|c| c.is_ascii_alphanumeric() || b"._-".contains(c)) && [".exe", ".AppImage", ".deb"].iter().any(|e| n.len() > e.len() && n.ends_with(e))
 }
 
-/// Signature puis forme du manifeste.
 pub fn verify(text: &str, sig: &str, key: &str) -> Result<Manifest> {
     let b64 = base64::engine::general_purpose::STANDARD;
     let raw = |s: &str| b64.decode(s.trim()).ok();
@@ -133,7 +121,6 @@ pub fn verify(text: &str, sig: &str, key: &str) -> Result<Manifest> {
     }
 }
 
-/// Fichier intact, juste avant de le lancer : ni remplacé, ni lien.
 fn intact(p: &Path, f: &File) -> bool {
     let ok = std::fs::symlink_metadata(p).is_ok_and(|m| m.is_file() && m.len() == f.size);
     let sum = || {
@@ -143,7 +130,6 @@ fn intact(p: &Path, f: &File) -> bool {
     ok && sum().is_some_and(|s| s == f.sha512.to_ascii_lowercase())
 }
 
-/// Mise à jour prête à être installée.
 #[derive(Clone)]
 pub struct Ready {
     pub file: PathBuf,
@@ -152,7 +138,6 @@ pub struct Ready {
 }
 
 impl Ready {
-    /// Lance l'installation. L'application doit quitter juste après.
     pub async fn apply(self) -> Result<()> {
         tokio::task::spawn_blocking(move || self.install()).await?
     }
@@ -169,7 +154,6 @@ impl Ready {
         }
     }
 
-    /// Remplace l'exécutable. Le nouveau est vérifié à sa place définitive avant de toucher à l'ancien.
     pub fn swap(&self, exe: &Path) -> Result<()> {
         let side = |s: &str| { let mut n = exe.as_os_str().to_owned(); n.push(s); PathBuf::from(n) };
         let (new, old) = (side(&format!(".{}.new", random_hex(8))), side(".old"));
@@ -179,7 +163,6 @@ impl Ready {
             #[cfg(unix)]
             std::fs::set_permissions(&new, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
             let _ = std::fs::remove_file(&old);
-            // Un programme en marche peut être renommé, pas remplacé.
             std::fs::rename(exe, &old)?;
             if let Err(e) = std::fs::rename(&new, exe) {
                 let _ = std::fs::rename(&old, exe);
@@ -195,7 +178,6 @@ impl Ready {
 fn start(exe: &Path, args: &[&str]) -> Result<()> {
     let mut c = std::process::Command::new(exe);
     c.args(args).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
-    // L'AppImage en cours impose ses propres chemins à ses enfants.
     c.env_remove("APPDIR").env_remove("APPIMAGE").env_remove("LD_LIBRARY_PATH");
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut c, 0);
@@ -216,7 +198,6 @@ struct Inner {
 pub struct Updater(Arc<Inner>);
 
 impl Updater {
-    /// `app` : « serveur » ou « client ».
     pub fn new(app: &'static str, current: &'static str, data: PathBuf) -> Self {
         let auto = read_json::<serde_json::Value>(&data.join("update-settings.json")).ok().flatten().is_none_or(|v| v["auto"] != false);
         let place = Place::here();
@@ -228,7 +209,6 @@ impl Updater {
         self.0.view.subscribe()
     }
 
-    /// Première recherche quinze secondes après l'ouverture (le lancement reste rapide), puis toutes les six heures.
     pub async fn run(self) {
         tokio::time::sleep(Duration::from_secs(15)).await;
         if let Place::Portable(p) | Place::AppImage(p) = &self.0.place {
@@ -244,7 +224,6 @@ impl Updater {
         }
     }
 
-    /// La version portable 1.x se décompressait dans un dossier de plusieurs centaines de Mo, devenu inutile.
     #[cfg(windows)]
     fn drop_v1_cache(&self) {
         let name = if self.0.app == "client" { "localchunk-client" } else { "localchunk" };
@@ -259,9 +238,7 @@ impl Updater {
         Ok(())
     }
 
-    /// `asked` : demandée par l'utilisateur, donc téléchargée même si l'automatisme est coupé.
     pub async fn check(&self, asked: bool) {
-        // Une seule recherche à la fois.
         let go = self.0.view.send_if_modified(|v| { let free = !matches!(v.status, Status::Checking | Status::Downloading | Status::Ready); if free { v.status = Status::Checking; } free });
         if !go { return; }
         let status = match self.look(asked).await { Ok(s) => s, Err(_) => Status::Error };
@@ -274,7 +251,6 @@ impl Updater {
         let asset = |n: &str| rel.assets.iter().find(|a| a.name == n).map(|a| a.browser_download_url.clone());
         let (Some(m), Some(s), false) = (asset(MANIFEST), asset(&format!("{MANIFEST}.sig")), rel.draft || rel.prerelease) else { bail!("aucune mise à jour publiée"; "") };
         let m = verify(&download::text(&m, 256 << 10).await?, &download::text(&s, 1024).await?, KEY)?;
-        // Une publication plus ancienne que la dernière déjà vue : réponse périmée, ou quelqu'un cache une mise à jour.
         let seen_file = me.data.join("update-seen.json");
         let seen = read_json::<serde_json::Value>(&seen_file).ok().flatten().and_then(|v| v["version"].as_str().map(str::to_owned));
         if seen.as_deref().is_some_and(|s| newer(s, &m.version)) { bail!("manifeste de mise à jour invalide"; "") }
@@ -302,7 +278,6 @@ impl Updater {
         Ok(Status::Ready)
     }
 
-    /// Mise à jour à installer en quittant.
     pub fn ready(&self) -> Option<Ready> {
         self.0.ready.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
@@ -366,7 +341,6 @@ mod tests {
         r.swap(&exe).unwrap();
         assert_eq!(std::fs::read(&exe).unwrap(), b"neuf!");
         assert_eq!(std::fs::read(d.join("app.exe.old")).unwrap(), b"vieux");
-        // Fichier modifié après le téléchargement : rien ne bouge.
         std::fs::write(&file, "piege").unwrap();
         r.place = Place::Portable(exe.clone());
         assert!(r.install().is_err() && r.swap(&exe).is_err());

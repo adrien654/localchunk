@@ -1,5 +1,3 @@
-//! Moteur du Client, sur ses propres fils : réseau, chiffrement et disque. L'interface lui envoie des ordres et
-//! reçoit des nouvelles, sans jamais attendre.
 use lc_interface::instance;
 use lc_coeur::code::Invite;
 use lc_coeur::guest::{Guest, View};
@@ -23,7 +21,6 @@ pub enum Cmd {
     Forget(String),
     SetLang(&'static str),
     Search(Updater),
-    /// Menu du premier lancement terminé : nom du joueur.
     Welcomed(String),
     Quit,
 }
@@ -33,7 +30,6 @@ pub enum Event {
     Servers(Vec<Saved>),
     Joining(bool),
     Failed(UserError),
-    /// Second lancement : fenêtre au premier plan, et lien éventuel.
     Opened(Option<Invite>),
 }
 
@@ -54,7 +50,6 @@ impl Engine {
         (Self { tx, thread: thread.ok() }, rx)
     }
 
-    /// Recherche demandée par l'utilisateur.
     pub fn search(&self, u: Updater) {
         self.send(Cmd::Search(u));
     }
@@ -63,7 +58,6 @@ impl Engine {
         let _ = self.tx.send(c);
     }
 
-    /// Prévient l'hôte du départ. Limité dans le temps : fermer la fenêtre ne doit pas traîner.
     pub fn stop(&mut self) {
         self.send(Cmd::Quit);
         if let Some(t) = self.thread.take() {
@@ -87,8 +81,6 @@ const NO_STORE: UserError = UserError::new("Stockage sécurisé indisponible.", 
 type Done = (Invite, bool, Result<(Key, Option<String>), UserError>);
 
 async fn run(mut store: Store, dir: PathBuf, mut cmds: UnboundedReceiver<Cmd>, events: UnboundedSender<Event>, update: Updater, presence: Presence) {
-    // Premier lancement : rien n'est contacté avant que l'utilisateur ait vu les choix. Une version d'essai ne contacte
-    // jamais ni GitHub ni Discord.
     let online = || {
         if !cfg!(feature = "essai") {
             tokio::spawn(update.clone().run());
@@ -151,7 +143,6 @@ async fn run(mut store: Store, dir: PathBuf, mut cmds: UnboundedReceiver<Cmd>, e
                             continue;
                         }
                         if let Err(e) = store.set_player_name(&name) { say(Event::Failed(e)); }
-                        // Serveur déjà enregistré avec ce code : son identité reste épinglée.
                         invite.host = invite.host.or_else(|| store.pinned(&invite.code));
                         Some((invite, save, false))
                     }
@@ -185,7 +176,6 @@ async fn run(mut store: Store, dir: PathBuf, mut cmds: UnboundedReceiver<Cmd>, e
                     let (g, tx) = (guest.clone(), done_tx.clone());
                     let name = Some(store.player_name().to_owned()).filter(|n| !n.is_empty());
                     joining = Some(tokio::spawn(async move {
-                        // Même forme que la préparation, pour en profiter : le nom affiché n'en fait pas partie.
                         let r = g.join(Invite { name: None, ..invite.clone() }, name, 25565).await;
                         let r = r.map(|j| (j.host, j.server_name)).map_err(|e| if saved { UserError { hint: SAVED_HINT, ..e } } else { e });
                         let _ = tx.send((invite, save, r));

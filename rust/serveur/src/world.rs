@@ -1,4 +1,3 @@
-//! Onglet Monde : changements annulables et backups.
 use crate::app::*;
 use crate::tabs::when;
 use gpui::{Div, SharedString, div, prelude::*, px, rgb};
@@ -15,7 +14,6 @@ pub struct World {
     backups: Option<Vec<Meta>>,
     changes: Vec<(Record, bool)>,
     note: Input,
-    /// Résultat des vérifications demandées. None : en cours.
     checks: HashMap<String, Option<(bool, SharedString)>>,
 }
 

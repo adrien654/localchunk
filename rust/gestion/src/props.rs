@@ -1,5 +1,3 @@
-//! server.properties, avec les vraies règles de Java (suites de lignes, échappements, clés en double), en gardant
-//! l'ordre et les commentaires.
 use crate::model::NetworkMode;
 use crate::text::{Error, Result};
 use crate::{bail, err, fs_safe, tr};
@@ -15,7 +13,6 @@ fn comment(l: &str) -> bool {
     l.trim_start_matches(BLANK).starts_with(['#', '!'])
 }
 
-/// Un nombre impair de « \ » en fin de ligne : la valeur continue sur la ligne suivante.
 fn continues(l: &str) -> bool {
     !comment(l) && l.bytes().rev().take_while(|b| *b == b'\\').count() % 2 == 1
 }
@@ -55,12 +52,10 @@ impl Properties {
         out
     }
 
-    /// Comme Java : la dernière définition gagne.
     pub fn get(&self, key: &str) -> Option<String> {
         self.groups().iter().filter_map(|g| pair(&g.text)).filter(|(k, _)| k == key).map(|(_, v)| v).next_back()
     }
 
-    /// Première définition remplacée sur place, les autres retirées.
     pub fn set(&mut self, key: &str, value: &str) {
         let line = format!("{}={}", encode(key, true), encode(value, false));
         let mut kept: Vec<String> = vec![];
@@ -77,7 +72,6 @@ impl Properties {
             while kept.last().is_some_and(String::is_empty) {
                 kept.pop();
             }
-            // Dernière ligne ouverte par « \ » : une ligne vide la ferme, sinon la clé serait avalée.
             if kept.last().is_some_and(|l| continues(l)) {
                 kept.push(String::new());
             }
@@ -86,7 +80,6 @@ impl Properties {
         self.lines = kept;
     }
 
-    /// Ligne que Java refuserait (« \u » mal formé) : il abandonnerait TOUT le fichier.
     fn malformed(&self) -> Option<String> {
         self.groups().into_iter().map(|g| g.text).find(|t| {
             let c: Vec<char> = t.chars().collect();
@@ -174,7 +167,6 @@ fn encode(s: &str, key: bool) -> String {
     out
 }
 
-/// Réglages de sécurité imposés à CHAQUE démarrage. Seul le Wi-Fi local écoute au-delà de ce PC.
 pub fn secure_defaults(port: u16, network: NetworkMode) -> Vec<(&'static str, String)> {
     let ip = if network == NetworkMode::Lan { "" } else { "127.0.0.1" };
     vec![
@@ -188,7 +180,6 @@ pub fn secure_defaults(port: u16, network: NetworkMode) -> Vec<(&'static str, St
     ]
 }
 
-/// Réglages posés à la création seulement : l'utilisateur peut les changer ensuite.
 pub fn creation_defaults(motd: &str) -> Vec<(&'static str, String)> {
     let motd = motd.replace(['\r', '\n', '\\'], " ").chars().take(59).collect();
     vec![("white-list", "true".into()), ("enforce-whitelist", "true".into()), ("motd", motd), ("op-permission-level", "4".into()), ("spawn-protection", "16".into())]
@@ -211,7 +202,6 @@ pub fn apply(dir: &Path, values: &[(&str, String)]) -> Result<()> {
     if let Some(bad) = p.malformed() {
         bail!("Le fichier server.properties est mal écrit : Minecraft ne pourrait pas le lire."; "Corrige cette ligne dans l'onglet Fichiers : {0}", bad.chars().take(80).collect::<String>());
     }
-    // Relu comme Java le lira : chaque réglage de sécurité doit avoir exactement la valeur voulue.
     let out = p.to_string();
     let check = Properties::parse(&out);
     for (k, v) in values {
@@ -237,7 +227,6 @@ mod tests {
 
     #[test]
     fn reglage_piege_ecrase() {
-        // Suite de ligne, espace, deux-points, doublon, clé échappée : rien ne contourne le réglage imposé.
         for trap in ["online-mode=false\n", "online-mode : false\nonline-mode=false", "motd=x\\\nonline-mode=false\n", "online\\-mode=false\n", "\\u006fnline-mode=false", "x=1\\", "\u{c}online-mode false"] {
             let mut p = Properties::parse(trap);
             p.set("online-mode", "true");

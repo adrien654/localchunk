@@ -1,5 +1,3 @@
-//! Données enregistrées. Même format que les versions 1.x : un serveur existant s'ouvre tel quel, et tout champ
-//! inconnu est conservé.
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -55,7 +53,6 @@ pub enum NetworkMode {
     P2p,
 }
 
-/// Mode inconnu ou absent : le plus fermé, « ce PC uniquement ».
 impl<'de> Deserialize<'de> for NetworkMode {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         Ok(match Value::deserialize(d)?.as_str() {
@@ -117,7 +114,6 @@ pub struct SecurityAlert {
     pub at: String,
     pub message: String,
     pub detail: Vec<String>,
-    /// Empreintes au moment de l'alerte : « accepter » ne vaut que pour ces fichiers, dans cet état.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub files: Option<Hashes>,
 }
@@ -134,9 +130,7 @@ pub enum TaskKind {
 pub struct ScheduleTask {
     pub id: String,
     pub kind: TaskKind,
-    /// 0 = dimanche … 6 = samedi.
     pub days: Vec<u8>,
-    /// Heure locale « HH:MM ».
     pub time: String,
     pub enabled: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -178,7 +172,6 @@ pub struct ServerConfig {
     pub java_major: u32,
     pub ram_mb: u64,
     pub port: u16,
-    /// Absent des backups : le dossier appartient au PC, pas au serveur.
     #[serde(default, skip_serializing_if = "no_path")]
     pub dir: PathBuf,
     #[serde(default)]
@@ -218,7 +211,6 @@ pub struct ServerConfig {
     pub security_alerts: Vec<SecurityAlert>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub discord: Option<Discord>,
-    /// Champs d'une autre version, conservés tels quels.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -228,7 +220,6 @@ fn no_path(p: &PathBuf) -> bool {
 }
 
 impl ServerConfig {
-    /// Dossier et type de contenu ajoutable : « plugins » ou « mods ».
     pub fn content_dir(&self) -> Option<&'static str> {
         if self.kind.plugins() { Some("plugins") } else if self.kind.mods() { Some("mods") } else { None }
     }
@@ -269,7 +260,6 @@ fn yes() -> bool {
     true
 }
 
-/// Date au format des versions 1.x : « 2026-12-25T21:04:05.123Z ».
 pub fn now_iso() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }

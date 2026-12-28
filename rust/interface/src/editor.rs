@@ -1,5 +1,3 @@
-//! Éditeur de texte sur plusieurs lignes, pour les fichiers de configuration. Seules les lignes visibles sont
-//! dessinées : un fichier de 1 Mo reste fluide.
 use crate::widgets::{BONE, FONTS, GOLD, SEAM};
 use gpui::{
     App, Bounds, ClipboardItem, ContentMask, Context, CursorStyle, ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable, GlobalElementId, InspectorElementId, KeyBinding, LayoutId,
@@ -26,7 +24,6 @@ pub enum EditorEvent {
     Save,
 }
 
-/// Ligne, puis octet dans la ligne.
 type Pos = (usize, usize);
 
 #[derive(Clone)]
@@ -48,7 +45,6 @@ pub struct Editor {
     dragging: bool,
     undo: Vec<Snapshot>,
     redo: Vec<Snapshot>,
-    /// Frappe continue : une seule étape d'annulation.
     typing: bool,
     reveal: bool,
 }
@@ -110,7 +106,6 @@ impl Editor {
     fn remember(&mut self, typing: bool) {
         if !(typing && self.typing) {
             self.undo.push(Snapshot { lines: self.lines.clone(), cursor: self.cursor });
-            // Mémoire bornée, même sur un gros fichier.
             let size: usize = self.lines.iter().map(|l| l.len() + 24).sum();
             let keep = (32 << 20) / size.max(1024);
             let extra = self.undo.len().saturating_sub(keep.clamp(5, 200));
@@ -166,7 +161,6 @@ impl Editor {
         let p = self.at(e.position);
         self.go(p, e.modifiers.shift, cx);
         if e.click_count == 2 {
-            // Mot sous la souris.
             let l = &self.lines[p.0];
             let word = l.split_word_bound_indices().find(|(i, w)| *i <= p.1 && p.1 < i + w.len());
             if let Some((i, n)) = word.map(|(i, w)| (i, w.len())) { (self.anchor, self.cursor) = ((p.0, i), (p.0, i + n)); }
@@ -200,7 +194,6 @@ fn from16(s: &str, n: usize) -> usize {
     s.char_indices().find(|(_, c)| { let done = u >= n; u += c.len_utf16(); done }).map_or(s.len(), |(i, _)| i)
 }
 
-/// Pour les claviers composés : le « document » présenté au système est la ligne en cours.
 impl EntityInputHandler for Editor {
     fn text_for_range(&mut self, r: Range<usize>, actual: &mut Option<Range<usize>>, _: &mut Window, _: &mut Context<Self>) -> Option<String> {
         let l = &self.lines[self.cursor.0];
@@ -339,7 +332,6 @@ impl Render for Editor {
             .on_action(cx.listener(|e, _: &Backspace, _, cx| { let p = e.before(e.cursor); e.erase(p, cx) }))
             .on_action(cx.listener(|e, _: &Delete, _, cx| { let p = e.after(e.cursor); e.erase(p, cx) }))
             .on_action(cx.listener(|e, _: &Enter, _, cx| {
-                // Même retrait que la ligne en cours, comme attendu dans un YAML.
                 let l = &e.lines[e.range().0.0];
                 let pad: String = l[..e.range().0.1].chars().take_while(|c| *c == ' ').collect();
                 e.insert(&format!("\n{pad}"), false, cx)

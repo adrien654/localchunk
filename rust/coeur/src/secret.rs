@@ -1,8 +1,5 @@
-//! Chiffrement par le système : lisible seulement par ce compte utilisateur sur ce PC.
-//! Seul module avec du code `unsafe` (appel direct à Windows).
 use zeroize::Zeroizing;
 
-/// Mélangé au chiffrement : un secret d'une autre application, ou d'un autre usage, ne peut pas être lu ici.
 #[cfg(windows)]
 const PURPOSE: &[u8] = b"localchunk/v2/secret";
 
@@ -16,8 +13,6 @@ fn dpapi(input: &[u8], protect: bool, purpose: &[u8]) -> Result<Zeroizing<Vec<u8
     let blob = |b: &[u8]| Some(CRYPT_INTEGER_BLOB { cbData: u32::try_from(b.len()).ok()?, pbData: b.as_ptr().cast_mut() });
     let (data, salt) = (blob(input).ok_or(Unavailable)?, blob(purpose).ok_or(Unavailable)?);
     let mut out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
-    // SAFETY : les deux blobs d'entrée pointent vers des tranches vivantes pendant tout l'appel, que Windows ne
-    // modifie pas. En cas de succès, `out` décrit un bloc alloué par Windows, copié, effacé puis libéré une fois.
     unsafe {
         use std::ptr::null;
         let ok = if protect {
@@ -46,8 +41,6 @@ pub fn open(sealed: &[u8]) -> Result<Zeroizing<Vec<u8>>, Unavailable> {
     dpapi(sealed, false, PURPOSE)
 }
 
-/// Linux : une clé tirée au hasard est gardée dans le trousseau de la session (GNOME, KDE…) ; elle chiffre les
-/// secrets, rangés dans les fichiers de l'application. Sans trousseau, rien n'est enregistré : jamais de code en clair.
 #[cfg(not(windows))]
 mod keyring {
     use super::Unavailable;
@@ -60,14 +53,12 @@ mod keyring {
     const OURS: [(&str, &str); 2] = [("application", "localchunk"), ("usage", "v2")];
     type Key = Zeroizing<[u8; 32]>;
 
-    /// Sur un fil à part, et jamais sans fin : le trousseau peut demander son mot de passe à l'utilisateur.
     fn ask<T: Send + 'static>(job: impl Future<Output = oo7::Result<T>> + Send + 'static) -> Option<T> {
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::Builder::new().name("trousseau".into()).spawn(move || tx.send(futures_lite::future::block_on(job))).ok()?;
         rx.recv_timeout(Duration::from_secs(120)).ok()?.ok()
     }
 
-    /// Err : le trousseau n'a pas répondu. Ok(None) : il a répondu qu'il n'a rien.
     pub fn find(attributes: Vec<(String, String)>) -> Result<Option<Zeroizing<Vec<u8>>>, Unavailable> {
         ask(async move {
             let k = oo7::Keyring::host().await?;
@@ -89,7 +80,6 @@ mod keyring {
             let map: std::collections::HashMap<&str, &str> = OURS.into_iter().collect();
             ring.create_item("LocalChunk", &map, copy.as_slice(), false).await
         })?;
-        // Relue : la clé n'est utilisée que si elle est vraiment gardée.
         read().ok()?.filter(|r| **r == *k)
     }
 
@@ -101,8 +91,6 @@ mod keyring {
     fn cipher(make: bool) -> Result<aes_gcm::Aes256Gcm, Unavailable> {
         static KEY: Mutex<Option<Key>> = Mutex::new(None);
         let mut k = KEY.lock().unwrap_or_else(|e| e.into_inner());
-        // Une clé n'est créée que si le trousseau dit clairement qu'il n'en a pas : en créer une seconde après une panne
-        // passagère rendrait illisible tout ce qui est déjà enregistré.
         if k.is_none() { *k = match read()? { None if make => create(), found => found }; }
         aes_gcm::Aes256Gcm::new_from_slice(k.as_ref().ok_or(Unavailable)?.as_slice()).map_err(|_| Unavailable)
     }
@@ -122,10 +110,6 @@ mod keyring {
 #[cfg(not(windows))]
 pub use keyring::{open, seal};
 
-// ---------------------------------------------------------------------------
-// Secrets des versions 1.x (Electron) : lus une seule fois, pour les reprendre
-// ---------------------------------------------------------------------------
-/// `sealed` : base64. La clé AES est dans « Local State » du même dossier, elle-même chiffrée par Windows.
 #[cfg(windows)]
 pub fn open_v1(app_data: &std::path::Path, sealed: &str) -> Option<Zeroizing<Vec<u8>>> {
     open_v1_bytes(app_data, &unbase64(sealed)?)
@@ -143,8 +127,6 @@ pub fn open_v1_bytes(app_data: &std::path::Path, sealed: &[u8]) -> Option<Zeroiz
     cipher.decrypt(aes_gcm::Nonce::from_slice(nonce), data).ok().map(Zeroizing::new)
 }
 
-/// Linux : le mot de passe d'Electron est dans le trousseau, au nom de l'application (GNOME). Avec KDE, il est dans
-/// KWallet, que cette version ne lit pas : le code d'invitation est alors recréé.
 #[cfg(not(windows))]
 pub fn open_v1(app_data: &std::path::Path, sealed: &str) -> Option<Zeroizing<Vec<u8>>> {
     open_v1_bytes(app_data, &unbase64(sealed)?)
@@ -157,7 +139,6 @@ pub fn open_v1_bytes(app_data: &std::path::Path, sealed: &[u8]) -> Option<Zeroiz
     chromium(&password, body)
 }
 
-/// Chiffrement de Chromium sous Linux : PBKDF2-SHA1 (un tour), puis AES-128-CBC avec un vecteur fixe.
 #[cfg(any(not(windows), test))]
 fn chromium(password: &[u8], body: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
     use aes_gcm::aes::Aes128;
@@ -187,7 +168,6 @@ fn unbase64(s: &str) -> Option<Vec<u8>> {
     base64::engine::general_purpose::STANDARD.decode(s).ok()
 }
 
-/// Essais : prépare un dossier de la version 1.x et rend la fonction qui y chiffre un texte.
 #[cfg(windows)]
 #[doc(hidden)]
 pub fn fake_v1(app_data: &std::path::Path) -> impl Fn(&str) -> String + use<> {
@@ -208,7 +188,6 @@ pub fn fake_v1(app_data: &std::path::Path) -> impl Fn(&str) -> String + use<> {
 mod tests {
     use super::*;
 
-    /// Valeur produite par OpenSSL avec la clé dérivée de « peanuts », comme le fait Chromium.
     #[test]
     fn secret_de_chromium_sous_linux() {
         let b = unbase64("OuOtIv+SFv1dyjcPAIm5Ow==").unwrap();
