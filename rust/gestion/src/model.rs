@@ -213,6 +213,8 @@ pub struct ServerConfig {
     pub discord: Option<Discord>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unconfined: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub deep: bool,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -222,6 +224,9 @@ fn no_path(p: &PathBuf) -> bool {
 }
 
 impl ServerConfig {
+    pub fn deeply(&self) -> bool {
+        cfg!(windows) && self.deep && !self.unconfined
+    }
     pub fn content_dir(&self) -> Option<&'static str> {
         if self.kind.plugins() { Some("plugins") } else if self.kind.mods() { Some("mods") } else { None }
     }

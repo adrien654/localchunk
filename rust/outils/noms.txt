@@ -31,3 +31,7 @@ Serveurs Minecraft - Backups
 page d'un serveur
 URL Protocol
 uninstall localchunk
+LocalChunk Serveur essai
+[Desktop Entry]
+localchunk.{:08x}{:08x}{:08x}{:08x}
+aucune lettre de lecteur libre

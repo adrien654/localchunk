@@ -202,6 +202,9 @@ impl Manager {
                 bail!("La whitelist est désactivée."; "Réactive-la avant de passer en mode playit : un serveur ouvert sur Internet doit avoir une whitelist.");
             }
         }
+        if mode == NetworkMode::Lan && self.cfg(id)?.deeply() {
+            bail!("L'isolation poussée coupe le réseau local."; "Désactive d'abord l'isolation poussée dans l'onglet Gestion.");
+        }
         self.edit(id, |c| c.network = mode).await
     }
 
@@ -279,6 +282,8 @@ impl Manager {
             self.0.status(id, Status::Stopped);
             return done;
         }
+        #[cfg(windows)]
+        if c.deep { crate::cage::forget(&crate::cage::Cage::new(id, &c.dir, vec![])); }
         if c.firewall.is_some() {
             let _ = system::remove_from_firewall(id).await;
         }

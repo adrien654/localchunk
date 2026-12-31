@@ -402,8 +402,12 @@ impl Server {
                 if on { return set(me, cx); }
                 me.ask(Ask::new(t("Désactiver l'isolation ?"), t("Désactiver"), move |me, _, _, cx| set(me, cx)).danger().say(Look::Strong, t("Les mods et plugins de ce serveur auront accès à tous tes fichiers et pourront lancer des programmes. Continue seulement si tu leur fais confiance.")), w, cx);
             }))
-            .child(hint(t("Un mod piégé ne peut pas ouvrir tes documents, tes mots de passe ou tes autres serveurs, ni lancer un programme. Il peut encore utiliser Internet et voir le nom des fichiers et dossiers placés à côté de ceux du serveur.")).mt(px(6.)))
-            .when(cfg!(windows), |d| d.child(hint(t("Sous Windows, les fichiers et dossiers partagés entre tous les comptes du PC, souvent ceux d'un second disque, restent accessibles.")).mt(px(4.))))
+            .when(cfg!(windows), |d| d.child(self.check("isoler-fort", v.cfg.deeply(), !busy && off && !v.cfg.unconfined, t("Isolation poussée (facultatif, pour un serveur ouvert à des inconnus)"), cx, |me, on, _, cx| {
+                let (m, id) = (me.core.m.clone(), me.id());
+                me.act(cx, if on { t("Isolation poussée activée.") } else { t("Isolation poussée désactivée.") }, async move { m.set_deep(&id, on).await });
+            }).mt(px(8.))).child(hint(t("Le serveur n'a plus accès à ton réseau local, aux autres programmes ni aux autres disques de ce PC. Il garde Internet. Le jeu en Wi-Fi local est coupé, et un plugin qui ouvre son propre port (carte web, chat vocal) ne marchera pas.")).mt(px(4.)).mb(px(8.))))
+            .when(!v.cfg.deeply(), |d| d.child(hint(t("Un mod piégé ne peut pas ouvrir tes documents, tes mots de passe ou tes autres serveurs, ni lancer un programme. Il peut encore utiliser Internet et voir le nom des fichiers et dossiers placés à côté de ceux du serveur.")).mt(px(6.))))
+            .when(cfg!(windows) && !v.cfg.deeply(), |d| d.child(hint(t("Sous Windows, les fichiers et dossiers partagés entre tous les comptes du PC, souvent ceux d'un second disque, restent accessibles.")).mt(px(4.))))
             .when(!off, |d| d.child(hint(t("Arrête le serveur pour changer ce réglage")).mt(px(6.))));
         let me_name = v.cfg.name.clone();
         let remove = card().bg(rgb(rose())).child(heading("t-supprimer", t("Supprimer le serveur")).mb(px(6.))).child(hint(t("Un backup complet est fait juste avant (et épinglé), puis le dossier part dans la corbeille de Windows. Les backups existants sont conservés.")).mb(px(10.)))

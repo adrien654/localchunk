@@ -5,7 +5,7 @@ use lc_coeur::presence::Presence;
 use lc_coeur::update::{self, Ready, Status, Updater};
 use lc_gestion::fs_safe::{read_json, write_json};
 use lc_gestion::playit::{self, Phase, Playit};
-use lc_gestion::system;
+use lc_gestion::{err, startup, system};
 use lc_gestion::text::Result;
 use lc_interface::i18n::{t, tf};
 use lc_interface::theme::Choice;
@@ -93,6 +93,12 @@ impl Server {
             me.run("parametres", cx, async move { m.set_notifications(on).await }, move |me, r, cx| match r { Ok(()) => me.done(if on { t("Notifications activées.") } else { t("Notifications désactivées.") }, cx), Err(e) => me.fail(e, cx) });
         })
     }
+    fn startup_check(&self, id: &'static str, cx: &mut Cx) -> gpui::Stateful<Div> {
+        self.check(id, startup::on(crate::STARTUP), true, t("Ouvrir LocalChunk au démarrage du PC (fenêtre réduite)"), cx, |me, on, _, cx| match startup::set(crate::STARTUP, on) {
+            Ok(()) => me.done(if on { t("Lancement au démarrage activé.") } else { t("Lancement au démarrage désactivé.") }, cx),
+            Err(e) => me.fail(err!("Le lancement au démarrage n'a pas pu être modifié : {0}", e; "Réessaie."), cx),
+        })
+    }
     fn auto_check(&self, id: &'static str, cx: &mut Cx) -> gpui::Stateful<Div> {
         let on = self.prefs.update.subscribe().borrow().auto;
         self.check(id, on, true, t("Mises à jour automatiques (téléchargées en arrière-plan, installées à la fermeture de l'application)"), cx, |me, on, _, cx| if let Err(e) = me.prefs.update.set_auto(on) { me.fail(e, cx) })
@@ -123,7 +129,7 @@ impl Server {
                 .child(self.backups_button("b-changer", !busy, cx))
                 .child(self.btn("b-ouvrir", t("Ouvrir"), Kind::Plain, true, cx, move |_, _, cx| { let _ = std::fs::create_dir_all(&root); cx.open_with_system(&root) })))
             .child(hint(t("Un disque dur externe est idéal : si ton PC tombe en panne, tes mondes sont ailleurs. L'application te prévient si le disque n'est pas branché ou s'il manque de place.")).mt(px(6.)));
-        let notes = card().child(self.notify_check("notifications", s.notifications, !busy, cx));
+        let notes = card().child(self.startup_check("demarrage", cx)).child(hint(t("Tes serveurs ne démarrent pas tout seuls : tu gardes le choix de les ouvrir.")).mt(px(4.)).mb(px(10.))).child(self.notify_check("notifications", s.notifications, !busy, cx));
         let profile = card().child(self.presence_check("profil", cx)).child(hint(t("Affiche seulement le nom LocalChunk, le logo et le temps écoulé. Le nom des serveurs, les codes et les joueurs ne sont jamais montrés.")).mt(px(4.)));
         let retention = card().child(heading("t-retention", t("Rétention des backups")).mb(px(8.))).child(row().gap(px(14.)).child(grow().text_size(px(12.5)).child(text(t("Nombre de backups gardés par serveur (les plus anciens sont supprimés automatiquement ; les backups épinglés ne sont jamais supprimés)."))))
             .child(div().w(px(150.)).child(self.select("retention", t("Rétention des backups"), at, options, !busy, cx, move |me, i, _, cx| { let (m, n) = (me.core.m.clone(), counts[i]); set(me, t("Rétention modifiée."), cx, Box::pin(async move { m.set_retention(n).await })) }))));

@@ -37,20 +37,20 @@
 
 ---
 
-## ✨ Nouveau dans la version 2.1
+## ✨ Nouveau dans la version 2.2
 
 <p align="center">
-  <img src="docs/images/annonce.png" alt="LocalChunk 2.1" width="820">
+  <img src="docs/images/annonce.png" alt="LocalChunk 2.2" width="820">
 </p>
 
 | | |
 |---|---|
-| 🔒 **Mods et plugins isolés** | Un mod piégé ne peut plus ouvrir tes fichiers personnels ou tes autres serveurs, ni lancer d'autres programmes. Activé par défaut. |
-| 🕶️ **Adresse IP masquée** | Une case à cocher en P2P : le trafic passe par un relais chiffré et l'autre côté ne voit plus ton adresse. |
-| 🎨 **Nouvelle interface** | Plus claire et plus lisible, avec un thème sombre. |
-| ⚡ **Mise à jour en douceur** | Serveurs, mondes, codes et réglages conservés. Compatible avec la 2.0. |
+| 🔒 **Isolation poussée** | En option sous Windows : le serveur n'atteint plus ton réseau local, les autres programmes ni les autres disques du PC. Pour un serveur ouvert à toute une communauté. |
+| 🧠 **Mémoire plafonnée** | Sous Windows, un mod qui s'emballe ne peut plus prendre toute la mémoire du PC. |
+| 🚀 **Ouverture au démarrage** | Une case dans les Paramètres ouvre l'application avec le PC, en fenêtre réduite. |
+| ⚡ **Mise à jour en douceur** | Serveurs, mondes, codes et réglages conservés. Toutes les versions 2.x jouent ensemble. |
 
-**[⬇️ Télécharger la 2.1](https://localchunk.com/fr/download)** · [Essayer la démo dans le navigateur](https://localchunk.com/fr/) · [Notes de version](https://github.com/adrien654/localchunk/releases/latest)
+**[⬇️ Télécharger la 2.2](https://localchunk.com/fr/download)** · [Essayer la démo dans le navigateur](https://localchunk.com/fr/) · [Notes de version](https://github.com/adrien654/localchunk/releases/latest)
 
 ## Pourquoi LocalChunk ?
 
@@ -141,7 +141,7 @@ Le plus simple : **[localchunk.com](https://localchunk.com)** propose un bouton 
 
 **Le serveur reste-t-il en ligne si j'éteins mon PC ?** Non : il tourne sur ton PC. LocalChunk l'arrête proprement (monde sauvegardé) quand tu fermes l'app.
 
-**Les mods sont-ils sûrs ?** Par défaut, LocalChunk les isole de ton PC : ils ne peuvent pas ouvrir tes fichiers personnels ou tes autres serveurs, ni lancer d'autres programmes. Ils gardent l'accès au réseau et, sous Windows, aux dossiers partagés entre tous les comptes. LocalChunk vérifie aussi leur empreinte et prévient s'ils sont modifiés, mais installe uniquement ce en quoi tu as confiance.
+**Les mods sont-ils sûrs ?** Par défaut, LocalChunk les isole de ton PC : ils ne peuvent pas ouvrir tes fichiers personnels ou tes autres serveurs, ni lancer d'autres programmes. Ils gardent l'accès au réseau et, sous Windows, aux dossiers partagés entre tous les comptes. L'isolation poussée, en option sous Windows, ferme aussi le réseau local, les autres programmes et les autres disques. LocalChunk vérifie aussi leur empreinte et prévient s'ils sont modifiés, mais installe uniquement ce en quoi tu as confiance.
 
 **Les joueurs voient-ils mon adresse IP ?** En P2P, les PC connectés voient mutuellement leur adresse IP publique. Chacun peut masquer la sienne avec une case : le trafic passe alors par un relais chiffré, et le jeu peut être moins réactif.
 

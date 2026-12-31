@@ -37,20 +37,20 @@
 
 ---
 
-## ✨ New in version 2.1
+## ✨ New in version 2.2
 
 <p align="center">
-  <img src="docs/images/annonce.png" alt="LocalChunk 2.1" width="820">
+  <img src="docs/images/annonce.png" alt="LocalChunk 2.2" width="820">
 </p>
 
 | | |
 |---|---|
-| 🔒 **Isolated mods and plugins** | A malicious mod can no longer open your personal files or your other servers, or run other programs. On by default. |
-| 🕶️ **Hidden IP address** | One checkbox in P2P: traffic goes through an encrypted relay and the other side no longer sees your address. |
-| 🎨 **New interface** | Clearer and easier to read, with a dark theme. |
-| ⚡ **Smooth update** | Servers, worlds, codes and settings are kept. Works with 2.0. |
+| 🔒 **Strong isolation** | Optional, on Windows: the server can no longer reach your local network, or the other programs and disks of the PC. For a server open to a whole community. |
+| 🧠 **Capped memory** | On Windows, a runaway mod can no longer take all of your PC's memory. |
+| 🚀 **Open at startup** | A checkbox in Settings opens the app with the PC, in a minimized window. |
+| ⚡ **A smooth update** | Servers, worlds, codes and settings are kept. All 2.x versions play together. |
 
-**[⬇️ Download 2.1](https://localchunk.com/download)** · [Try the demo in your browser](https://localchunk.com/) · [Release notes](https://github.com/adrien654/localchunk/releases/latest)
+**[⬇️ Download 2.2](https://localchunk.com/download)** · [Try the demo in your browser](https://localchunk.com/) · [Release notes](https://github.com/adrien654/localchunk/releases/latest)
 
 ## Why LocalChunk?
 
@@ -141,7 +141,7 @@ The easiest way: **[localchunk.com](https://localchunk.com)** has a direct downl
 
 **Does the server stay online when I turn off my PC?** No, it runs on your PC. LocalChunk stops it cleanly (world saved) when you close the app.
 
-**Are mods safe?** By default, LocalChunk isolates them from your PC: they cannot open your personal files or your other servers, or run other programs. They keep access to the network and, on Windows, to folders shared between all accounts. LocalChunk also checks their checksums and warns you if they are modified, but only install what you trust.
+**Are mods safe?** By default, LocalChunk isolates them from your PC: they cannot open your personal files or your other servers, or run other programs. They keep access to the network and, on Windows, to folders shared between all accounts. Strong isolation, optional on Windows, also closes the local network, the other programs and the other disks. LocalChunk also checks their checksums and warns you if they are modified, but only install what you trust.
 
 **Can players see my IP address?** Over P2P, connected PCs see each other's public IP address. Each side can hide its own with a checkbox: the traffic then goes through an encrypted relay, and the game may be less responsive.
 

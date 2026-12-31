@@ -67,6 +67,7 @@ pub(crate) struct Server {
     pub launching: Option<Arc<AtomicBool>>,
     pub orphan: Option<u32>,
     pub started_on_lan: bool,
+    pub inside: u16,
     pub progress: Option<(String, Option<f32>)>,
     pub ports: Vec<OpenPort>,
     pub suspects: Vec<crate::content::Suspect>,
@@ -75,7 +76,7 @@ pub(crate) struct Server {
 impl Server {
     fn new(cfg: ServerConfig) -> Self {
         let whitelist = whitelist_on(&cfg);
-        Self { cfg, status: Status::Stopped, proc: None, console: Console::default(), whitelist, busy: false, launching: None, orphan: None, started_on_lan: false, progress: None, ports: vec![], suspects: vec![] }
+        Self { cfg, status: Status::Stopped, proc: None, console: Console::default(), whitelist, busy: false, launching: None, orphan: None, started_on_lan: false, inside: 0, progress: None, ports: vec![], suspects: vec![] }
     }
     pub fn alive(&self) -> bool {
         self.proc.as_ref().is_some_and(|p| p.alive())
@@ -413,7 +414,7 @@ impl Manager {
             id: id.clone(), name, kind: n.kind, mc_version: plan.mc.clone(), loader_version: plan.loader.clone(), java_major: plan.java, ram_mb, port: system::free_port(&taken)?, dir: dir.clone(),
             network: NetworkMode::Lan, firewall: None, eula_accepted_at: Some(now.clone()), created_at: now, launch: None, last_ready_at: None, last_plugins: vec![], schedule: vec![], hybrid: None,
             launch_sha256: None, libs_sha256: None, launch_deps: None, content_snapshot: None, disabled_refs: None, known_ops: None, pending_whitelist: vec![], last_backup_at: None, security_alerts: vec![],
-            discord: webhook.map(|url| Discord { url, players: true, status: true }), unconfined: false, extra: Map::new(),
+            discord: webhook.map(|url| Discord { url, players: true, status: true }), unconfined: false, deep: false, extra: Map::new(),
         };
         let mut s = Server::new(cfg.clone());
         s.status = Status::Installing;
@@ -611,6 +612,9 @@ impl Manager {
         let c = cfg.clone();
         let whitelist = blocking(move || Ok(whitelist_on(&c))).await?;
         self.0.with(id, |s| s.whitelist = whitelist)?;
+        if cfg.deeply() && cfg.network == NetworkMode::Lan {
+            bail!("L'isolation poussée coupe le réseau local."; "Choisis « LocalChunk P2P » dans l'onglet Aperçu, ou désactive l'isolation poussée dans l'onglet Gestion.");
+        }
         if cfg.network == NetworkMode::Playit {
             if !self.settings().playit_enabled {
                 bail!("playit.gg est désactivé dans les Paramètres."; "Active playit dans les Paramètres, ou choisis un autre mode de connexion pour ce serveur.");
@@ -623,7 +627,8 @@ impl Manager {
             }
         }
         self.0.status(id, Status::Starting);
-        let (dir, mut values) = (cfg.dir.clone(), props::secure_defaults(cfg.port, cfg.network));
+        let inside = if cfg.deeply() { crate::passage::free_inside(cfg.port)? } else { cfg.port };
+        let (dir, mut values) = (cfg.dir.clone(), props::secure_defaults(inside, cfg.network));
         if cfg!(unix) && cfg.network == NetworkMode::Lan {
             let Some(ip) = system::private_ips().into_iter().next() else { bail!("Aucune adresse IPv4 privée disponible pour le réseau local."; "Vérifie ta connexion Internet.") };
             if !whitelist { bail!("La liste blanche doit être activée pour le réseau local sous Linux."; "") }
@@ -666,6 +671,7 @@ impl Manager {
         })
         .await?;
         let cage = self.cage(&cfg, &cfg.dir, false).await?;
+        let gate = if cfg.deeply() { Some(crate::passage::open(cfg.port).await?) } else { None };
         let (proc, events) = {
             let mut d = self.0.lock();
             let Some(s) = d.servers.get_mut(id) else { bail!("Serveur introuvable."; "Il a peut-être été supprimé ; actualise la liste.") };
@@ -683,8 +689,10 @@ impl Manager {
                 NetworkMode::Playit => "playit.gg".into(),
             };
             s.console.push(tr!("Démarrage avec Java {0}, {1} Go de RAM, port {2} ({3}).", cfg.java_major, cfg.ram_mb / 1024, cfg.port, mode), Stream::App);
+            if cfg.deeply() { s.console.push(tr!("Isolation poussée : ton réseau local, les autres programmes et les autres disques de ce PC sont fermés à ce serveur."), Stream::App); }
             s.console.push(if cage.is_some() { tr!("Mods et plugins isolés : tes fichiers personnels leur sont fermés et ils ne peuvent pas lancer d'autres programmes.") } else { tr!("Attention : l'isolation est désactivée. Les mods et plugins ont accès à tous tes fichiers.") }, Stream::App);
             s.proc = Some(p.clone());
+            s.inside = inside;
             s.progress = Some((tr!("Lancement du serveur"), None));
             (p, rx)
         };
@@ -692,6 +700,7 @@ impl Manager {
             let _ = write_atomic(&cfg.dir.join(RUNTIME_DIR).join("pid"), pid.to_string().as_bytes());
         }
         self.0.touch();
+        if let Some(g) = gate { tokio::spawn(crate::passage::serve(g, proc.clone(), inside)); }
         tokio::spawn(self.clone().follow(id.into(), proc, events));
         Ok(Started::Yes)
     }
@@ -699,6 +708,9 @@ impl Manager {
     pub(crate) async fn cage(&self, cfg: &ServerConfig, dir: &std::path::Path, trial: bool) -> Result<Option<Cage>> {
         if cfg.unconfined { return Ok(None); }
         let mut c = Cage::new(&cfg.id, dir, vec![self.0.java.runtimes().to_owned(), self.0.paths.data.join("protection")]);
+        c.deep = cfg.deeply();
+        if c.deep { c.extra = crate::disk_view::jvm(cfg.java_major, &self.0.paths.data.join("protection"), crate::backups::free_space(dir).unwrap_or(1 << 36))?; }
+        c.memory_mb = Some(cfg.ram_mb.saturating_mul(2).saturating_add(2048));
         c.children = trial || cfg.hybrid.as_ref().is_some_and(|h| h.kind == HybridKind::Arclight) && !dir.join(".arclight/installer_stripped.jar").exists();
         self.0.step(&cfg.id)(tr!("Isolation des mods et plugins"), None);
         let ready = blocking(move || Ok(c.secure().map(|()| c).map_err(|e| e.to_string()))).await?;
@@ -710,6 +722,16 @@ impl Manager {
 
     pub async fn set_confined(&self, id: &str, on: bool) -> Result<()> {
         self.0.with(id, |s| s.cfg.unconfined = !on)?;
+        self.0.touch();
+        self.save().await
+    }
+
+    pub async fn set_deep(&self, id: &str, on: bool) -> Result<()> {
+        if on && self.cfg(id)?.network == NetworkMode::Lan {
+            bail!("L'isolation poussée coupe le réseau local."; "Choisis d'abord « LocalChunk P2P » dans l'onglet Aperçu.");
+        }
+        self.0.with(id, |s| s.cfg.deep = on)?;
+        self.0.touch();
         self.save().await
     }
 
@@ -818,10 +840,10 @@ impl Manager {
     }
 
     async fn watch(&self, id: &str, proc: &Proc) {
-        let (Some(pid), Ok(cfg)) = (proc.pid, self.cfg(id)) else { return };
+        let (Some(pid), Ok(inside)) = (proc.pid, self.0.with(id, |s| s.inside)) else { return };
         let _ = self.check_ops(id).await;
         let ports = blocking(move || Ok(system::open_ports(pid))).await.unwrap_or_default();
-        let ports: Vec<OpenPort> = ports.into_iter().filter(|p| !(p.proto == "TCP" && p.port == cfg.port)).collect();
+        let ports: Vec<OpenPort> = ports.into_iter().filter(|p| !(p.proto == "TCP" && p.port == inside)).collect();
         if self.0.with(id, |s| std::mem::replace(&mut s.ports, ports.clone()) != ports).unwrap_or(false) {
             let open: BTreeSet<String> = ports.iter().filter(|p| !p.address.is_loopback()).map(|p| format!("{} {}", p.proto, p.port)).collect();
             if !open.is_empty() {

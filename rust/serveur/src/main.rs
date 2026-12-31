@@ -11,6 +11,7 @@ mod wizard;
 mod world;
 
 use gpui::{App, AppContext, Bounds, WindowBounds, WindowOptions, px, size};
+use lc_gestion::startup;
 use lc_interface::{editor, i18n, input, instance};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -18,6 +19,8 @@ use std::rc::Rc;
 pub fn discreet() -> bool {
     cfg!(feature = "essai") && std::env::var_os("LC_DISCRET").is_some()
 }
+
+pub const STARTUP: &str = if cfg!(feature = "essai") { "LocalChunk Serveur essai" } else { "LocalChunk Serveur" };
 
 fn journal(data: &std::path::Path) {
     let file = data.join("logs").join("app.log");
@@ -41,6 +44,8 @@ fn main() {
         return;
     }
     journal(&data);
+    let quiet = startup::asked();
+    let _ = startup::refresh(STARTUP);
     lc_interface::langues!();
     i18n::set(&settings::language(&data));
 
@@ -71,7 +76,7 @@ fn main() {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             window_min_size: Some(min),
             titlebar: Some(gpui::TitlebarOptions { title: Some(i18n::t("LocalChunk Serveur")), ..Default::default() }),
-            focus: !discreet(),
+            focus: !discreet() && !quiet,
             app_id: Some("com.localchunk.serveur".into()),
             ..Default::default()
         };
@@ -79,14 +84,17 @@ fn main() {
             Ok(core) => {
                 let core = Rc::new(core);
                 *keep.borrow_mut() = Some(core.clone());
-                cx.open_window(options(bounds, size(px(960.), px(600.))), move |window, cx| cx.new(|cx| app::Server::new(core, window, cx))).detach();
+                cx.open_window(options(bounds, size(px(960.), px(600.))), move |window, cx| {
+                    if quiet { window.minimize_window(); }
+                    cx.new(|cx| app::Server::new(core, window, cx))
+                }).detach();
             }
             Err((title, text)) => {
                 let b = Bounds::centered(None, size(px(560.), px(300.)), cx);
                 cx.open_window(options(b, size(px(480.), px(260.))), move |_, cx| cx.new(|_| app::Refused { title, text })).detach();
             }
         }
-        if !discreet() { cx.activate(true); }
+        if !discreet() && !quiet { cx.activate(true); }
     });
     if let Some(c) = running.borrow_mut().take() {
         c.rt.block_on(async {

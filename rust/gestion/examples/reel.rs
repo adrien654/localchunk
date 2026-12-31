@@ -51,11 +51,54 @@ async fn main() -> Result<()> {
     if let Some(p) = std::env::var("PORT").ok().and_then(|p| p.parse().ok()) {
         m.set_port(&id, p).await?;
     }
+    let deep = std::env::var_os("POUSSE").is_some();
+    if deep {
+        m.set_deep(&id, true).await?;
+        check("Wi-Fi refusé en isolation poussée", m.set_network(&id, NetworkMode::Lan).await.is_err());
+        m.set_network(&id, NetworkMode::P2p).await?;
+    }
     let t = Instant::now();
     let up = run(&m, &id).await?;
+    if up {
+        let port = m.cfg(&id)?.port;
+        check("le jeu répond par la porte de l'appli", tokio::task::spawn_blocking(move || status(port)).await.unwrap().inspect(|s| if !s.contains("version") { println!("   réponse {s:?}") }).is_some_and(|s| s.contains("version")));
+        check("le port du jeu n'est pas celui affiché", !deep || lc_gestion::system::open_ports(m.pids()[0].1).iter().all(|p| p.port != port));
+    }
     check(&format!("démarre ({:.1} s)", t.elapsed().as_secs_f32()), up);
     if !up {
         m.lines(&id, 0).iter().rev().take(25).rev().for_each(|l| println!("   | {}", l.text));
+    }
+    if up && std::env::var_os("JOINDRE").is_some() {
+        m.set_network(&id, NetworkMode::P2p).await?;
+        let p = lc_gestion::p2p::P2p::new(root.join("données"), lc_coeur::net::Net::public());
+        p.sync(&m);
+        let mut link = String::new();
+        for _ in 0..40 {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            let s = p.share(&id, "essai")?;
+            if s.online { link = s.link; break; }
+        }
+        check("serveur visible en P2P", !link.is_empty());
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let g = lc_coeur::guest::Guest::new(lc_coeur::net::Net::public(), zeroize::Zeroizing::new([7; 32]));
+        let joined = g.join(lc_coeur::code::Invite::parse(&link).unwrap(), None, 0).await;
+        check("un joueur rejoint en P2P", joined.is_ok());
+        let mut v = g.subscribe();
+        let seen = tokio::time::timeout(Duration::from_secs(20), v.wait_for(|v| matches!(v.minecraft, lc_coeur::guest::Minecraft::Up { .. }))).await.is_ok();
+        check("le joueur voit Minecraft à travers le P2P", seen);
+        g.leave().await;
+        p.stop_all().await;
+    }
+    if up && std::env::var_os("HYBRIDE").is_some() {
+        m.stop(&id).await?;
+        let offers = m.hybrid_offers(&id).await?;
+        let key = offers.iter().flatten().next().map(|o| o.key.clone()).unwrap_or_default();
+        println!("   hybride {key}");
+        let ok = m.test_hybrid(&id, &key).await?;
+        check("hybride testé sur une copie", ok);
+        if ok { m.enable_hybrid(&id, &key).await?; }
+        check("démarre en hybride", ok && run(&m, &id).await?);
+        if !ok { m.lines(&id, 0).iter().rev().take(25).rev().for_each(|l| println!("   | {}", l.text)); }
     }
     if a.get(4).is_some() && up {
         full(&m, &id, &root).await?;
@@ -67,6 +110,16 @@ async fn main() -> Result<()> {
     let again = Manager::load(paths())?;
     check("relu à l'identique", again.cfg(&id)? == m.cfg(&id)?);
     Ok(())
+}
+
+fn status(port: u16) -> Option<String> {
+    use std::io::{Read, Write};
+    let mut s = std::net::TcpStream::connect(("127.0.0.1", port)).ok()?;
+    s.set_read_timeout(Some(Duration::from_secs(10))).ok()?;
+    s.write_all(&[15, 0, 0, 9, b'l', b'o', b'c', b'a', b'l', b'h', b'o', b's', b't', 0x63, 0xdd, 1, 1, 0]).ok()?;
+    let mut b = [0; 4096];
+    let n = s.read(&mut b).ok()?;
+    Some(String::from_utf8_lossy(&b[..n]).into_owned())
 }
 
 async fn full(m: &Manager, id: &str, root: &std::path::Path) -> Result<()> {

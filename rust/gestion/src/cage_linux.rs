@@ -110,6 +110,6 @@ pub fn confine(cage: &Cage, c: &mut tokio::process::Command) -> Result<()> {
         if steps { Ok(()) } else { Err(Error::last_os_error()) }
     };
     unsafe { c.pre_exec(hook) };
-    c.env_clear().envs(cage.environment()).env("PATH", "/usr/bin:/bin");
+    c.env_clear().envs(cage.environment(&cage.dir)).env("PATH", "/usr/bin:/bin");
     Ok(())
 }

@@ -58,6 +58,8 @@ pub struct Proc {
     input: mpsc::UnboundedSender<String>,
     kill: mpsc::UnboundedSender<()>,
     exit: watch::Receiver<Option<Exit>>,
+    #[cfg(windows)]
+    door: Option<cage::Door>,
 }
 
 fn lock(m: &Mutex<Shared>) -> MutexGuard<'_, Shared> {
@@ -91,7 +93,7 @@ fn environment() -> Vec<(String, String)> {
 
 impl Proc {
     pub fn start(java: &Path, args: &[String], cwd: &Path, cage: Option<&Cage>) -> std::io::Result<(Arc<Self>, mpsc::UnboundedReceiver<Event>)> {
-        let args: Vec<String> = cage.iter().flat_map(|c| c.jvm()).chain(args.iter().cloned()).collect();
+        let args: Vec<String> = cage.iter().filter(|_| !cfg!(windows)).flat_map(|c| c.jvm(&c.dir)).chain(args.iter().cloned()).collect();
         Self::start_raw(java, &args, cwd, cage)
     }
 
@@ -103,7 +105,9 @@ impl Proc {
             let (wait, kill) = (tokio::task::spawn_blocking(child.waiter()), child.killer());
             let file = |f: Option<std::fs::File>| tokio::fs::File::from_std(f.expect("stdio"));
             let (i, o, e) = (file(child.stdin.take()), file(child.stdout.take()), file(child.stderr.take()));
-            return Ok(Self::follow(Some(child.pid), i, o, e, async move { wait.await.ok().flatten() }, move || kill()));
+            let (mut p, rx) = Self::follow(Some(child.pid), i, o, e, async move { wait.await.ok().flatten() }, move || kill());
+            p.door = child.door.take();
+            return Ok((Arc::new(p), rx));
         }
         let mut command = system::command(java);
         command.args(args).current_dir(cwd).env_clear().envs(environment()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -121,12 +125,13 @@ impl Proc {
                 }
             }
         };
-        Ok(Self::follow(pid, i, o, e, wait, move || { let _ = kill.send(()); }))
+        let (p, rx) = Self::follow(pid, i, o, e, wait, move || { let _ = kill.send(()); });
+        Ok((Arc::new(p), rx))
     }
 
     fn follow(
         pid: Option<u32>, mut stdin: impl AsyncWrite + Unpin + Send + 'static, stdout: impl AsyncRead + Unpin + Send + 'static, stderr: impl AsyncRead + Unpin + Send + 'static, wait: impl Future<Output = Option<i32>> + Send + 'static, end: impl Fn() + Send + 'static,
-    ) -> (Arc<Self>, mpsc::UnboundedReceiver<Event>) {
+    ) -> (Self, mpsc::UnboundedReceiver<Event>) {
         let (events, rx) = mpsc::unbounded_channel();
         let (input, mut lines) = mpsc::unbounded_channel::<String>();
         let (kill, mut killed) = mpsc::unbounded_channel();
@@ -161,7 +166,13 @@ impl Proc {
             let _ = events.send(Event::Exit(e));
             exit_tx.send_replace(Some(e));
         });
-        (Arc::new(Self { pid, shared, input, kill, exit }), rx)
+        (Self { pid, shared, input, kill, exit, #[cfg(windows)] door: None }, rx)
+    }
+
+    pub(crate) fn reach(&self, port: u16) -> std::io::Result<std::net::TcpStream> {
+        #[cfg(windows)]
+        if let Some(d) = &self.door { return d.reach(port); }
+        std::net::TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port))
     }
 
     pub fn state(&self) -> State {

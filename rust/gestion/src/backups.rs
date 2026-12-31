@@ -134,7 +134,7 @@ pub fn bytes(n: u64) -> String {
     }
 }
 
-fn free_space(dir: &Path) -> Option<u64> {
+pub(crate) fn free_space(dir: &Path) -> Option<u64> {
     let real = std::fs::canonicalize(dir).ok()?;
     let real = PathBuf::from(real.to_string_lossy().trim_start_matches(r"\\?\").to_owned());
     let disks = sysinfo::Disks::new_with_refreshed_list();

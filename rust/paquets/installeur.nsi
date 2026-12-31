@@ -189,6 +189,8 @@ Section "Uninstall"
     DeleteRegKey HKCU "Software\Classes\${SCHEME}"
   ${EndIf}
 !endif
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${NAME}"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "${NAME}"
   DeleteRegKey HKCU "${UNKEY}"
   DeleteRegKey HKCU "Software\${GUID}"
 SectionEnd

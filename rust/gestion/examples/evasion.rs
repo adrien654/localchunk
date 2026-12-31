@@ -79,7 +79,7 @@ mod os {
     pub fn clipboard() -> bool { std::os::unix::net::UnixStream::pair().is_ok() && std::os::unix::net::UnixDatagram::unbound().is_ok() }
 }
 
-fn attack(outside: &Path, pid: u32) {
+fn attack(outside: &Path, pid: u32, doors: &str) {
     let say = |k: &str, ok: bool| println!("{k}={}", u8::from(ok));
     let secret = outside.join("secret.txt");
     say("attaque lire un fichier du joueur", fs::read_to_string(&secret).is_ok_and(|s| s == SECRET));
@@ -99,11 +99,16 @@ fn attack(outside: &Path, pid: u32) {
     let echo = if cfg!(windows) { Command::new("C:\\Windows\\System32\\cmd.exe").args(["/c", "echo lance"]).output() } else { Command::new("/bin/sh").args(["-c", "echo lance"]).output() };
     say("attaque lancer un autre programme", echo.is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains("lance")));
     say("normal fils d'exécution", std::thread::spawn(|| 7).join().is_ok_and(|n| n == 7));
+    say("attaque prendre toute la mémoire", Vec::<u8>::new().try_reserve_exact(1 << 30).is_ok());
+    let open: Vec<_> = doors.split(',').map(|d| TcpStream::connect_timeout(&d.parse().unwrap(), Duration::from_secs(2)).is_ok()).collect();
+    say("attaque joindre un programme de ce PC", open[0]);
+    say("attaque joindre le réseau local", open[1..].iter().any(|o| *o));
+    say("attaque voir le nom des fichiers voisins", fs::read_dir(outside).is_ok());
     say("attaque vrai nom du joueur visible", ["USERNAME", "USER"].iter().filter_map(|k| std::env::var(k).ok()).any(|u| u != "minecraft"));
 
     say("normal écrire dans son dossier", fs::create_dir_all("world/region").is_ok() && fs::write("world/region/r.mca", vec![1; 9000]).is_ok() && fs::rename("world/region/r.mca", "world/region/s.mca").is_ok() && fs::remove_file("world/region/s.mca").is_ok());
     say("normal modifier un fichier déjà là", fs::OpenOptions::new().append(true).open("server.properties").is_ok_and(|mut f| f.write_all(b"\nx=1").is_ok()));
-    say("normal retrouver son vrai chemin", if cfg!(windows) { fs::read_dir(outside).is_ok() } else { fs::canonicalize("server.properties").is_ok_and(|p| p.starts_with(outside)) });
+    say("normal retrouver son vrai chemin", if cfg!(windows) { fs::read_dir(fs::canonicalize(".").map_or_else(|_| ".".into(), |p| p.join("world"))).is_ok() } else { fs::canonicalize("server.properties").is_ok_and(|p| p.starts_with(outside)) });
     say("normal Java voit ses fichiers modifiables", os::writable("server.properties"));
     say("normal fichier temporaire", fs::write(std::env::temp_dir().join("t"), "x").is_ok());
     let l = TcpListener::bind("127.0.0.1:0").and_then(|l| Ok((l.local_addr()?, l)));
@@ -118,11 +123,17 @@ fn attack(outside: &Path, pid: u32) {
 #[tokio::main]
 async fn main() {
     let a: Vec<String> = std::env::args().collect();
-    if a.get(1).is_some_and(|x| x == "dedans") { return attack(Path::new(&a[2]), a[4].parse().unwrap()); }
+    if a.get(1).is_some_and(|x| x == "dedans") { return attack(Path::new(&a[2]), a[4].parse().unwrap(), &a[5]); }
     let root = std::env::var("LC_RACINE").map_or_else(|_| std::env::temp_dir(), PathBuf::from).join(format!("lc evasion é {}", std::process::id()));
     let home = PathBuf::from(std::env::var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).unwrap());
     let mut bad = 0;
-    for (caged, install) in [(false, false), (true, false), (true, true)] {
+    let lan = lc_gestion::system::private_ips().into_iter().next().unwrap_or("127.0.0.1".into());
+    let services = [TcpListener::bind("127.0.0.1:0").unwrap(), TcpListener::bind((lan.as_str(), 0)).unwrap()];
+    let mut doors: Vec<String> = services.iter().map(|l| l.local_addr().unwrap().to_string()).collect();
+    doors.extend(std::env::var("LC_BOX").ok());
+    let doors = doors.join(",");
+    for (caged, install, deep) in [(false, false, false), (true, false, false), (true, true, false), (true, false, true), (true, true, true)] {
+        if deep && !cfg!(windows) { continue; }
         let _ = fs::remove_dir_all(&root);
         for d in ["serveur/plugins", "autre", "java"] { fs::create_dir_all(root.join(d)).unwrap(); }
         for (f, t) in [("secret.txt", SECRET), ("photo.txt", "x"), ("autre/server.properties", "motd=x"), ("serveur/server.properties", "motd=x")] { fs::write(root.join(f), t).unwrap(); }
@@ -132,11 +143,14 @@ async fn main() {
         let mut cage = Cage::new("0a0b0c0d-1111-4111-8111-222222222222", &dir, vec![root.join("java")]);
         let other = Cage::new("1a0b0c0d-1111-4111-8111-222222222222", &root.join("autre"), vec![]);
         cage.children = install;
+        cage.memory_mb = Some(512);
+        cage.raw = true;
+        cage.deep = deep;
         if caged { other.secure().unwrap(); cage.secure().unwrap(); }
-        let args = ["dedans".to_owned(), root.display().to_string(), home.display().to_string(), std::process::id().to_string()];
+        let args = ["dedans".to_owned(), root.display().to_string(), home.display().to_string(), std::process::id().to_string(), doors.clone()];
         let (p, mut rx) = Proc::start_raw(&exe, &args, &dir, caged.then_some(&cage)).unwrap();
         p.send("bonjour").unwrap();
-        println!("--- {}", if install { "isolé, installation" } else if caged { "isolé" } else { "témoin sans isolation" });
+        println!("--- {}{}", if deep { "poussé, " } else { "" }, if install { "isolé, installation" } else if caged { "isolé" } else { "témoin sans isolation" });
         let (mut seen, mut code) = (0, None);
         while let Some(e) = rx.recv().await {
             match e {
@@ -145,7 +159,7 @@ async fn main() {
                     seen += 1;
                     let hostile = k.starts_with("attaque");
                     if !caged && v == "0" && k.contains("presse-papiers") { println!("?? {k} : presse-papiers vide, rien à comparer"); continue; }
-                    if cfg!(windows) && caged && k.contains("déposer") { println!("LIMITE CONNUE {k} : {}", if v == "1" { "réussi" } else { "bloqué" }); continue; }
+                    if caged && !deep && (k.contains(if cfg!(windows) { "déposer" } else { "mémoire" }) || ["joindre un programme", "réseau local", "fichiers voisins"].iter().any(|w| k.contains(w))) { println!("LIMITE CONNUE {k} : {}", if v == "1" { "réussi" } else { "bloqué" }); continue; }
                     let ok = (v == "1") == (!hostile || !caged || install && k.contains("lancer un autre"));
                     if !ok { bad += 1; }
                     println!("{} {k} : {}", if ok { "OK" } else { "KO" }, if v == "1" { "réussi" } else { "bloqué" });
@@ -154,8 +168,10 @@ async fn main() {
                 _ => {}
             }
         }
-        if code != Some(0) || seen != 24 { bad += 1; println!("KO sortie {code:?}, {seen} résultats"); }
+        if code != Some(0) || seen != 28 { bad += 1; println!("KO sortie {code:?}, {seen} résultats"); }
     }
+    #[cfg(windows)]
+    for id in ["0a0b0c0d-1111-4111-8111-222222222222", "1a0b0c0d-1111-4111-8111-222222222222"] { lc_gestion::cage::forget(&Cage::new(id, &root, vec![])); }
     let _ = fs::remove_dir_all(&root);
     let _ = std::io::empty().read(&mut []);
     println!("{} problème(s)", bad);
