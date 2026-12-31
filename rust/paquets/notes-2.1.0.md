@@ -1,3 +1,5 @@
+![LocalChunk 2.1](https://raw.githubusercontent.com/adrien654/localchunk/v2.1.0/docs/images/annonce.png)
+
 ## 🛡️ Un mod piégé ne touche plus à vos fichiers personnels
 
 LocalChunk 2.1 enferme les mods et plugins dans leur serveur, change entièrement d'interface et permet de masquer son adresse IP. **Gratuit, open source, sans compte. Windows et Linux.**

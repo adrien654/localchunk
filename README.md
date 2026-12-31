@@ -30,12 +30,27 @@
 > **New here?** Visit **[localchunk.com](https://localchunk.com)**: presentation, step-by-step guide, FAQ and direct download buttons for every version.
 
 <p align="center">
-  <img src="docs/images/serveur-p2p.png" alt="LocalChunk Serveur: the code to give to your friends" width="820">
+  <img src="docs/images/en-code.png" alt="LocalChunk Serveur: the code to give to your friends" width="820">
 </p>
 
 > The apps are available in 13 languages: English, Français, Español, Deutsch, Italiano, Polski, Русский, Türkçe, 中文（简体）, 日本語, 한국어, हिन्दी and العربية. The system language is picked on first launch; change it from the 🌐 menu at the bottom of the sidebar (Server and Client).
 
 ---
+
+## ✨ New in version 2.1
+
+<p align="center">
+  <img src="docs/images/annonce.png" alt="LocalChunk 2.1" width="820">
+</p>
+
+| | |
+|---|---|
+| 🔒 **Isolated mods and plugins** | A malicious mod can no longer open your personal files or your other servers, or run other programs. On by default. |
+| 🕶️ **Hidden IP address** | One checkbox in P2P: traffic goes through an encrypted relay and the other side no longer sees your address. |
+| 🎨 **New interface** | Clearer and easier to read, with a dark theme. |
+| ⚡ **Smooth update** | Servers, worlds, codes and settings are kept. Works with 2.0. |
+
+**[⬇️ Download 2.1](https://localchunk.com/download)** · [Try the demo in your browser](https://localchunk.com/) · [Release notes](https://github.com/adrien654/localchunk/releases/latest)
 
 ## Why LocalChunk?
 
@@ -44,6 +59,7 @@ Playing together on a Minecraft server usually means renting one, or opening por
 - **Free, forever**: no subscription, no ads, no premium version.
 - **No network setup**: no port forwarding, no IP address to share.
 - **One code is enough**: give `XXXX-XXXX` to your friends, they join.
+- **Mods under control**: they run isolated from your personal files.
 - **Open source**: all the code is here, anyone can check it.
 
 ## How it works
@@ -65,13 +81,13 @@ A public P2P network is only used so that both PCs can find each other. After th
 
 ## Screenshots
 
-| Create a server | Mods and plugins (Modrinth) |
+| Create a server | Mod and plugin isolation |
 |---|---|
-| ![Server creation wizard](docs/images/serveur-creation.png) | ![Modrinth mod search](docs/images/serveur-mods.png) |
+| ![Server creation wizard](docs/images/en-creation.png) | ![Mod and plugin isolation](docs/images/en-isolation.png) |
 | **Anti-cheat protections** | **LocalChunk Client: join with a code** |
-| ![Anti-cheat protections](docs/images/serveur-protections.png) | ![LocalChunk Client](docs/images/client-rejoindre.png) |
+| ![Anti-cheat protections](docs/images/en-protections.png) | ![LocalChunk Client](docs/images/en-rejoindre.png) |
 
-## Discord notifications (new in 1.2)
+## Discord notifications
 
 Link each server to its own Discord channel with a **webhook**. Your community sees who is playing and whether the server is up, without opening anything.
 
@@ -96,7 +112,7 @@ Link each server to its own Discord channel with a **webhook**. Your community s
 - Verified hot backups, full or partial restore, deployments with one-click rollback, scheduled restarts and backups.
 - Toggleable protections: anti-xray, anti-AFK, anti-fly, signed chat, packet limiter, item obfuscation, anti-seed-cracking, GrimAC, CoreProtect.
 - Connection modes: this PC, local Wi-Fi, LocalChunk P2P (and playit.gg on Windows).
-- **Discord notifications** (new in 1.2): link each server to a Discord channel with a webhook, to see who joins or leaves, how many players are online, and when the server starts, stops or crashes.
+- **Discord notifications**: link each server to a Discord channel with a webhook, to see who joins or leaves, how many players are online, and when the server starts, stops or crashes.
 
 **LocalChunk Client** (for friends)
 - Join with the code, remembered servers, automatic "server reachable" check that shows which Minecraft version to launch.
@@ -125,13 +141,15 @@ The easiest way: **[localchunk.com](https://localchunk.com)** has a direct downl
 
 **Does the server stay online when I turn off my PC?** No, it runs on your PC. LocalChunk stops it cleanly (world saved) when you close the app.
 
-**Are mods safe?** A mod or plugin is code running on your PC. LocalChunk checks their checksums and warns you if they are modified, but only install what you trust.
+**Are mods safe?** By default, LocalChunk isolates them from your PC: they cannot open your personal files or your other servers, or run other programs. They keep access to the network and, on Windows, to folders shared between all accounts. LocalChunk also checks their checksums and warns you if they are modified, but only install what you trust.
+
+**Can players see my IP address?** Over P2P, connected PCs see each other's public IP address. Each side can hide its own with a checkbox: the traffic then goes through an encrypted relay, and the game may be less responsive.
 
 **My friend can't join?** If the whitelist is on, add their Minecraft username in the Players tab. They also need the same Minecraft version (and the same mods for a modded server), shown in their client.
 
 ## Security
 
-Native programs written in Rust, no administrator rights, downloaded files verified by checksum (official SHA-1/256/512), server files re-checked at every start, P2P connections encrypted and authenticated by the code, signed updates (Ed25519). To report a vulnerability, see [SECURITY.md](SECURITY.md).
+Native programs written in Rust, no administrator rights, mods and plugins isolated from the PC, downloaded files verified by checksum (official SHA-1/256/512), server files re-checked at every start, P2P connections encrypted and authenticated by the code, signed updates (Ed25519). To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## Source code
 

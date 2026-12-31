@@ -30,12 +30,27 @@
 > **Première visite ?** Va sur **[localchunk.com](https://localchunk.com)** : présentation, guide pas à pas, FAQ et boutons de téléchargement direct pour chaque version.
 
 <p align="center">
-  <img src="docs/images/serveur-p2p.png" alt="LocalChunk Serveur : le code à donner à ses amis" width="820">
+  <img src="docs/images/fr-code.png" alt="LocalChunk Serveur : le code à donner à ses amis" width="820">
 </p>
 
 > Les applications sont disponibles en 13 langues : français, English, Español, Deutsch, Italiano, Polski, Русский, Türkçe, 中文（简体）, 日本語, 한국어, हिन्दी et العربية. La langue du système est choisie au premier lancement ; elle se change avec le menu 🌐 en bas de la barre latérale (Serveur et Client).
 
 ---
+
+## ✨ Nouveau dans la version 2.1
+
+<p align="center">
+  <img src="docs/images/annonce.png" alt="LocalChunk 2.1" width="820">
+</p>
+
+| | |
+|---|---|
+| 🔒 **Mods et plugins isolés** | Un mod piégé ne peut plus ouvrir tes fichiers personnels ou tes autres serveurs, ni lancer d'autres programmes. Activé par défaut. |
+| 🕶️ **Adresse IP masquée** | Une case à cocher en P2P : le trafic passe par un relais chiffré et l'autre côté ne voit plus ton adresse. |
+| 🎨 **Nouvelle interface** | Plus claire et plus lisible, avec un thème sombre. |
+| ⚡ **Mise à jour en douceur** | Serveurs, mondes, codes et réglages conservés. Compatible avec la 2.0. |
+
+**[⬇️ Télécharger la 2.1](https://localchunk.com/fr/download)** · [Essayer la démo dans le navigateur](https://localchunk.com/fr/) · [Notes de version](https://github.com/adrien654/localchunk/releases/latest)
 
 ## Pourquoi LocalChunk ?
 
@@ -44,6 +59,7 @@ Jouer à plusieurs sur un serveur Minecraft demande souvent de louer un serveur,
 - **Gratuit, pour toujours** : pas d'abonnement, pas de publicité, pas de version premium.
 - **Aucune configuration réseau** : pas de redirection de port, pas d'IP à donner.
 - **Un code suffit** : tu donnes `XXXX-XXXX` à tes amis, ils rejoignent.
+- **Mods sous contrôle** : ils tournent isolés de tes fichiers personnels.
 - **Open source** : tout le code est ici, vérifiable par tout le monde.
 
 ## Comment ça marche
@@ -65,13 +81,13 @@ Un réseau P2P public sert uniquement à ce que vos deux PC se trouvent. Ensuite
 
 ## Captures d'écran
 
-| Créer un serveur | Mods et plugins (Modrinth) |
+| Créer un serveur | Isolation des mods et plugins |
 |---|---|
-| ![Assistant de création de serveur](docs/images/serveur-creation.png) | ![Recherche de mods Modrinth](docs/images/serveur-mods.png) |
+| ![Assistant de création de serveur](docs/images/fr-creation.png) | ![Isolation des mods et plugins](docs/images/fr-isolation.png) |
 | **Protections anti-triche** | **LocalChunk Client : rejoindre avec un code** |
-| ![Protections anti-triche](docs/images/serveur-protections.png) | ![Client LocalChunk](docs/images/client-rejoindre.png) |
+| ![Protections anti-triche](docs/images/fr-protections.png) | ![Client LocalChunk](docs/images/fr-rejoindre.png) |
 
-## Notifications Discord (nouveau en 1.2)
+## Notifications Discord
 
 Relie chaque serveur à son propre salon Discord avec un **webhook**. Ta communauté voit qui joue et si le serveur est en ligne, sans rien ouvrir.
 
@@ -96,7 +112,7 @@ Relie chaque serveur à son propre salon Discord avec un **webhook**. Ta communa
 - Sauvegardes à chaud vérifiées, restauration complète ou partielle, déploiements avec retour arrière en un clic, planning de redémarrages et de sauvegardes.
 - Protections décochables : anti-xray, anti-AFK, anti-vol, chat signé, limiteur de paquets, masquage des objets, anti-seed-cracking, GrimAC, CoreProtect.
 - Modes de connexion : ce PC, Wi-Fi local, LocalChunk P2P (et playit.gg sous Windows).
-- **Notifications Discord** (nouveau en 1.2) : relie chaque serveur à un salon Discord avec un webhook, pour voir qui arrive ou part, combien de joueurs sont connectés, et quand le serveur s'allume, s'arrête ou plante.
+- **Notifications Discord** : relie chaque serveur à un salon Discord avec un webhook, pour voir qui arrive ou part, combien de joueurs sont connectés, et quand le serveur s'allume, s'arrête ou plante.
 
 **LocalChunk Client** (pour les amis)
 - Rejoindre avec le code, serveurs mémorisés, test automatique « serveur joignable » qui affiche la version à lancer.
@@ -125,13 +141,15 @@ Le plus simple : **[localchunk.com](https://localchunk.com)** propose un bouton 
 
 **Le serveur reste-t-il en ligne si j'éteins mon PC ?** Non : il tourne sur ton PC. LocalChunk l'arrête proprement (monde sauvegardé) quand tu fermes l'app.
 
-**Les mods sont-ils sûrs ?** Un mod ou un plugin est du code qui s'exécute sur ton PC. LocalChunk vérifie leur empreinte et prévient s'ils sont modifiés, mais installe uniquement ce en quoi tu as confiance.
+**Les mods sont-ils sûrs ?** Par défaut, LocalChunk les isole de ton PC : ils ne peuvent pas ouvrir tes fichiers personnels ou tes autres serveurs, ni lancer d'autres programmes. Ils gardent l'accès au réseau et, sous Windows, aux dossiers partagés entre tous les comptes. LocalChunk vérifie aussi leur empreinte et prévient s'ils sont modifiés, mais installe uniquement ce en quoi tu as confiance.
+
+**Les joueurs voient-ils mon adresse IP ?** En P2P, les PC connectés voient mutuellement leur adresse IP publique. Chacun peut masquer la sienne avec une case : le trafic passe alors par un relais chiffré, et le jeu peut être moins réactif.
 
 **Mon ami ne peut pas entrer ?** Si la whitelist est active, ajoute son pseudo Minecraft dans l'onglet Joueurs. Il doit aussi utiliser la même version de Minecraft (et les mêmes mods pour un serveur moddé), affichée dans son client.
 
 ## Sécurité
 
-Programmes natifs écrits en Rust, aucun accès administrateur, fichiers téléchargés vérifiés par empreinte (SHA-1/256/512 officiels), fichiers du serveur revérifiés à chaque démarrage, connexions P2P chiffrées et authentifiées par le code, mises à jour signées (Ed25519). Pour signaler une faille, voir [SECURITY.md](SECURITY.md).
+Programmes natifs écrits en Rust, aucun accès administrateur, mods et plugins isolés du PC, fichiers téléchargés vérifiés par empreinte (SHA-1/256/512 officiels), fichiers du serveur revérifiés à chaque démarrage, connexions P2P chiffrées et authentifiées par le code, mises à jour signées (Ed25519). Pour signaler une faille, voir [SECURITY.md](SECURITY.md).
 
 ## Code source
 

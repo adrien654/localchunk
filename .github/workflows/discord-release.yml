@@ -20,6 +20,7 @@ jobs:
           python3 - <<'PY'
           import json
           import os
+          import re
           import time
           import urllib.error
           import urllib.parse
@@ -90,27 +91,30 @@ jobs:
                   parts.append(text)
               return parts
 
-          sections = split_notes(body)
-          label = "Préversion" if release.get("prerelease") else "Nouvelle version"
-          for index, notes in enumerate(sections, start=1):
-              heading = f"{label} de LocalChunk : {name}"
-              if tag != name:
-                  heading += f" ({tag})"
-              description = notes
-              if index == 1:
-                  description = "**Notes de version**\n\n" + description
-              if index == len(sections):
-                  description += f"\n\n**[Télécharger et consulter la release]({url})**"
-              embed = {
-                  "title": ("🚀 " + heading)[:120],
-                  "url": url,
-                  "description": description,
-                  "color": 0x36B37E,
-                  "timestamp": release["published_at"],
-                  "footer": {"text": f"LocalChunk · GitHub Releases · {index}/{len(sections)}"},
-              }
-              request({"username": "LocalChunk - Mises à jour", "embeds": [embed],
+          body = re.sub(r"<details>.*?</details>", "", body, flags=re.S)
+          body = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", body).strip()
+          languages = [part.strip() for part in re.split(r"\n---+\n", body) if part.strip()]
+          site = "https://localchunk.com"
+          links = [("Télécharger", f"{site}/fr/download", "Toutes les nouveautés"), ("Download", f"{site}/download", "Full release notes")]
+          image = f"https://raw.githubusercontent.com/adrien654/localchunk/{tag}/docs/images/annonce.png"
+          embeds = []
+          for index, text in enumerate(languages):
+              head, _, rest = text.partition("\n")
+              title = head.lstrip("# ").strip() if head.startswith("#") else name
+              text = rest if head.startswith("#") else text
+              download, page, notes = links[min(index, 1)]
+              parts = split_notes(text.strip())
+              parts[-1] += f"\n\n### [⬇️ {download}]({page})\n[{notes}]({url})"
+              for number, part in enumerate(parts):
+                  embeds.append({"title": title[:250], "url": url, "description": part, "color": 0x5EE6B5} if number == 0 else {"description": part, "color": 0x5EE6B5})
+          if embeds:
+              embeds[0]["image"] = {"url": image}
+              embeds[-1]["footer"] = {"text": "LocalChunk · localchunk.com"}
+              embeds[-1]["timestamp"] = release["published_at"]
+          label = "Préversion" if release.get("prerelease") else "est disponible !"
+          for index, embed in enumerate(embeds):
+              request({"username": "LocalChunk", "content": f"# 🚀 LocalChunk {tag.lstrip('v')} {label}" if index == 0 else "", "embeds": [embed],
                        "allowed_mentions": {"parse": []}})
               time.sleep(0.6)
-          print(f"Annonce envoyée : {len(sections)} message(s).")
+          print(f"Annonce envoyée : {len(embeds)} message(s).")
           PY
