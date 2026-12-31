@@ -23,7 +23,6 @@ impl World {
     }
 }
 
-const RED: u32 = 0xef8f86;
 
 impl Server {
     pub fn load_world(&mut self, cx: &mut Cx) {
@@ -69,16 +68,16 @@ impl Server {
         let rows: Vec<_> = p.changes.iter().take(50).enumerate().map(|(i, (d, can))| {
             let kind = match d.kind { Change::Creation => "Création", Change::Version => "Version", Change::ModAdd => "Ajout", Change::ModUpdate => "Mise à jour", Change::ModRemove => "Suppression", Change::ModToggle => "Activation", Change::Pack => "Server pack", Change::Config => "Configuration", Change::Anticheat => "Anti-cheat", Change::Hybrid => "Hybride" };
             let state = match (d.status, d.start_check) {
-                (Outcome::Failed, _) => Some(("échoué", RED)),
-                (Outcome::RolledBack, _) => Some(("annulé", ASH)),
-                (_, Check::Ok) => Some(("démarrage ok", VERDIGRIS)),
-                (_, Check::Failed) => Some(("ne démarre plus", RED)),
-                (_, Check::Pending) => Some(("pas encore démarré", ASH)),
+                (Outcome::Failed, _) => Some(("échoué", red())),
+                (Outcome::RolledBack, _) => Some(("annulé", soft())),
+                (_, Check::Ok) => Some(("démarrage ok", leaf())),
+                (_, Check::Failed) => Some(("ne démarre plus", red())),
+                (_, Check::Pending) => Some(("pas encore démarré", soft())),
                 _ => None,
             };
             let (r, dep, note) = (d.clone(), d.id.clone(), d.note.clone());
             line(i == 0).items_start().flex_wrap().text_size(px(13.)).child(col(125.).child(when(&d.at))).child(col(110.).child(text(t(kind))).children(state.map(|(s, c)| div().text_size(px(12.)).text_color(rgb(c)).child(text(t(s))))))
-                .child(grow().min_w(px(200.)).child(div().font_weight(gpui::FontWeight::SEMIBOLD).child(text(d.summary.clone()))).children(d.changes.iter().take(4).map(|c| hint(c.clone()))).children(d.error.clone().map(|e| hint(e).text_color(rgb(RED)))).when(!d.note.is_empty(), |x| x.child(hint(format!("{} {}", t("Note :"), d.note)).text_color(rgb(BONE)))))
+                .child(grow().min_w(px(200.)).child(div().font_weight(gpui::FontWeight::SEMIBOLD).child(text(d.summary.clone()))).children(d.changes.iter().take(4).map(|c| hint(c.clone()))).children(d.error.clone().map(|e| hint(e).text_color(rgb(red())))).when(!d.note.is_empty(), |x| x.child(hint(format!("{} {}", t("Note :"), d.note)).text_color(rgb(fore())))))
                 .child(col(80.).child(bytes(d.size_bytes)).when(d.scope == Scope::Configs, |x| x.child(hint(t("configs")))))
                 .child(acts().child(self.btn(("noter", i), t("Note"), Kind::Plain, true, cx, move |me, w, cx| {
                         let field = watch(cx.new(|cx| TextInput::new("note-perso", 0, &note, cx).max(500).modal()), cx);
@@ -113,7 +112,7 @@ impl Server {
             line(i == 0).items_start().flex_wrap().text_size(px(13.))
                 .child(col(150.).child(row().flex_wrap().gap(px(6.)).child(when(&b.created_at)).when(b.pinned, |d| d.child(tag(("epingle", i), t("épinglé"), Tone::Plain)))).child(hint(format!("{}{}", b.server.mc_version, if b.hot { t(", à chaud") } else { SharedString::default() }))))
                 .child(col(120.).child(text(t(kind)))).child(col(75.).child(bytes(b.size_bytes)))
-                .child(grow().min_w(px(120.)).child(if b.note.is_empty() { "—".into() } else { SharedString::from(b.note.clone()) }).children(check.and_then(Option::as_ref).map(|(ok, s)| hint(s.clone()).text_color(rgb(if *ok { VERDIGRIS } else { RED })))))
+                .child(grow().min_w(px(120.)).child(if b.note.is_empty() { "—".into() } else { SharedString::from(b.note.clone()) }).children(check.and_then(Option::as_ref).map(|(ok, s)| hint(s.clone()).text_color(rgb(if *ok { leaf() } else { red() })))))
                 .child(acts()
                     .child(self.btn(("verifier", i), if checking { t("Vérification…") } else { t("Vérifier") }, Kind::Plain, !checking, cx, move |me, _, cx| {
                         let (m, id, b) = (me.core.m.clone(), me.id(), x.clone());

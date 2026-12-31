@@ -8,6 +8,7 @@ use lc_gestion::playit::{self, Phase, Playit};
 use lc_gestion::system;
 use lc_gestion::text::Result;
 use lc_interface::i18n::{t, tf};
+use lc_interface::theme::Choice;
 use lc_interface::widgets::*;
 use std::path::Path;
 
@@ -67,9 +68,9 @@ impl Server {
         let s = self.core.m.settings();
         let busy = self.working("parametres");
         let empty = self.list.is_empty();
-        let part = |d: Div| d.py(px(12.)).border_t_1().border_color(rgb(SEAM));
+        let part = |d: Div| d.py(px(12.)).border_t_1().border_color(rgb(sand()));
         let body = div().flex().flex_col()
-            .child(hint(t("Quelques réglages pour commencer. Tu pourras tous les changer plus tard dans les Paramètres.")).mb(px(14.)))
+            .child(row().gap(px(16.)).mb(px(10.)).child(logo(72.)).child(hint(t("Quelques réglages pour commencer. Tu pourras tous les changer plus tard dans les Paramètres.")).flex_1().min_w_0().text_size(px(14.))))
             .child(part(row()).child(grow().child(text(t("Langue")))).child(div().w(px(220.)).child(self.languages("langue-debut", cx))))
             .child(part(div()).child(text(t("Dossier des backups"))).child(row().mt(px(6.)).child(grow().font_family(FONTS.2).text_size(px(12.5)).truncate().child(s.backups_root.display().to_string())).child(self.backups_button("debut-backups", !busy, cx)))
                 .child(hint(t("Un disque dur externe est idéal : si ton PC tombe en panne, tes mondes sont ailleurs. L'application te prévient si le disque n'est pas branché ou s'il manque de place.")).mt(px(6.))))
@@ -131,9 +132,19 @@ impl Server {
         div().size_full().flex().flex_col().child(self.heading(t("Paramètres"), t("Réglages de l'application (valables pour tous les serveurs)"))).child(
             scroller("parametres-contenu")
                 .child(card().child(heading("t-langue", if lc_interface::i18n::current().0 == "en" { t("Langue") } else { format!("{} · Language", t("Langue")).into() }).mb(px(8.))).child(row().child(grow().child(hint(t("Langue de l'application")))).child(div().w(px(220.)).child(self.languages("langue-2", cx)))))
-                .child(self.about(cx)).when(Playit::available(), |d| d.child(self.playit(s.playit_enabled, busy, cx))).child(backups).child(notes).child(profile).child(retention).child(folder)
+                .child(self.appearance(cx)).child(self.about(cx)).when(Playit::available(), |d| d.child(self.playit(s.playit_enabled, busy, cx))).child(backups).child(notes).child(profile).child(retention).child(folder)
                 .child(card().child(heading("t-apropos", t("À propos")).mb(px(6.))).child(ram)),
         )
+    }
+
+    fn appearance(&self, cx: &mut Cx) -> Div {
+        let at = Choice::ALL.iter().position(|c| c.0 == self.theme.choice).unwrap_or(0);
+        let options = Choice::ALL.iter().map(|c| (t(c.1), true)).collect();
+        card().child(heading("t-theme", t("Thème")).mb(px(8.))).child(row().child(grow().child(hint(t("Apparence de l'application")))).child(div().w(px(220.)).child(self.select("theme", t("Thème"), at, options, true, cx, |me, i, _, cx| {
+            let kept = me.theme.set(Choice::ALL[i].0);
+            me.theme.apply(cx);
+            if let Err(e) = kept { me.fail(e.into(), cx); }
+        }))))
     }
 
     fn about(&self, cx: &mut Cx) -> Div {
@@ -179,7 +190,7 @@ impl Server {
                 .child(info().text_size(px(12.5)).child(text(t("Conseil sécurité : utilise un compte playit dédié à cette application. L'app refuse d'ouvrir un tunnel qui pointerait vers autre chose que tes serveurs Minecraft en mode playit.")))))
             .when(linking, |d| d.child(info().child(text(t("En attente de ta validation sur playit.gg… (une page s'est ouverte dans ton navigateur)"))).child(hint(t("Si elle ne s'est pas ouverte, recommence la liaison.")))))
             .children(p.message.clone().filter(|_| !linking).map(|m| if bad { warn() } else { info() }.child(text(m))))
-            .when(p.linked, |d| d.child(div().bg(rgb(DEEPSLATE)).rounded(px(4.)).p(px(14.)).mb(px(8.)).child(row().child(dot(p.phase == Phase::Running)).child(grow().child(text(format!("{} {}", t("Compte lié. État de l'agent :"), t(phase).to_lowercase())))).child(hint(format!("{}{}", t("agent officiel v"), playit::VERSION)))).children(table).children(p.notices.iter().map(|n| warn().mt(px(6.)).mb_0().text_size(px(12.5)).child(text(tf("playit.gg : {0}", &[n])))))))
+            .when(p.linked, |d| d.child(div().bg(rgb(ground())).rounded(px(18.)).p(px(14.)).mb(px(8.)).child(row().child(dot(p.phase == Phase::Running)).child(grow().child(text(format!("{} {}", t("Compte lié. État de l'agent :"), t(phase).to_lowercase())))).child(hint(format!("{}{}", t("agent officiel v"), playit::VERSION)))).children(table).children(p.notices.iter().map(|n| warn().mt(px(6.)).mb_0().text_size(px(12.5)).child(text(tf("playit.gg : {0}", &[n])))))))
             .child(hint(t("Offre gratuite playit : 4 ports, soit environ 4 serveurs joignables depuis Internet en même temps. Utiliser plusieurs comptes pour dépasser cette limite est interdit par les conditions de playit.")).mb(px(8.)))
             .child(row().flex_wrap()
                 .when(!p.linked && !linking, |d| d.child(self.btn("p-lier", t("Lier mon compte playit…"), Kind::Primary, !busy, cx, |me, _, cx| { let u = { let _in = me.core.rt.enter(); me.core.playit.link() }; cx.open_url(&u); cx.notify(); })))

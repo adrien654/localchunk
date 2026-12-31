@@ -167,11 +167,11 @@ impl Server {
             (Tab::Overview, "Aperçu"), (Tab::Console, "Console"), (Tab::Players, "Joueurs"), (Tab::Content, if modded { "Mods" } else { "Plugins" }), (Tab::Plugins, "Plugins"), (Tab::AntiCheat, "Anti-cheat"),
             (Tab::World, "Monde"), (Tab::Files, "Fichiers"), (Tab::Settings, "Réglages"), (Tab::Schedule, "Planning"), (Tab::Manage, "Gestion"),
         ];
-        let bar = div().flex_none().mx(px(22.)).p(px(3.)).bg(rgb(SEAM)).rounded(px(3.)).flex().flex_wrap().gap(px(2.)).when(lc_interface::i18n::rtl(), |d| d.flex_row_reverse()).children(
+        let bar = div().flex_none().mx(px(22.)).p(px(4.)).bg(rgb(INK)).rounded(px(24.)).flex().flex_wrap().gap(px(2.)).when(lc_interface::i18n::rtl(), |d| d.flex_row_reverse()).children(
             tabs.into_iter().filter(|(k, _)| *k != Tab::Plugins || modded).map(|(k, name)| {
                 let on = k == tab;
-                stop(div().id(name)).id(("onglet", k as usize)).role(Role::Tab).aria_label(t(name)).aria_selected(on).px(px(14.)).py(px(7.)).cursor_pointer().bg(rgb(if on { 0x3b414d } else { 0x2a2e37 })).text_color(rgb(if on { BONE } else { ASH })).border_2().border_color(rgb(if on { BONE } else { 0x2a2e37 }))
-                    .focus_visible(|s| s.border_color(rgb(GOLD))).when(!on, |d| d.hover(|s| s.bg(rgb(0x313641)).text_color(rgb(BONE)))).on_click(cx.listener(move |me, _, _, cx| me.open_tab(k, cx))).child(text(t(name)))
+                stop(div().id(name)).id(("onglet", k as usize)).role(Role::Tab).aria_label(t(name)).aria_selected(on).px(px(13.)).py(px(5.)).rounded(px(18.)).font_weight(FontWeight::SEMIBOLD).cursor_pointer().bg(rgb(if on { MINT } else { INK })).text_color(rgb(if on { INK } else { MIST })).border_2().border_color(rgb(if on { MINT } else { INK }))
+                    .focus_visible(|s| s.border_color(rgb(FOCUS))).when(!on, |d| d.hover(|s| s.bg(rgb(INK_HI)).text_color(rgb(CREAM)))).on_click(cx.listener(move |me, _, _, cx| me.open_tab(k, cx))).child(text(t(name)))
             }),
         );
         let body: AnyElement = match tab {
@@ -214,7 +214,7 @@ impl Server {
         let tone = match v.status { Status::Running => Tone::Good, Status::Crashed => Tone::Warn, _ => Tone::Plain };
         let (a, b, c) = (id.clone(), id.clone(), id);
         row().px(px(22.)).pt(px(18.)).pb(px(14.)).gap(px(8.))
-            .child(grow().mr(px(8.)).child(row().gap(px(12.)).child(title("page", 2, v.cfg.name.clone()).text_size(px(23.)).line_height(px(28.)).truncate()).child(tag("etat", status_label(v.status), tone))).child(muted("page-aide", meta).text_size(px(13.)).mt(px(4.))))
+            .child(grow().mr(px(8.)).child(row().gap(px(12.)).child(title("page", 2, v.cfg.name.clone()).text_size(px(21.)).line_height(px(28.)).truncate()).child(tag("etat", status_label(v.status), tone))).child(muted("page-aide", meta).text_size(px(13.)).mt(px(4.))))
             .child(self.btn("demarrer", t("Démarrer"), Kind::Primary, !on && !busy && !v.orphan, cx, move |me, _, cx| me.start(a.clone(), false, cx)))
             .child(self.btn("arreter", t("Arrêter"), Kind::Plain, on, cx, move |me, _, cx| me.stop(b.clone(), cx)))
             .child(self.btn("redemarrer", t("Redémarrer"), Kind::Plain, v.status == Status::Running && !v.busy, cx, move |me, _, cx| {
@@ -257,8 +257,8 @@ impl Server {
         let go = t("Go");
         let mine = |f: &dyn Fn(&(f32, u64)) -> f32| self.history.iter().map(|s| s.servers.get(&id).map(f)).collect::<Vec<_>>();
         let last = self.history.last().and_then(|s| s.servers.get(&id));
-        let cpu = card().child(chart(t("CPU utilisé par ce serveur (% du PC)"), last.map_or("—".into(), |l| format!("{:.0} %", l.0)), mine(&|s| s.0), 100.0, KEEP, VERDIGRIS));
-        let ram = card().child(chart(tf("RAM utilisée par ce serveur (sur {0} Go attribués)", &[&gb(v.cfg.ram_mb)]), last.map_or("—".into(), |l| format!("{:.1} {go}", l.1 as f32 / 1024.0)), mine(&|s| s.1 as f32), v.cfg.ram_mb as f32 * 1.15, KEEP, GOLD));
+        let cpu = tint(card(), VIOLET).child(chart(t("CPU utilisé par ce serveur (% du PC)"), last.map_or("—".into(), |l| format!("{:.0} %", l.0)), mine(&|s| s.0), 100.0, KEEP, INK));
+        let ram = tint(card(), GOLD).child(chart(tf("RAM utilisée par ce serveur (sur {0} Go attribués)", &[&gb(v.cfg.ram_mb)]), last.map_or("—".into(), |l| format!("{:.1} {go}", l.1 as f32 / 1024.0)), mine(&|s| s.1 as f32), v.cfg.ram_mb as f32 * 1.15, KEEP, INK));
         let ports = (!v.ports.is_empty()).then(|| {
             let list: Vec<String> = v.ports.iter().map(|p| format!("{} {}{}", p.proto, p.port, if p.address.is_loopback() { t(" (ce PC uniquement)") } else { SharedString::default() })).collect();
             warn().child(text(format!("{} {}.", t("Ce serveur ouvre d'autres ports que celui de Minecraft :"), list.join(", "))))
@@ -269,7 +269,7 @@ impl Server {
 
     fn address(&self, i: usize, value: String, name: &str, cx: &mut Cx) -> Div {
         let copy = value.clone();
-        row().mb(px(6.)).child(grow().font_family(FONTS.2).text_size(px(15.)).bg(rgb(SEAM)).rounded(px(3.)).px(px(10.)).py(px(5.)).truncate().child(value)).child(hint(t(name)).w(px(110.)).flex_none())
+        row().mb(px(6.)).child(grow().font_family(FONTS.2).text_size(px(15.)).bg(rgb(sand())).rounded(px(12.)).px(px(10.)).py(px(5.)).truncate().child(value)).child(hint(t(name)).w(px(110.)).flex_none())
             .child(self.btn(("copier", i), t("Copier"), Kind::Plain, true, cx, move |me, _, cx| me.copy(copy.clone(), tf("Adresse copiée : {0}", &[&copy]), cx)))
     }
 
@@ -335,7 +335,7 @@ impl Server {
             .child(hint(t(why)).mt(px(6.)).mb(px(12.)))
             .child(text(format!("{} {}", v.players.len(), tf("joueur(s) connecté(s){0}", &[&names]))))
             .when(!v.cfg.pending_whitelist.is_empty(), |d| d.child(hint(format!("{} {}", t("Ajoutés à la whitelist au prochain démarrage :"), v.cfg.pending_whitelist.join(", "))).mt(px(6.))))
-            .child(row().mt(px(10.)).text_size(px(12.5)).child(div().when(old, |d| d.text_color(rgb(0xe5b27e))).child(text(format!("{} {age}", t("Dernier backup :")))))
+            .child(row().mt(px(10.)).text_size(px(12.5)).child(div().when(old, |d| d.text_color(rgb(amber()))).child(text(format!("{} {age}", t("Dernier backup :")))))
                 .when(old, |d| d.child(self.btn("backup-vite", t("Faire un backup"), Kind::Plain, !v.busy && !self.working(&id), cx, move |me, _, cx| me.backup(String::new(), cx)))))
     }
 
@@ -365,14 +365,19 @@ impl Server {
             .child(label(t("Lien d'invitation (conseillé)")))
             .child(row().child(hint(t("Le lien contient l'identité de ton serveur : personne ne peut se faire passer pour lui. Envoie-le en message privé.")).flex_1().min_w_0()).child(self.btn("copier-lien", t("Copier le lien"), Kind::Primary, true, cx, move |me, _, cx| me.copy(link.clone(), tf("{0} copié.", &[&t("Lien")]), cx))))
             .child(label(t("Code à donner à tes amis")))
-            .child(row().child(say("code", code.clone()).flex_1().font_family(FONTS.2).text_size(px(26.)).line_height(px(36.)).bg(rgb(SEAM)).text_color(rgb(GOLD)).rounded(px(3.)).px(px(14.)).py(px(4.))).child(self.btn("copier-code", t("Copier"), Kind::Plain, true, cx, move |me, _, cx| me.copy(code.clone(), tf("{0} copié.", &[&t("Code")]), cx))))
+            .child(row().child(say("code", code.clone()).flex_1().font_family(FONTS.2).text_size(px(26.)).line_height(px(36.)).bg(rgb(INK)).text_color(rgb(GOLD)).font_weight(FontWeight::BOLD).rounded(px(16.)).px(px(14.)).py(px(4.))).child(self.btn("copier-code", t("Copier"), Kind::Plain, true, cx, move |me, _, cx| me.copy(code.clone(), tf("{0} copié.", &[&t("Code")]), cx))))
             .when(!v.whitelist, |d| d.child(warn().mt(px(8.)).mb_0().text_size(px(12.5)).child(text(t("La whitelist est désactivée : toute personne qui obtient le code peut entrer. Réactive-la dans « Accès »."))) ))
-            .child(row().mt(px(8.)).gap(px(14.)).child(self.btn("nouveau-code", t("Nouveau code…"), Kind::Plain, true, cx, move |me, w, cx| renew(me, "Générer un nouveau code ?", "L'ancien code ne fonctionnera plus, et les joueurs connectés en P2P seront déconnectés.", w, cx)))
+            .child(row().flex_wrap().mt(px(8.)).gap(px(14.)).child(self.btn("nouveau-code", t("Nouveau code…"), Kind::Plain, true, cx, move |me, w, cx| renew(me, "Générer un nouveau code ?", "L'ancien code ne fonctionnera plus, et les joueurs connectés en P2P seront déconnectés.", w, cx)))
                 .child(self.check("accepter", s.accepting, true, t("Accepter de nouveaux joueurs"), cx, |me, on, _, cx| { let (p, id) = (me.core.p2p.clone(), me.id()); me.act(cx, "", async move { p.set_accepting(&id, on) }) })))
+            .child(self.check("masquer", s.hidden, true, t("Masquer mon adresse IP (passe par un relais chiffré, jeu moins réactif)"), cx, |me, on, w, cx| {
+                    let set = move |me: &mut Server, cx: &mut Cx| { let (p, m, id) = (me.core.p2p.clone(), me.core.m.clone(), me.id()); me.act(cx, if on { t("Adresse IP masquée aux joueurs.") } else { t("Connexion directe : les joueurs peuvent voir ton adresse IP.") }, async move { p.set_hidden(&m, &id, on).await }) };
+                    if !me.panel.as_ref().and_then(|p| p.share.as_ref()).is_some_and(|s| !s.peers.is_empty()) { return set(me, cx); }
+                    me.ask(Ask::new(t("Changer le mode de connexion ?"), t("Changer"), move |me, _, _, cx| set(me, cx)).say(Look::Normal, t("Les joueurs connectés en P2P seront déconnectés quelques secondes.")), w, cx);
+                }).mt(px(8.)))
             .children(s.warnings.iter().map(|w| warn().mt(px(8.)).mb_0().text_size(px(12.5)).child(text(w.clone()))))
             .when(!peers.is_empty(), |d| d.child(label(t("Appareils connectés en P2P"))).children(peers))
             .when(!banned.is_empty(), |d| d.child(row().flex_wrap().mt(px(6.)).text_size(px(12.5)).child(hint(tf("Appareils bannis :{0}", &[" "]))).children(banned)))
-            .child(hint(format!("{} {}{}", t("Tes amis installent"), t("LocalChunk Client"), t(", collent le code, puis ajoutent l'adresse affichée dans Minecraft. Connexion directe et chiffrée entre vos PC ; le réseau P2P public sert seulement à vous mettre en relation."))).mt(px(6.)))
+            .child(hint(if s.hidden { t("Adresse IP masquée aux joueurs.").to_string() } else { format!("{} {}{}", t("Tes amis installent"), t("LocalChunk Client"), t(", collent le code, puis ajoutent l'adresse affichée dans Minecraft. Connexion directe et chiffrée entre vos PC ; le réseau P2P public sert seulement à vous mettre en relation.")) }).mt(px(6.)))
     }
 
     fn tunnel(&self, v: &View, cx: &mut Cx) -> Div {
@@ -457,16 +462,16 @@ impl Server {
         let Some(p) = &self.panel else { return div() };
         let on = matches!(v.status, Status::Running | Status::Starting);
         let c = &p.console;
-        let out = div().flex_1().min_h_0().bg(rgb(0x121418)).rounded(px(3.)).font_family(FONTS.2).text_size(px(12.5)).px(px(12.)).py(px(10.)).text_left().map(|d| {
-            if c.lines.is_empty() { return d.child(hint(t("La console est vide. Démarre le serveur pour voir ses messages ici."))); }
+        let out = div().flex_1().min_h_0().bg(rgb(INK)).text_color(rgb(CREAM)).rounded(px(18.)).font_family(FONTS.2).text_size(px(12.5)).px(px(12.)).py(px(10.)).text_left().map(|d| {
+            if c.lines.is_empty() { return d.child(hint(t("La console est vide. Démarre le serveur pour voir ses messages ici.")).text_color(rgb(MIST))); }
             let row = cx.processor(|me: &mut Server, i: usize, _, _| {
                 let Some(l) = me.panel.as_ref().and_then(|p| p.console.lines.get(i)) else { return div().into_any_element() };
                 let color = match l.stream {
-                    Stream::App => 0x9fd7c6,
-                    Stream::Err => 0xef8f86,
-                    _ if l.text.contains("ERROR") || l.text.contains("Exception") => 0xef8f86,
-                    _ if l.text.contains("WARN") => 0xe5b27e,
-                    _ => BONE,
+                    Stream::App => 0x9ff5d6,
+                    Stream::Err => 0xff9c92,
+                    _ if l.text.contains("ERROR") || l.text.contains("Exception") => 0xff9c92,
+                    _ if l.text.contains("WARN") => 0xffd093,
+                    _ => CREAM,
                 };
                 div().w_full().text_color(rgb(color)).child(SharedString::from(if l.text.is_empty() { " ".into() } else { l.text.clone() })).into_any_element()
             });

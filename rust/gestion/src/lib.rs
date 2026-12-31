@@ -2,6 +2,11 @@ pub use lc_coeur::{bail, download, err, fs_safe, text, tr};
 pub mod anticheat;
 pub mod archive;
 pub mod backups;
+pub mod cage;
+#[cfg(target_os = "linux")]
+mod cage_linux;
+#[cfg(windows)]
+mod cage_windows;
 pub mod content;
 pub mod deployments;
 pub mod discord;

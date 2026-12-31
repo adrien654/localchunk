@@ -879,7 +879,7 @@ impl Manager {
         let mut a = vec![format!("-Xmx{}M", c.ram_mb), "-Dfile.encoding=UTF-8".into(), "-Dstdout.encoding=UTF-8".into()];
         a.extend(guard::jvm_args(c.kind, &c.mc_version, &self.0.paths.data.join("protection"))?);
         a.extend(["-jar".into(), jar, "nogui".into()]);
-        let (p, mut rx) = Proc::start(&java, &a, work)?;
+        let (p, mut rx) = Proc::start(&java, &a, work, self.cage(&c, work, true).await?.as_ref())?;
         let ready = tokio::time::timeout(Duration::from_secs(15 * 60), async {
             while let Some(e) = rx.recv().await {
                 match e {

@@ -66,9 +66,12 @@ fn main() {
     let keep = running.clone();
     gpui_platform::application().run(move |cx: &mut App| {
         cx.set_app_identity(if cfg!(feature = "essai") { "local.localchunk.client.essai" } else { "local.localchunk.client" }, "LocalChunk Client");
+        lc_interface::widgets::load_fonts(cx);
+        let theme = lc_interface::theme::Theme::load(&dir);
+        theme.apply(cx);
         input::bind_keys(cx);
         app::bind_keys(cx);
-        let first = app::First { welcome: !store.welcomed(), name: store.player_name().to_owned(), servers: store.servers().to_vec(), invite: lc_coeur::code::Invite::parse(&link) };
+        let first = app::First { theme, hide_ip: store.hide_ip(), welcome: !store.welcomed(), name: store.player_name().to_owned(), servers: store.servers().to_vec(), invite: lc_coeur::code::Invite::parse(&link) };
         let (engine, events) = engine::Engine::start(store, dir, update.clone(), presence.clone());
         let engine = Rc::new(RefCell::new(engine));
         *keep.borrow_mut() = Some(engine.clone());

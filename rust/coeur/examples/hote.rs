@@ -54,7 +54,7 @@ async fn main() {
     let mut seed = [0u8; 32];
     getrandom::fill(&mut seed).unwrap();
     let code = Code::generate();
-    let o = || HostOptions { seed, code: code.clone(), mc_port: a[1].parse().unwrap(), server_name: "Serveur d'essai".into(), banned: Default::default(), known: vec![], accepting: true };
+    let o = || HostOptions { seed, code: code.clone(), mc_port: a[1].parse().unwrap(), server_name: "Serveur d'essai".into(), banned: Default::default(), known: vec![], accepting: true, hidden: std::env::var_os("LC_CACHER").is_some() };
     let mut host = Host::start(net.clone(), o()).await.unwrap();
     let link = Invite { host: Some(host.key()), code: code.clone(), name: Some("Serveur d'essai".into()) }.link();
     std::fs::write(dir.join("code.txt"), code.as_str()).unwrap();

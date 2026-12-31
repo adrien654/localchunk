@@ -4,6 +4,7 @@ pub mod editor;
 pub mod i18n;
 pub mod input;
 pub mod instance;
+pub mod theme;
 pub mod widgets;
 
 #[macro_export]

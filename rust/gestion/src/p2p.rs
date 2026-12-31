@@ -26,6 +26,7 @@ struct Guests {
     known: Vec<String>,
     banned: Vec<String>,
     closed: bool,
+    hidden: bool,
 }
 
 enum Slot {
@@ -47,6 +48,7 @@ pub struct Share {
     pub online: bool,
     pub starting: bool,
     pub accepting: bool,
+    pub hidden: bool,
     pub peers: Vec<Peer>,
     pub banned: Vec<(Key, String)>,
     pub warnings: Vec<String>,
@@ -135,7 +137,7 @@ impl P2p {
         let g = self.guests(&id);
         let keys = |l: &[String]| l.iter().filter_map(|k| parse_hex32(k)).collect::<Vec<_>>();
         let made = match self.identity(&id) {
-            Ok((seed, code)) => Host::start(self.0.net.clone(), HostOptions { seed: *seed, code, mc_port: port, server_name: name, banned: keys(&g.banned).into_iter().collect(), known: keys(&g.known), accepting: !g.closed }).await.ok(),
+            Ok((seed, code)) => Host::start(self.0.net.clone(), HostOptions { seed: *seed, code, mc_port: port, server_name: name, banned: keys(&g.banned).into_iter().collect(), known: keys(&g.known), accepting: !g.closed, hidden: g.hidden }).await.ok(),
             Err(_) => None,
         };
         let Some(h) = made.map(Arc::new) else {
@@ -172,7 +174,7 @@ impl P2p {
         let mut warnings: Vec<String> = h.iter().flat_map(|h| h.warnings()).map(text).collect();
         if failed { warnings.push(text(Warning::Directory)); }
         Ok(Share {
-            link: Invite { host: Some(lc_coeur::code::public_key(&seed)), code: code.clone(), name: lc_coeur::code::clean_name(name) }.link(), code: code.as_str().into(), online: h.is_some(), starting, accepting: !g.closed,
+            link: Invite { host: Some(lc_coeur::code::public_key(&seed)), code: code.clone(), name: lc_coeur::code::clean_name(name) }.link(), code: code.as_str().into(), online: h.is_some(), starting, accepting: !g.closed, hidden: g.hidden,
             peers: h.iter().flat_map(|h| h.peers()).map(|p| Peer { short: short_key(&p.key), key: p.key, name: p.name, playing: p.streams > 0 }).collect(),
             banned: g.banned.iter().filter_map(|k| parse_hex32(k)).map(|k| (k, short_key(&k))).collect(), warnings,
         })
@@ -211,6 +213,18 @@ impl P2p {
         g.closed = !on;
         self.save_guests(id, &g)?;
         if let Some(h) = self.host(id) { h.set_accepting(on); }
+        self.touch();
+        Ok(())
+    }
+
+    pub async fn set_hidden(&self, m: &Manager, id: &str, on: bool) -> Result<()> {
+        let mut g = self.guests(id);
+        if g.hidden == on { return Ok(()); }
+        g.hidden = on;
+        self.save_guests(id, &g)?;
+        let old = self.slots().remove(id);
+        if let Some(Slot::On(h)) = old { h.stop().await; }
+        self.sync(m);
         self.touch();
         Ok(())
     }

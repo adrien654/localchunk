@@ -156,7 +156,7 @@ impl Server {
         let n = name.clone();
         let form = card().child(heading("t-joueur", t("Action sur un joueur")).mb(px(8.)))
             .child(row().child(grow().child(self.show(&p.name, t("Pseudo Minecraft (ex : Steve)"), t("Pseudo Minecraft (ex : Steve)"), cx))).child(grow().child(self.show(&p.reason, t("Raison (kick / ban, facultatif)"), t("Raison (kick / ban, facultatif)"), cx))))
-            .when(!name.is_empty() && !valid_name(&name), |d| d.child(hint(t("Un pseudo fait 3 à 16 caractères : lettres, chiffres et « _ ».")).mt(px(4.)).text_color(rgb(0xef8f86))))
+            .when(!name.is_empty() && !valid_name(&name), |d| d.child(hint(t("Un pseudo fait 3 à 16 caractères : lettres, chiffres et « _ ».")).mt(px(4.)).text_color(rgb(red()))))
             .child(row().flex_wrap().mt(px(10.))
                 .child(act("ajouter", "Ajouter à la whitelist", Kind::Primary, ok, Act::Allow, tf(if on { "{0} ajouté à la whitelist." } else { "{0} sera ajouté à la whitelist au prochain démarrage." }, &[&name]), cx))
                 .child(act("expulser", "Expulser (kick)", Kind::Plain, ok && on, Act::Kick, tf("{0} expulsé.", &[&name]), cx))
@@ -242,23 +242,23 @@ impl Server {
         let mut path = vec![quiet("racine", v.cfg.name.clone(), v.cfg.name.clone()).on_click(cx.listener(|me, _, _, cx| me.enter(String::new(), cx))).into_any_element()];
         for (i, p) in parts.iter().enumerate() {
             let to = parts[..=i].join("/");
-            path.push(div().text_color(rgb(ASH)).child("/").into_any_element());
+            path.push(div().text_color(rgb(soft())).child("/").into_any_element());
             path.push(quiet(("dossier", i), (*p).to_owned(), (*p).to_owned()).on_click(cx.listener(move |me, _, _, cx| me.enter(to.clone(), cx))).into_any_element());
         }
         let up = (!parts.is_empty()).then(|| parts[..parts.len() - 1].join("/"));
-        let square = |c: u32| div().w(px(11.)).h(px(9.)).flex_none().rounded(px(1.)).bg(rgb(c));
+        let square = |c: u32| div().w(px(11.)).h(px(11.)).flex_none().rounded(px(4.)).bg(rgb(c));
         let entry = |id: usize, name: String, color: u32| line(id == 0).id(("fichier", id)).role(Role::Button).aria_label(name.clone()).child(square(color)).child(grow().truncate().child(name));
         let base = usize::from(up.is_some());
         let rows: Vec<_> = f.list.iter().flat_map(|r| r.as_ref().ok()).flatten().enumerate().map(|(i, e)| {
             let rel = if f.dir.is_empty() { e.name.clone() } else { format!("{}/{}", f.dir, e.name) };
             let (is_dir, editable) = (e.dir, e.editable);
-            let d = entry(i + base, e.name.clone(), if e.dir { COPPER } else if e.editable { VERDIGRIS } else { STONE }).child(col(90.).text_color(rgb(ASH)).child(if e.dir { String::new() } else { bytes(e.size) }));
+            let d = entry(i + base, e.name.clone(), if e.dir { ORANGE } else if e.editable { LIVE } else { GREY }).child(col(90.).text_color(rgb(soft())).child(if e.dir { String::new() } else { bytes(e.size) }));
             if !(e.dir || e.viewable) { return d; }
-            stop(d).cursor_pointer().hover(|s| s.bg(rgb(0x2b303a))).focus_visible(|s| s.bg(rgb(TUFF_HI))).on_click(cx.listener(move |me, _, _, cx| if is_dir { me.enter(rel.clone(), cx) } else { me.open_file(rel.clone(), editable, cx) }))
+            stop(d).cursor_pointer().hover(|s| s.bg(rgb(sand()))).focus_visible(|s| s.bg(rgb(sand_hi()))).on_click(cx.listener(move |me, _, _, cx| if is_dir { me.enter(rel.clone(), cx) } else { me.open_file(rel.clone(), editable, cx) }))
         }).collect();
         card().child(row().flex_wrap().mb(px(10.)).gap(px(4.)).children(path).child(grow()).child(self.btn("explorer", t("Ouvrir le dossier"), Kind::Plain, true, cx, move |_, _, cx| cx.open_with_system(&dir))))
             .map(|d| match &f.list { None => d.child(hint(t("Chargement…"))), Some(Err(e)) => d.child(problem("fichiers-erreur", e)), Some(Ok(_)) => d.child(head([grow().child(text(t("Nom"))), col(90.).child(text(t("Taille")))])) })
-            .children(up.map(|to| stop(entry(0, "..".into(), COPPER)).cursor_pointer().hover(|s| s.bg(rgb(0x2b303a))).on_click(cx.listener(move |me, _, _, cx| me.enter(to.clone(), cx))))).children(rows)
+            .children(up.map(|to| stop(entry(0, "..".into(), ORANGE)).cursor_pointer().hover(|s| s.bg(rgb(sand()))).on_click(cx.listener(move |me, _, _, cx| me.enter(to.clone(), cx))))).children(rows)
     }
 
     pub fn load_fields(&mut self, cx: &mut Cx) {
@@ -395,9 +395,18 @@ impl Server {
                     .say(Look::Normal, t("Importe uniquement un pack venant d'une source de confiance (par exemple la page officielle du modpack sur CurseForge ou Modrinth).")).say(Look::Muted, what.clone()), w, cx);
             })));
         let dir = v.cfg.dir.clone();
-        let folder = card().child(heading("t-dossier", t("Dossier")).mb(px(8.))).child(row().child(grow().font_family(FONTS.2).text_size(px(12.5)).text_color(rgb(ASH)).child(dir.display().to_string())).child(self.btn("ouvrir", t("Ouvrir le dossier"), Kind::Plain, true, cx, move |_, _, cx| cx.open_with_system(&dir))));
+        let folder = card().child(heading("t-dossier", t("Dossier")).mb(px(8.))).child(row().child(grow().font_family(FONTS.2).text_size(px(12.5)).text_color(rgb(soft())).child(dir.display().to_string())).child(self.btn("ouvrir", t("Ouvrir le dossier"), Kind::Plain, true, cx, move |_, _, cx| cx.open_with_system(&dir))));
+        let cage = card().child(heading("t-isolation", t("Isolation des mods et plugins")).mb(px(8.)))
+            .child(self.check("isoler", !v.cfg.unconfined, !busy && off, t("Isoler les mods et plugins de mon PC (recommandé)"), cx, |me, on, w, cx| {
+                let set = move |me: &mut Server, cx: &mut Cx| { let (m, id) = (me.core.m.clone(), me.id()); me.act(cx, if on { t("Isolation activée.") } else { t("Isolation désactivée.") }, async move { m.set_confined(&id, on).await }) };
+                if on { return set(me, cx); }
+                me.ask(Ask::new(t("Désactiver l'isolation ?"), t("Désactiver"), move |me, _, _, cx| set(me, cx)).danger().say(Look::Strong, t("Les mods et plugins de ce serveur auront accès à tous tes fichiers et pourront lancer des programmes. Continue seulement si tu leur fais confiance.")), w, cx);
+            }))
+            .child(hint(t("Un mod piégé ne peut pas ouvrir tes documents, tes mots de passe ou tes autres serveurs, ni lancer un programme. Il peut encore utiliser Internet et voir le nom des fichiers et dossiers placés à côté de ceux du serveur.")).mt(px(6.)))
+            .when(cfg!(windows), |d| d.child(hint(t("Sous Windows, les fichiers et dossiers partagés entre tous les comptes du PC, souvent ceux d'un second disque, restent accessibles.")).mt(px(4.))))
+            .when(!off, |d| d.child(hint(t("Arrête le serveur pour changer ce réglage")).mt(px(6.))));
         let me_name = v.cfg.name.clone();
-        let remove = card().border_1().border_color(rgb(0x5a2420)).child(heading("t-supprimer", t("Supprimer le serveur")).mb(px(6.))).child(hint(t("Un backup complet est fait juste avant (et épinglé), puis le dossier part dans la corbeille de Windows. Les backups existants sont conservés.")).mb(px(10.)))
+        let remove = card().bg(rgb(rose())).child(heading("t-supprimer", t("Supprimer le serveur")).mb(px(6.))).child(hint(t("Un backup complet est fait juste avant (et épinglé), puis le dossier part dans la corbeille de Windows. Les backups existants sont conservés.")).mb(px(10.)))
             .child(row().child(self.btn("supprimer", t("Supprimer…"), Kind::Danger, !busy && off, cx, move |me, w, cx| {
                 let i = watch(cx.new(|cx| TextInput::new("confirmation", 0, "", cx).max(40).modal()), cx);
                 i.update(cx, |i, _| i.labels(t("Pour confirmer, recopie le nom du serveur :"), me_name.clone().into()));
@@ -409,7 +418,7 @@ impl Server {
                 a.text = Some((i, Some(me_name.clone())));
                 me.ask(a, w, cx);
             }))).when(!off, |d| d.child(hint(t("Arrête le serveur pour le supprimer")).mt(px(6.))));
-        div().child(rename).child(memory).child(twin).child(version).child(import).child(folder).child(remove)
+        div().child(rename).child(memory).child(twin).child(version).child(import).child(cage).child(folder).child(remove)
     }
 }
 

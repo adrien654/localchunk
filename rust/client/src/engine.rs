@@ -20,6 +20,7 @@ pub enum Cmd {
     Probe,
     Forget(String),
     SetLang(&'static str),
+    HideIp(bool),
     Search(Updater),
     Welcomed(String),
     Quit,
@@ -89,6 +90,7 @@ async fn run(mut store: Store, dir: PathBuf, mut cmds: UnboundedReceiver<Cmd>, e
     };
     if store.welcomed() { online(); }
     let guest = Guest::new(network(), store.identity());
+    guest.set_hidden(store.hide_ip());
     let mut view = guest.subscribe();
     let (done_tx, mut done) = unbounded_channel::<Done>();
     let (link_tx, mut links) = unbounded_channel::<String>();
@@ -163,6 +165,11 @@ async fn run(mut store: Store, dir: PathBuf, mut cmds: UnboundedReceiver<Cmd>, e
                     Some(Cmd::Forget(host)) => {
                         if let Err(e) = store.forget(&host) { say(Event::Failed(e)); }
                         say(Event::Servers(store.servers().to_vec()));
+                        None
+                    }
+                    Some(Cmd::HideIp(on)) => {
+                        guest.set_hidden(on);
+                        if let Err(e) = store.set_hide_ip(on) { say(Event::Failed(e)); }
                         None
                     }
                     Some(Cmd::SetLang(l)) => {

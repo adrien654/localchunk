@@ -3,6 +3,7 @@ use crate::deployments::{self, Check, Record};
 use crate::fs_safe::{self, folder_name, is_inside, join_rel, random_hex, remove_dir, write_atomic};
 use crate::java::Java;
 use crate::model::*;
+use crate::cage::Cage;
 use crate::process::{Event, Exit, Proc, State, Stream};
 use crate::props::{self, Properties};
 use crate::system::{self, OpenPort, RESERVED_RAM_MB, RUNTIME_DIR};
@@ -412,7 +413,7 @@ impl Manager {
             id: id.clone(), name, kind: n.kind, mc_version: plan.mc.clone(), loader_version: plan.loader.clone(), java_major: plan.java, ram_mb, port: system::free_port(&taken)?, dir: dir.clone(),
             network: NetworkMode::Lan, firewall: None, eula_accepted_at: Some(now.clone()), created_at: now, launch: None, last_ready_at: None, last_plugins: vec![], schedule: vec![], hybrid: None,
             launch_sha256: None, libs_sha256: None, launch_deps: None, content_snapshot: None, disabled_refs: None, known_ops: None, pending_whitelist: vec![], last_backup_at: None, security_alerts: vec![],
-            discord: webhook.map(|url| Discord { url, players: true, status: true }), extra: Map::new(),
+            discord: webhook.map(|url| Discord { url, players: true, status: true }), unconfined: false, extra: Map::new(),
         };
         let mut s = Server::new(cfg.clone());
         s.status = Status::Installing;
@@ -508,7 +509,8 @@ impl Manager {
             if attempt > 0 {
                 self.0.say(&cfg.id, tr!("L'installeur a échoué (souvent une coupure réseau) : nouvel essai…"));
             }
-            let (_p, mut rx) = Proc::start(java, &["-jar".into(), jar.clone(), "--installServer".into()], &cfg.dir)?;
+            let cage = self.cage(cfg, &cfg.dir, false).await?;
+            let (_p, mut rx) = Proc::start(java, &["-jar".into(), jar.clone(), "--installServer".into()], &cfg.dir, cage.as_ref())?;
             while let Some(e) = rx.recv().await {
                 match e {
                     Event::Line(t, st) => { let _ = self.0.with(&cfg.id, |s| s.console.push(t, st)); self.0.touch(); }
@@ -663,13 +665,14 @@ impl Manager {
             Ok(a)
         })
         .await?;
+        let cage = self.cage(&cfg, &cfg.dir, false).await?;
         let (proc, events) = {
             let mut d = self.0.lock();
             let Some(s) = d.servers.get_mut(id) else { bail!("Serveur introuvable."; "Il a peut-être été supprimé ; actualise la liste.") };
             if cancelled.load(SeqCst) {
                 return Ok(Started::Yes);
             }
-            let (p, rx) = Proc::start(&java, &args, &cfg.dir).map_err(|e| Error::technical(tr!("Impossible de lancer Java : {0}", e)))?;
+            let (p, rx) = Proc::start(&java, &args, &cfg.dir, cage.as_ref()).map_err(|e| Error::technical(tr!("Impossible de lancer Java : {0}", e)))?;
             s.console.lines.clear();
             s.suspects.clear();
             s.started_on_lan = cfg.network == NetworkMode::Lan;
@@ -680,6 +683,7 @@ impl Manager {
                 NetworkMode::Playit => "playit.gg".into(),
             };
             s.console.push(tr!("Démarrage avec Java {0}, {1} Go de RAM, port {2} ({3}).", cfg.java_major, cfg.ram_mb / 1024, cfg.port, mode), Stream::App);
+            s.console.push(if cage.is_some() { tr!("Mods et plugins isolés : tes fichiers personnels leur sont fermés et ils ne peuvent pas lancer d'autres programmes.") } else { tr!("Attention : l'isolation est désactivée. Les mods et plugins ont accès à tous tes fichiers.") }, Stream::App);
             s.proc = Some(p.clone());
             s.progress = Some((tr!("Lancement du serveur"), None));
             (p, rx)
@@ -690,6 +694,23 @@ impl Manager {
         self.0.touch();
         tokio::spawn(self.clone().follow(id.into(), proc, events));
         Ok(Started::Yes)
+    }
+
+    pub(crate) async fn cage(&self, cfg: &ServerConfig, dir: &std::path::Path, trial: bool) -> Result<Option<Cage>> {
+        if cfg.unconfined { return Ok(None); }
+        let mut c = Cage::new(&cfg.id, dir, vec![self.0.java.runtimes().to_owned(), self.0.paths.data.join("protection")]);
+        c.children = trial || cfg.hybrid.as_ref().is_some_and(|h| h.kind == HybridKind::Arclight) && !dir.join(".arclight/installer_stripped.jar").exists();
+        self.0.step(&cfg.id)(tr!("Isolation des mods et plugins"), None);
+        let ready = blocking(move || Ok(c.secure().map(|()| c).map_err(|e| e.to_string()))).await?;
+        match ready {
+            Ok(c) => Ok(Some(c)),
+            Err(e) => Err(err!("Les mods n'ont pas pu être isolés : le serveur n'a pas démarré, par sécurité. ({0})", e; "Réessaie. Si ça recommence, tu peux désactiver l'isolation de ce serveur dans l'onglet Gestion, seulement si tu fais confiance à tous ses mods et plugins.")),
+        }
+    }
+
+    pub async fn set_confined(&self, id: &str, on: bool) -> Result<()> {
+        self.0.with(id, |s| s.cfg.unconfined = !on)?;
+        self.save().await
     }
 
     async fn firewall(&self, cfg: &ServerConfig, java: &std::path::Path) -> Result<()> {

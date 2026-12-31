@@ -31,6 +31,8 @@ for (const p of [...all.values()].sort((a, b) => a.name.localeCompare(b.name) ||
     texts.get(t).push(`${p.name} ${p.version}`);
   }
 }
+lines.push('Unbounded (police des titres)\n  Licence : OFL-1.1\n  Source : https://github.com/googlefonts/unbounded');
+texts.set(fs.readFileSync(path.join(root, 'interface/fonts/OFL.txt'), 'utf8').replace(/\r/g, '').trim(), ['Unbounded']);
 if (bad.length) { console.error(`Licences à vérifier :\n${bad.join('\n')}`); process.exit(1); }
 const bar = '='.repeat(100);
 fs.writeFileSync(path.join(root, 'THIRD_PARTY_NOTICES.txt'), `LocalChunk utilise les bibliothèques libres suivantes. Merci à leurs auteurs.

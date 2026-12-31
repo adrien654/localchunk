@@ -211,6 +211,8 @@ pub struct ServerConfig {
     pub security_alerts: Vec<SecurityAlert>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub discord: Option<Discord>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unconfined: bool,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }

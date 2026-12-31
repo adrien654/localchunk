@@ -3,8 +3,8 @@ use crate::panel::{Panel, Tab};
 use crate::settings::Prefs;
 use crate::wizard::Wizard;
 use gpui::{
-    AnyElement, App, Bounds, ClickEvent, ClipboardItem, Context, Div, Entity, FocusHandle, Image, ImageFormat, KeyBinding, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Role, SharedString, Stateful, SystemNotification,
-    Window, actions, canvas, deferred, div, img, prelude::*, px, relative, rgb, rgba,
+    AnyElement, App, Bounds, ClickEvent, ClipboardItem, Context, Div, Entity, FocusHandle, KeyBinding, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Role, SharedString, Stateful, SystemNotification,
+    Window, actions, canvas, deferred, div, prelude::*, px, relative, rgb, rgba,
 };
 use lc_gestion::content::Side;
 use lc_gestion::manager::{Started, View};
@@ -18,7 +18,6 @@ use lc_interface::widgets::*;
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::Arc;
 use std::time::Duration;
 
 pub type Cx<'a> = Context<'a, Server>;
@@ -94,6 +93,7 @@ pub struct Server {
     pub panel: Option<Panel>,
     pub wizard: Option<Wizard>,
     pub prefs: Prefs,
+    pub theme: lc_interface::theme::Theme,
     pub welcome: bool,
     ask: Option<Ask>,
     toasts: Vec<Toast>,
@@ -101,7 +101,6 @@ pub struct Server {
     busy: HashMap<String, u32>,
     menu: Option<Menu>,
     closing: bool,
-    logo: Arc<Image>,
     dialog: FocusHandle,
     base: FocusHandle,
     shut: Option<(SharedString, gpui::Point<gpui::Pixels>)>,
@@ -117,12 +116,12 @@ pub struct Refused {
 
 impl Render for Refused {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        sheet().p(px(24.)).flex_col().gap(px(12.)).child(title("titre", 1, self.title.clone()).text_size(px(20.))).child(div().id("texte").flex_1().min_h_0().overflow_y_scroll().child(lines(&self.text))).child(row().flex_row_reverse().child(button("fermer", t("Fermer"), Kind::Primary, true).on_click(|_, _, cx| cx.quit())))
+        sheet().p(px(24.)).flex_col().gap(px(12.)).child(title("titre", 1, self.title.clone()).text_size(px(18.))).child(div().id("texte").flex_1().min_h_0().overflow_y_scroll().child(lines(&self.text))).child(row().flex_row_reverse().child(button("fermer", t("Fermer"), Kind::Primary, true).on_click(|_, _, cx| cx.quit())))
     }
 }
 
 fn sheet() -> Div {
-    div().size_full().flex().bg(rgb(DEEPSLATE)).text_color(rgb(BONE)).text_size(px(14.)).line_height(relative(1.45)).font_family(FONTS.0).when(rtl(), |d| d.text_right())
+    div().size_full().flex().bg(rgb(ground())).text_color(rgb(fore())).text_size(px(14.)).line_height(relative(1.45)).font_family(FONTS.0).when(rtl(), |d| d.text_right())
 }
 
 pub fn lines(s: &str) -> Div {
@@ -143,11 +142,11 @@ pub fn status_label(s: Status) -> SharedString {
 }
 
 pub fn light(s: Status) -> Div {
-    div().size(px(11.)).flex_none().rounded(px(1.)).bg(rgb(match s {
-        Status::Running => GRASS,
-        Status::Crashed => REDSTONE,
-        Status::Stopped => STONE,
-        _ => COPPER,
+    div().size(px(10.)).flex_none().rounded_full().bg(rgb(match s {
+        Status::Running => LIVE,
+        Status::Crashed => CORAL,
+        Status::Stopped => GREY,
+        _ => ORANGE,
     }))
 }
 
@@ -191,7 +190,7 @@ pub fn thousands(n: u64) -> String {
 }
 
 pub fn line(first: bool) -> Div {
-    row().py(px(8.)).gap(px(12.)).when(!first, |d| d.border_t_1().border_color(rgb(0x1f232a)))
+    row().py(px(8.)).gap(px(12.)).when(!first, |d| d.border_t_1().border_color(rgb(sand_hi())))
 }
 pub fn col(w: f32) -> Div {
     div().w(px(w)).flex_none()
@@ -203,13 +202,13 @@ pub fn grow() -> Div {
     div().flex_1().min_w_0()
 }
 pub fn head(cells: impl IntoIterator<Item = Div>) -> Div {
-    row().pb(px(6.)).gap(px(12.)).text_size(px(12.5)).text_color(rgb(ASH)).children(cells)
+    row().pb(px(6.)).gap(px(12.)).text_size(px(12.5)).text_color(rgb(soft())).children(cells)
 }
 pub fn hint(s: impl Into<SharedString>) -> Div {
-    div().text_size(px(12.5)).text_color(rgb(ASH)).child(text(s))
+    div().text_size(px(12.5)).text_color(rgb(soft())).child(text(s))
 }
 pub fn label(s: impl Into<SharedString>) -> Div {
-    div().text_size(px(12.5)).text_color(rgb(ASH)).mt(px(10.)).mb(px(4.)).child(text(s))
+    div().text_size(px(12.5)).text_color(rgb(soft())).mt(px(10.)).mb(px(4.)).child(text(s))
 }
 pub fn pair(wide: bool, a: Div, b: Div) -> Div {
     let half = |d: Div| if wide { d.flex_1().min_w_0() } else { d.w_full() };
@@ -230,10 +229,11 @@ pub fn watch(i: Input, cx: &mut Cx) -> Input {
 impl Server {
     pub fn new(core: Rc<Core>, window: &mut Window, cx: &mut Cx) -> Self {
         let mut me = Self {
-            list: core.m.list(), history: core.metrics.history(), page: Page::Home, panel: None, wizard: None, prefs: Prefs::load(&core.m.0.paths.data), welcome: crate::settings::first_time(&core.m.0.paths.data), ask: None, toasts: vec![], count: 0, busy: HashMap::new(), menu: None, closing: false,
-            logo: Arc::new(Image::from_bytes(ImageFormat::Png, include_bytes!("../logo.png").to_vec())), dialog: cx.focus_handle(), base: cx.focus_handle(), shut: None, front: 0, before: None, slide: Rc::default(), core,
+            list: core.m.list(), history: core.metrics.history(), page: Page::Home, panel: None, wizard: None, prefs: Prefs::load(&core.m.0.paths.data), theme: lc_interface::theme::Theme::load(&core.m.0.paths.data), welcome: crate::settings::first_time(&core.m.0.paths.data), ask: None, toasts: vec![], count: 0, busy: HashMap::new(), menu: None, closing: false,
+            dialog: cx.focus_handle(), base: cx.focus_handle(), shut: None, front: 0, before: None, slide: Rc::default(), core,
         };
         me.listen(window, cx);
+        cx.observe_window_appearance(window, |me, _, cx| me.theme.apply(cx)).detach();
         window.focus(&me.base, cx);
         cx.on_focus_lost(window, |me, window, cx| { let to = if me.front == 0 { &me.base } else { &me.dialog }; window.focus(to, cx); }).detach();
         window.on_window_should_close(cx, {
@@ -481,8 +481,8 @@ impl Server {
         let count = options.len();
         let choose = { let pick = pick.clone(); let ok: Vec<bool> = options.iter().map(|o| o.1).collect(); move |me: &mut Self, i: usize, w: &mut Window, cx: &mut Cx| if ok.get(i) == Some(&true) { me.menu = None; pick(me, i, w, cx); cx.notify(); } };
         let field = row().id(id.clone()).role(Role::ComboBox).aria_label(name.into()).aria_value(shown.clone()).aria_expanded(open.is_some())
-            .justify_between().px(px(10.)).py(px(6.)).bg(rgb(SEAM)).rounded(px(3.)).border_1().border_color(rgb(0x0d0f12)).focus_visible(|s| s.border_color(rgb(GOLD)))
-            .child(if rtl() { div().flex_1().min_w_0().h(px(20.)).overflow_hidden().child(text(shown)) } else { div().flex_1().min_w_0().truncate().child(shown) }).child(div().flex_none().text_color(rgb(ASH)).child(if open.is_some() { "▴" } else { "▾" }));
+            .justify_between().px(px(10.)).py(px(6.)).bg(rgb(paper())).text_color(rgb(fore())).rounded(px(12.)).border_2().border_color(rgb(outline())).focus_visible(|s| s.border_color(rgb(FOCUS)))
+            .child(if rtl() { div().flex_1().min_w_0().h(px(20.)).overflow_hidden().child(text(shown)) } else { div().flex_1().min_w_0().truncate().child(shown) }).child(div().flex_none().text_color(rgb(soft())).child(if open.is_some() { "▴" } else { "▾" }));
         if !on || count == 0 { return div().child(field.opacity(0.5).cursor_not_allowed()); }
         let (key, choose_key) = (id.clone(), choose.clone());
         let field = stop(field).cursor_pointer()
@@ -506,13 +506,13 @@ impl Server {
             }));
         div().relative().child(field).children(open.map(|m| {
             let list = div().id("options").role(Role::ListBox).absolute().left_0().right_0().map(|d| if m.up { d.bottom(px(36.)) } else { d.top(px(36.)) }).max_h(px(280.)).overflow_y_scroll().occlude()
-                .bg(rgb(SEAM)).border_1().border_color(rgb(TUFF_HI)).rounded(px(3.)).py(px(4.)).shadow_lg()
+                .bg(rgb(paper())).text_color(rgb(fore())).border_2().border_color(rgb(outline())).rounded(px(14.)).py(px(4.)).shadow_lg()
                 .on_mouse_down_out(cx.listener(|me, e: &gpui::MouseDownEvent, _, cx| { me.shut = me.menu.take().map(|m| (m.id, e.position)); cx.notify(); }))
                 .children(options.into_iter().enumerate().map(|(i, (label, ok))| {
                     let choose = choose.clone();
                     div().id(("option", i)).role(Role::ListBoxOption).aria_label(label.clone()).aria_selected(i == value).px(px(10.)).py(px(5.)).truncate()
-                        .when(i == m.at, |d| d.bg(rgb(TUFF))).when(i == value, |d| d.text_color(rgb(VERDIGRIS)))
-                        .map(|d| if ok { d.cursor_pointer().hover(|s| s.bg(rgb(TUFF_HI))).on_click(cx.listener(move |me, _, w, cx| choose(me, i, w, cx))) } else { d.text_color(rgb(STONE)) })
+                        .when(i == m.at, |d| d.bg(rgb(sand()))).when(i == value, |d| d.text_color(rgb(leaf())).font_weight(gpui::FontWeight::SEMIBOLD))
+                        .map(|d| if ok { d.cursor_pointer().hover(|s| s.bg(rgb(sand_hi()))).on_click(cx.listener(move |me, _, w, cx| choose(me, i, w, cx))) } else { d.text_color(rgb(GREY)) })
                         .child(text(label))
                 }));
             deferred(list).with_priority(2)
@@ -525,7 +525,7 @@ impl Server {
         let (a, b, c, s1, s2) = (set.clone(), set.clone(), set, slot.clone(), slot.clone());
         let ratio = (value.saturating_sub(1)) as f32 / (max.max(2) - 1) as f32;
         stop(div().id(id)).role(Role::Slider).aria_label(name).aria_numeric_value(value as f64).aria_min_numeric_value(1.0).aria_max_numeric_value(max as f64)
-            .relative().h(px(24.)).w_full().cursor_pointer().rounded(px(3.)).border_1().border_color(gpui::transparent_black()).focus_visible(|s| s.border_color(rgb(GOLD)))
+            .relative().h(px(24.)).w_full().cursor_pointer().rounded(px(12.)).border_1().border_color(gpui::transparent_black()).focus_visible(|s| s.border_color(rgb(FOCUS)))
             .on_mouse_down(MouseButton::Left, cx.listener(move |me, e: &MouseDownEvent, _, cx| { a(me, at(s1.get(), e.position.x), cx); cx.notify(); }))
             .on_mouse_move(cx.listener(move |me, e: &MouseMoveEvent, _, cx| if e.dragging() { b(me, at(s2.get(), e.position.x), cx); cx.notify(); }))
             .on_key_down(cx.listener(move |me, e: &KeyDownEvent, _, cx| {
@@ -535,14 +535,14 @@ impl Server {
                 cx.notify();
             }))
             .child(canvas(move |b, _, _| slot.set(b), |_, (), _, _| ()).absolute().size_full())
-            .child(div().absolute().top(px(9.)).left_0().w_full().h(px(5.)).rounded(px(2.)).bg(rgb(SEAM)).child(div().h_full().rounded(px(2.)).bg(rgb(VERDIGRIS)).w(relative(ratio))))
-            .child(div().absolute().top(px(4.)).left(relative(ratio)).ml(px(-7.)).size(px(14.)).rounded(px(3.)).bg(rgb(BONE)))
+            .child(div().absolute().top(px(8.)).left_0().w_full().h(px(7.)).rounded(px(4.)).bg(rgb(sand_hi())).child(div().h_full().rounded(px(4.)).bg(rgb(LIVE)).w(relative(ratio))))
+            .child(div().absolute().top(px(3.)).left(relative(ratio)).ml(px(-8.)).size(px(16.)).rounded_full().bg(rgb(fore())))
     }
 
     fn item(&self, id: impl Into<gpui::ElementId>, name: SharedString, p: Page, cx: &mut Cx) -> Stateful<Div> {
         let active = self.page == p;
-        stop(row().id(id)).role(Role::Button).aria_label(name).aria_selected(active).gap(px(10.)).px(px(10.)).py(px(8.)).rounded(px(3.)).border_1().border_color(gpui::transparent_black()).focus_visible(|s| s.border_color(rgb(GOLD))).cursor_pointer()
-            .map(|d| if active { d.bg(rgb(SLATE)) } else { d.hover(|s| s.bg(rgb(0x20242b))) })
+        stop(row().id(id)).role(Role::Button).aria_label(name).aria_selected(active).gap(px(10.)).px(px(10.)).py(px(8.)).rounded(px(12.)).border_1().border_color(gpui::transparent_black()).focus_visible(|s| s.border_color(rgb(FOCUS))).cursor_pointer()
+            .map(|d| if active { d.bg(rgb(MINT)).text_color(rgb(INK)).font_weight(gpui::FontWeight::SEMIBOLD) } else { d.hover(|s| s.bg(rgb(INK_HI))) })
             .on_click(cx.listener(move |me, _, _, cx| me.go(p.clone(), cx)))
     }
 
@@ -559,33 +559,33 @@ impl Server {
         let servers: Vec<_> = self.list.iter().enumerate().map(|(i, v)| {
             let players = if v.status == Status::Running && !v.players.is_empty() { tf(", {0} joueur(s)", &[&v.players.len().to_string()]) } else { SharedString::default() };
             let sub = format!("{} {}, {}{}", v.cfg.kind.label(), v.cfg.mc_version, status_label(v.status).to_lowercase(), players);
-            self.item(("serveur", i), format!("{}, {sub}", v.cfg.name).into(), Page::Server(v.cfg.id.clone()), cx).child(light(v.status)).child(grow().child(div().truncate().child(v.cfg.name.clone())).child(div().text_size(px(12.)).text_color(rgb(ASH)).truncate().child(text(sub))))
+            self.item(("serveur", i), format!("{}, {sub}", v.cfg.name).into(), Page::Server(v.cfg.id.clone()), cx).child(light(v.status)).child(grow().child(div().truncate().child(v.cfg.name.clone())).child(div().text_size(px(12.)).text_color(rgb(if self.page == Page::Server(v.cfg.id.clone()) { INK } else { MIST })).truncate().child(text(sub))))
         }).collect();
-        div().w(px(252.)).h_full().flex_none().flex().flex_col().bg(rgb(SIDEBAR)).border_color(rgb(SEAM)).map(|d| if rtl() { d.border_l_2() } else { d.border_r_2() })
-            .child(row().px(px(16.)).pt(px(16.)).pb(px(14.)).gap(px(10.)).child(img(self.logo.clone()).size(px(24.))).child(title("marque", 1, t("LocalChunk")).text_size(px(17.))))
+        div().w(px(252.)).h_full().flex_none().flex().flex_col().bg(rgb(INK)).text_color(rgb(CREAM))
+            .child(row().px(px(16.)).pt(px(16.)).pb(px(14.)).gap(px(10.)).child(logo(32.)).child(title("marque", 1, t("LocalChunk")).text_size(px(16.))))
             .child(
                 div().id("serveurs").flex_1().min_h_0().overflow_y_scroll().px(px(8.))
                     .child(self.item("accueil", t("Accueil"), Page::Home, cx).child(text(t("Accueil"))))
-                    .child(muted("mes-serveurs", t("Mes serveurs")).px(px(10.)).pt(px(14.)).pb(px(6.)))
-                    .when(self.list.is_empty(), |d| d.child(muted("aucun", t("Aucun serveur pour l'instant.")).p(px(10.))))
+                    .child(muted("mes-serveurs", t("Mes serveurs")).text_color(rgb(MIST)).px(px(10.)).pt(px(14.)).pb(px(6.)))
+                    .when(self.list.is_empty(), |d| d.child(muted("aucun", t("Aucun serveur pour l'instant.")).text_color(rgb(MIST)).p(px(10.))))
                     .children(servers),
             )
             .child(
-                div().flex_none().p(px(12.)).border_t_2().border_color(rgb(SEAM)).flex().flex_col().gap(px(8.))
+                div().flex_none().p(px(12.)).flex().flex_col().gap(px(8.))
                     .child(self.languages("langue", cx).text_size(px(12.5)))
-                    .child(self.item("parametres", t("Paramètres"), Page::Settings, cx).child(grow().child(text(t("Paramètres")))).when(self.update_waiting(), |d| d.child(div().size(px(8.)).rounded_full().bg(rgb(COPPER)))))
+                    .child(self.item("parametres", t("Paramètres"), Page::Settings, cx).child(grow().child(text(t("Paramètres")))).when(self.update_waiting(), |d| d.child(div().size(px(8.)).rounded_full().bg(rgb(ORANGE)))))
                     .child(self.btn("nouveau", t("Nouveau serveur"), Kind::Primary, true, cx, |me, w, cx| me.open_wizard(w, cx)).w_full()),
             )
     }
 
     pub fn heading(&self, h: impl Into<SharedString>, meta: impl Into<SharedString>) -> Div {
-        row().px(px(22.)).pt(px(18.)).pb(px(14.)).gap(px(12.)).child(grow().child(title("page", 2, h).text_size(px(23.)).line_height(px(28.)).truncate()).child(muted("page-aide", meta).text_size(px(13.)).mt(px(4.))))
+        row().px(px(22.)).pt(px(18.)).pb(px(14.)).gap(px(12.)).child(grow().child(title("page", 2, h).text_size(px(21.)).line_height(px(28.)).truncate()).child(muted("page-aide", meta).text_size(px(13.)).mt(px(4.))))
     }
 
     fn home(&self, wide: bool, cx: &mut Cx) -> Div {
         if self.list.is_empty() {
             return div().size_full().flex().items_center().justify_center().child(
-                div().max_w(px(460.)).child(title("bienvenue", 2, t("Bienvenue")).text_size(px(23.)).mb(px(10.))).child(say("bienvenue-aide", t("Crée ton premier serveur Minecraft Java. Tout se fait ici, sans terminal."))).child(row().mt(px(14.)).child(self.btn("creer", t("Créer un serveur"), Kind::Primary, true, cx, |me, w, cx| me.open_wizard(w, cx)))),
+                div().max_w(px(480.)).flex().flex_col().items_center().text_center().child(logo(128.).mb(px(14.))).child(title("bienvenue", 2, t("Bienvenue")).text_size(px(30.)).line_height(px(38.)).mb(px(8.))).child(say("bienvenue-aide", t("Crée ton premier serveur Minecraft Java. Tout se fait ici, sans terminal."))).child(row().mt(px(14.)).child(self.btn("creer", t("Créer un serveur"), Kind::Primary, true, cx, |me, w, cx| me.open_wizard(w, cx)))),
             );
         }
         let last = self.history.last();
@@ -596,9 +596,9 @@ impl Server {
         let of = |f: &dyn Fn(&Sample) -> Option<f32>| self.history.iter().map(f).collect::<Vec<_>>();
         let pct = |v: Option<f32>| v.map_or("—".into(), |v| format!("{v:.0} %"));
         let charts = [
-            card().child(chart(t("Processeur (CPU)"), pct(last.map(|s| s.cpu)), of(&|s| Some(s.cpu)), 100.0, KEEP, VERDIGRIS)),
-            card().child(chart(t("Mémoire (RAM)"), last.map_or("—".into(), |s| format!("{:.1} / {total:.0} {go}", s.ram_used_mb as f32 / 1024.0)), of(&|s| Some(s.ram_used_mb as f32 / 1024.0)), total, KEEP, GOLD)),
-            card().child(chart(t("Carte graphique (GPU)"), pct(last.and_then(|s| s.gpu)), of(&|s| s.gpu), 100.0, KEEP, 0xa98bd1)).when(last.is_some_and(|s| s.gpu.is_none()), |d| d.child(hint(t("Mesure indisponible sur ce PC.")))),
+            tint(card(), VIOLET).child(chart(t("Processeur (CPU)"), pct(last.map(|s| s.cpu)), of(&|s| Some(s.cpu)), 100.0, KEEP, INK)),
+            tint(card(), GOLD).child(chart(t("Mémoire (RAM)"), last.map_or("—".into(), |s| format!("{:.1} / {total:.0} {go}", s.ram_used_mb as f32 / 1024.0)), of(&|s| Some(s.ram_used_mb as f32 / 1024.0)), total, KEEP, INK)),
+            tint(card(), SKY).child(chart(t("Carte graphique (GPU)"), pct(last.and_then(|s| s.gpu)), of(&|s| s.gpu), 100.0, KEEP, INK)).when(last.is_some_and(|s| s.gpu.is_none()), |d| d.child(hint(t("Mesure indisponible sur ce PC.")).text_color(rgb(INK)))),
         ];
         let servers: Vec<_> = self.list.iter().enumerate().map(|(i, v)| {
             let id = v.cfg.id.clone();
@@ -606,7 +606,7 @@ impl Server {
             let (a, b) = (id.clone(), id.clone());
             let act = if stopped(v) { Some(self.btn(("demarrer", i), t("Démarrer"), Kind::Primary, !v.busy && !v.orphan, cx, move |me, _, cx| me.start(a.clone(), false, cx))) }
                 else if v.alive { Some(self.btn(("arreter", i), t("Arrêter"), Kind::Plain, v.status != Status::Stopping, cx, move |me, _, cx| me.stop(b.clone(), cx))) } else { None };
-            line(false).id(("ligne", i)).cursor_pointer().hover(|s| s.bg(rgb(0x2b303a))).on_click(cx.listener(move |me, _, _, cx| me.go(Page::Server(id.clone()), cx)))
+            line(false).id(("ligne", i)).cursor_pointer().hover(|s| s.bg(rgb(sand()))).on_click(cx.listener(move |me, _, _, cx| me.go(Page::Server(id.clone()), cx)))
                 .child(grow().child(row().child(light(v.status)).child(div().truncate().child(v.cfg.name.clone()))).child(hint(format!("{} {}", v.cfg.kind.label(), v.cfg.mc_version))))
                 .child(col(110.).child(text(status_label(v.status)))).child(col(60.).child(if v.status == Status::Running { v.players.len().to_string() } else { "—".into() }))
                 .child(col(50.).child(used.map_or("—".into(), |u| format!("{:.0} %", u.0)))).child(col(110.).child(used.map_or("—".into(), |u| format!("{:.1} / {} {go}", u.1 as f32 / 1024.0, gb(v.cfg.ram_mb)))))
@@ -623,9 +623,9 @@ impl Server {
     }
 
     pub fn dialog(&self, name: SharedString, body: Div) -> Div {
-        div().absolute().inset_0().occlude().flex().items_center().justify_center().bg(rgba(0x0c0d10b8)).child(
-            div().id("dialogue").role(Role::Dialog).aria_label(name.clone()).track_focus(&self.dialog).w(px(640.)).max_w(relative(0.92)).max_h(relative(0.88)).overflow_y_scroll().bg(rgb(SLATE)).rounded(px(4.)).border_2().border_color(rgb(SEAM)).px(px(24.)).py(px(22.)).shadow_lg()
-                .child(title("dialogue-titre", 2, name).text_size(px(20.)).mb(px(12.))).child(body),
+        div().absolute().inset_0().occlude().flex().items_center().justify_center().bg(rgba(if dark() { 0x05060dc8 } else { 0x0e1120b8 })).child(
+            div().id("dialogue").role(Role::Dialog).aria_label(name.clone()).track_focus(&self.dialog).w(px(640.)).max_w(relative(0.92)).max_h(relative(0.88)).overflow_y_scroll().bg(rgb(paper())).text_color(rgb(fore())).rounded(px(28.)).border_2().border_b(px(8.)).border_color(rgb(edge())).px(px(28.)).py(px(26.)).shadow_lg()
+                .child(title("dialogue-titre", 2, name).text_size(px(19.)).line_height(px(26.)).mb(px(12.))).child(body),
         )
     }
 
@@ -635,10 +635,10 @@ impl Server {
         let body = a.body.iter().map(|(look, s)| match look {
             Look::Normal => lines(s),
             Look::Strong => lines(s).font_weight(gpui::FontWeight::SEMIBOLD),
-            Look::Muted => lines(s).text_size(px(13.)).text_color(rgb(ASH)),
+            Look::Muted => lines(s).text_size(px(13.)).text_color(rgb(soft())),
             Look::Warn => warn().mb_0().text_size(px(13.)).child(lines(s)),
             Look::Error => error().mb_0().text_size(px(13.)).child(lines(s)),
-            Look::Item => row().items_start().text_size(px(13.)).child(div().flex_none().text_color(rgb(ASH)).child("•")).child(grow().child(text(s.clone()))),
+            Look::Item => row().items_start().text_size(px(13.)).child(div().flex_none().text_color(rgb(soft())).child("•")).child(grow().child(text(s.clone()))),
         });
         let choices: Vec<_> = a.choices.iter().enumerate().map(|(i, (l, on))| self.check(("choix", i), *on, true, l.clone(), cx, move |me, v, _, _| if let Some(a) = &mut me.ask { a.choices[i].1 = v })).collect();
         self.dialog(a.title.clone(), div().flex().flex_col().gap(px(10.)).children(body).children(choices).children(a.text.as_ref().map(|t| t.0.clone())).child(
@@ -683,8 +683,8 @@ impl Render for Server {
             .children(front)
             .child(self.messages(cx))
             .when(self.closing, |d| d.child(
-                div().absolute().inset_0().occlude().bg(rgba(0x121418f0)).flex().flex_col().gap(px(10.)).items_center().justify_center()
-                    .child(title("arret", 2, t("Arrêt propre des serveurs…")).text_size(px(23.))).child(muted("arret-aide", t("Les mondes sont sauvegardés avant la fermeture. Ne coupe pas le PC."))),
+                div().absolute().inset_0().occlude().bg(rgba(0x0e1120f7)).flex().flex_col().gap(px(10.)).items_center().justify_center()
+                    .text_color(rgb(CREAM)).child(logo(112.)).child(title("arret", 2, t("Arrêt propre des serveurs…")).text_size(px(22.))).child(muted("arret-aide", t("Les mondes sont sauvegardés avant la fermeture. Ne coupe pas le PC.")).text_color(rgb(MIST))),
             ))
     }
 }

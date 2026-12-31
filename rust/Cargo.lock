@@ -3716,7 +3716,7 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "lc-client"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "embed-resource",
  "gpui",
@@ -3731,7 +3731,7 @@ dependencies = [
 
 [[package]]
 name = "lc-coeur"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "aes-gcm 0.10.3",
  "argon2",
@@ -3759,13 +3759,14 @@ dependencies = [
 
 [[package]]
 name = "lc-gestion"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
  "futures-util",
  "getrandom 0.3.4",
  "lc-coeur",
+ "libc",
  "md-5 0.10.6",
  "netstat2",
  "regex",
@@ -3787,7 +3788,7 @@ dependencies = [
 
 [[package]]
 name = "lc-interface"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "chrono",
  "getrandom 0.3.4",
@@ -3799,7 +3800,7 @@ dependencies = [
 
 [[package]]
 name = "lc-serveur"
-version = "2.0.0"
+version = "2.1.0"
 dependencies = [
  "chrono",
  "dirs",

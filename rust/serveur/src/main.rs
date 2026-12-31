@@ -60,6 +60,8 @@ fn main() {
     let keep = running.clone();
     gpui_platform::application().run(move |cx: &mut App| {
         cx.set_app_identity(if cfg!(feature = "essai") { "local.localchunk.serveur.essai" } else { "local.localchunk.serveur" }, "LocalChunk Serveur");
+        lc_interface::widgets::load_fonts(cx);
+        lc_interface::theme::Theme::load(&data).apply(cx);
         input::bind_keys(cx);
         editor::bind_keys(cx);
         app::bind_keys(cx);

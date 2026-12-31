@@ -25,6 +25,7 @@
  "Réessaie plus tard ; si le problème persiste, la source officielle a peut-être changé.": "Réessayez plus tard ; si le problème persiste, la source officielle a peut-être changé.",
  "Réessaie plus tard.": "Réessayez plus tard.",
  "Si l'hôte a généré un nouveau code, l'ancien ne marche plus : demande-lui le nouveau et entre-le dans « Rejoindre ». Sinon, vérifie que son serveur est allumé.": "Si l'hôte a généré un nouveau code, l'ancien ne fonctionne plus : demandez-lui le nouveau et saisissez-le dans « Rejoindre ». Sinon, vérifiez que son serveur est allumé.",
+ "Ton adresse IP est masquée : l'hôte ne la voit pas. Le trafic passe par un relais, chiffré de bout en bout. Le relais voit ton adresse, mais pas le contenu.": "Votre adresse IP est masquée : l'hôte ne la voit pas. Le trafic passe par un relais, chiffré de bout en bout. Le relais voit votre adresse, mais pas le contenu.",
  "Ton nom (facultatif, visible par l'hôte)": "Votre nom (facultatif, visible par l'hôte)",
  "Vérifie l'espace disque et les droits du dossier.": "Vérifiez l'espace disque et les droits du dossier.",
  "Vérifie le code et que le serveur est allumé. Si vous êtes tous les deux sur une connexion mobile (4G/5G), la connexion directe peut être bloquée par l'opérateur.": "Vérifiez le code et que le serveur est allumé. Si vous êtes tous les deux sur une connexion mobile (4G/5G), la connexion directe peut être bloquée par l'opérateur.",

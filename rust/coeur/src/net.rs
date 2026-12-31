@@ -47,7 +47,7 @@ impl Net {
         Self { pkarr, public, directory }
     }
 
-    pub async fn endpoint(&self, seed: &[u8; 32], host: bool) -> Result<Endpoint, String> {
+    pub async fn endpoint(&self, seed: &[u8; 32], host: bool, hidden: bool) -> Result<Endpoint, String> {
         let transport = QuicTransportConfig::builder()
             .max_concurrent_bidi_streams(1u32.into())
             .max_concurrent_uni_streams(0u32.into())
@@ -67,7 +67,8 @@ impl Net {
             b = b.alpns(vec![ALPN.to_vec()]).address_lookup(PkarrPublisher::builder(self.pkarr.clone()).addr_filter(filter));
         }
         b = if self.public {
-            b.address_lookup(DnsAddressLookup::n0_dns()).relay_mode(RelayMode::Default)
+            let b = b.address_lookup(DnsAddressLookup::n0_dns()).relay_mode(RelayMode::Default);
+            if hidden { b.clear_ip_transports() } else { b }
         } else {
             b.relay_mode(RelayMode::Disabled)
         };

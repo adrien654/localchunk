@@ -1,4 +1,4 @@
-use crate::widgets::{BONE, FONTS, GOLD, SEAM};
+use crate::widgets::{CREAM, FOCUS, FONTS, INK};
 use gpui::{
     App, Bounds, ClipboardItem, ContentMask, Context, CursorStyle, ElementId, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable, GlobalElementId, InspectorElementId, KeyBinding, LayoutId,
     MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point, Role, ScrollEvent, ShapedLine, SharedString, Style, TextRun, UTF16Selection, Window, actions, div, fill, point, prelude::*, px, relative, rgb, rgba, size,
@@ -291,10 +291,10 @@ impl Element for Paper {
                 if a != z && (a.0..=z.0).contains(&n) {
                     let x0 = if n == a.0 { line.x_for_index(a.1) } else { px(0.) };
                     let x1 = if n == z.0 { line.x_for_index(z.1) } else { line.width() + px(6.) };
-                    window.paint_quad(fill(Bounds::new(point(o.x + x0, o.y), size(x1 - x0, h)), rgba(0x3f7a6bcc)));
+                    window.paint_quad(fill(Bounds::new(point(o.x + x0, o.y), size(x1 - x0, h)), rgba(0x1f8f6ccc)));
                 }
                 if on && n == cursor.0 {
-                    window.paint_quad(fill(Bounds::new(point(o.x + line.x_for_index(cursor.1), o.y), size(px(1.), h)), rgb(BONE)));
+                    window.paint_quad(fill(Bounds::new(point(o.x + line.x_for_index(cursor.1), o.y), size(px(1.), h)), rgb(CREAM)));
                 }
                 let _ = line.paint(o, h, gpui::TextAlign::Left, None, window, cx);
             }
@@ -304,14 +304,14 @@ impl Element for Paper {
 
 impl Render for Editor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let edge = if self.focus.is_focused(window) { GOLD } else { SEAM };
+        let edge = if self.focus.is_focused(window) { FOCUS } else { INK };
         macro_rules! go {
             ($d:expr, $a:ty, $sel:expr, $f:expr) => {
                 $d.on_action(cx.listener(|e: &mut Self, _: &$a, _, cx| { let p: Pos = $f(e); e.go(p, $sel, cx); }))
             };
         }
-        let d = div().id("editeur").role(Role::TextInput).key_context("Editor").track_focus(&self.focus).size_full().cursor(CursorStyle::IBeam).bg(rgb(0x121418)).border_1().border_color(rgb(edge)).rounded(px(3.)).p(px(8.))
-            .font_family(FONTS.2).text_size(px(13.)).line_height(px(19.)).text_color(rgb(BONE));
+        let d = div().id("editeur").role(Role::TextInput).key_context("Editor").track_focus(&self.focus).size_full().cursor(CursorStyle::IBeam).bg(rgb(INK)).border_2().border_color(rgb(edge)).rounded(px(16.)).p(px(10.))
+            .font_family(FONTS.2).text_size(px(13.)).line_height(px(19.)).text_color(rgb(CREAM));
         let d = go!(d, Up, false, |e: &Self| e.vertical(-1));
         let d = go!(d, Down, false, |e: &Self| e.vertical(1));
         let d = go!(d, SUp, true, |e: &Self| e.vertical(-1));

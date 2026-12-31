@@ -526,7 +526,7 @@ impl Element for TextElement {
         let style = window.text_style();
 
         let (display_text, text_color) = if content.is_empty() {
-            (input.placeholder.clone(), rgb(0x6a6e76).into())
+            (input.placeholder.clone(), rgb(crate::widgets::faint()).into())
         } else {
             (if input.masked { DOT.repeat(content.chars().count()).into() } else { content }, style.color)
         };
@@ -588,7 +588,7 @@ impl Element for TextElement {
                         point(bounds.left() + cursor_pos, bounds.top()),
                         size(px(1.), bounds.bottom() - bounds.top()),
                     ),
-                    rgb(0xe7e2d5),
+                    rgb(crate::widgets::fore()),
                 )),
             )
         } else {
@@ -604,7 +604,7 @@ impl Element for TextElement {
                             bounds.bottom(),
                         ),
                     ),
-                    rgba(0x3f7a6bcc),
+                    rgba(if crate::widgets::dark() { 0x1f8f6cd0 } else { 0x5fe3b4b0 }),
                 )),
                 None,
             )
@@ -692,10 +692,10 @@ impl Render for TextInput {
             .w_full()
             .p(px(7.))
             .line_height(px(20.))
-            .bg(rgb(0x14161b))
-            .rounded(px(3.))
+            .bg(rgb(crate::widgets::paper()))
+            .rounded(px(12.))
             .border_2()
-            .border_color(if focused { rgb(0xd8b25a) } else { rgb(0x0d0f12) })
+            .border_color(if focused { rgb(0x5b6af5) } else { rgb(crate::widgets::outline()) })
             .child(TextElement { input: cx.entity() })
     }
 }

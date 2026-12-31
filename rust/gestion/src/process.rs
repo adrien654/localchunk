@@ -1,3 +1,4 @@
+use crate::cage::{self, Cage};
 use crate::system;
 use crate::text::Result;
 use crate::{bail, tr};
@@ -7,7 +8,7 @@ use std::path::Path;
 use std::process::Stdio;
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::time::Duration;
-use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::sync::{mpsc, oneshot, watch};
 
 static JOIN_LEAVE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:\[[^\]]*\] ?)+: (?:System chat: )?([A-Za-z0-9_]{3,16}) (joined|left) the game\s*$").unwrap());
@@ -89,14 +90,48 @@ fn environment() -> Vec<(String, String)> {
 }
 
 impl Proc {
-    pub fn start(java: &Path, args: &[String], cwd: &Path) -> std::io::Result<(Arc<Self>, mpsc::UnboundedReceiver<Event>)> {
-        let mut child = system::command(java).args(args).current_dir(cwd).env_clear().envs(environment()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
+    pub fn start(java: &Path, args: &[String], cwd: &Path, cage: Option<&Cage>) -> std::io::Result<(Arc<Self>, mpsc::UnboundedReceiver<Event>)> {
+        let args: Vec<String> = cage.iter().flat_map(|c| c.jvm()).chain(args.iter().cloned()).collect();
+        Self::start_raw(java, &args, cwd, cage)
+    }
+
+    #[doc(hidden)]
+    pub fn start_raw(java: &Path, args: &[String], cwd: &Path, cage: Option<&Cage>) -> std::io::Result<(Arc<Self>, mpsc::UnboundedReceiver<Event>)> {
+        #[cfg(windows)]
+        if let Some(c) = cage {
+            let mut child = cage::spawn(c, java, args)?;
+            let (wait, kill) = (tokio::task::spawn_blocking(child.waiter()), child.killer());
+            let file = |f: Option<std::fs::File>| tokio::fs::File::from_std(f.expect("stdio"));
+            let (i, o, e) = (file(child.stdin.take()), file(child.stdout.take()), file(child.stderr.take()));
+            return Ok(Self::follow(Some(child.pid), i, o, e, async move { wait.await.ok().flatten() }, move || kill()));
+        }
+        let mut command = system::command(java);
+        command.args(args).current_dir(cwd).env_clear().envs(environment()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        #[cfg(target_os = "linux")]
+        if let Some(c) = cage { cage::confine(c, &mut command)?; }
+        let mut child = command.spawn()?;
+        let (i, o, e) = (child.stdin.take().expect("entrée redirigée"), child.stdout.take().expect("sortie redirigée"), child.stderr.take().expect("sortie redirigée"));
+        let (kill, mut killed) = mpsc::unbounded_channel::<()>();
+        let pid = child.id();
+        let wait = async move {
+            loop {
+                tokio::select! {
+                    s = child.wait() => return s.ok().and_then(|s| s.code()),
+                    Some(()) = killed.recv() => { let _ = child.start_kill(); }
+                }
+            }
+        };
+        Ok(Self::follow(pid, i, o, e, wait, move || { let _ = kill.send(()); }))
+    }
+
+    fn follow(
+        pid: Option<u32>, mut stdin: impl AsyncWrite + Unpin + Send + 'static, stdout: impl AsyncRead + Unpin + Send + 'static, stderr: impl AsyncRead + Unpin + Send + 'static, wait: impl Future<Output = Option<i32>> + Send + 'static, end: impl Fn() + Send + 'static,
+    ) -> (Arc<Self>, mpsc::UnboundedReceiver<Event>) {
         let (events, rx) = mpsc::unbounded_channel();
         let (input, mut lines) = mpsc::unbounded_channel::<String>();
         let (kill, mut killed) = mpsc::unbounded_channel();
         let (exit_tx, exit) = watch::channel(None);
         let shared = Arc::new(Mutex::new(Shared { state: State::Starting, players: BTreeSet::new(), requested: false, waits: vec![] }));
-        let mut stdin = child.stdin.take().expect("entrée redirigée");
         tokio::spawn(async move {
             while let Some(l) = lines.recv().await {
                 if stdin.write_all(format!("{l}\n").as_bytes()).await.is_err() || stdin.flush().await.is_err() {
@@ -104,15 +139,15 @@ impl Proc {
                 }
             }
         });
-        let out = tokio::spawn(read(child.stdout.take().expect("sortie redirigée"), Stream::Out, shared.clone(), events.clone()));
-        let err = tokio::spawn(read(child.stderr.take().expect("sortie redirigée"), Stream::Err, shared.clone(), events.clone()));
-        let pid = child.id();
+        let out = tokio::spawn(read(stdout, Stream::Out, shared.clone(), events.clone()));
+        let err = tokio::spawn(read(stderr, Stream::Err, shared.clone(), events.clone()));
         let sh = shared.clone();
         tokio::spawn(async move {
-            let status = loop {
+            tokio::pin!(wait);
+            let code = loop {
                 tokio::select! {
-                    s = child.wait() => break s.ok(),
-                    Some(()) = killed.recv() => { let _ = child.start_kill(); }
+                    c = &mut wait => break c,
+                    Some(()) = killed.recv() => end(),
                 }
             };
             let _ = tokio::time::timeout(Duration::from_secs(3), async { let _ = tokio::join!(out, err); }).await;
@@ -121,12 +156,12 @@ impl Proc {
                 s.state = State::Exited;
                 s.players.clear();
                 s.waits.clear();
-                Exit { code: status.and_then(|s| s.code()), requested: s.requested }
+                Exit { code, requested: s.requested }
             };
             let _ = events.send(Event::Exit(e));
             exit_tx.send_replace(Some(e));
         });
-        Ok((Arc::new(Self { pid, shared, input, kill, exit }), rx))
+        (Arc::new(Self { pid, shared, input, kill, exit }), rx)
     }
 
     pub fn state(&self) -> State {

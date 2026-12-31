@@ -117,14 +117,14 @@ impl Server {
         let empty = z.loaders.as_ref().is_some_and(Vec::is_empty);
         let next = [true, z.mc().is_some() && !empty, !name.is_empty() && hook_ok, z.eula && z.plan.is_some()][z.step];
         let mc = z.mc().unwrap_or_default();
-        let head = |s: &str| title("etape", 3, t(s)).text_size(px(16.)).mb(px(8.));
+        let head = |s: &str| title("etape", 3, t(s)).text_size(px(15.)).mb(px(8.));
         let body = match z.step {
             0 => div().child(head("1. Quel type de serveur ?")).child(div().flex().flex_col().gap(px(8.)).children(ServerType::ALL.chunks(2).map(|two| {
                 div().flex().gap(px(8.)).children(two.iter().map(|k| {
                     let (k, on) = (*k, *k == z.kind);
-                    stop(div().id(k.label())).role(gpui::Role::RadioButton).aria_label(format!("{}. {}", k.label(), t(kind_text(k)))).aria_selected(on).flex_1().min_w_0().px(px(14.)).py(px(10.)).rounded(px(3.)).cursor_pointer().bg(rgb(if on { 0x23332e } else { 0x20242c })).border_2().border_color(rgb(if on { VERDIGRIS } else { SEAM })).focus_visible(|s| s.border_color(rgb(GOLD)))
+                    stop(div().id(k.label())).role(gpui::Role::RadioButton).aria_label(format!("{}. {}", k.label(), t(kind_text(k)))).aria_selected(on).flex_1().min_w_0().px(px(14.)).py(px(10.)).rounded(px(16.)).cursor_pointer().bg(rgb(if on { MINT } else { ground() })).when(on, |d| d.text_color(rgb(INK))).border_2().border_color(rgb(edge())).when(on, |d| d.border_b(px(5.))).focus_visible(|s| s.border_color(rgb(FOCUS)))
                         .on_click(cx.listener(move |me, _, _, cx| { let Some(z) = &mut me.wizard else { return }; if z.kind != k { z.kind = k; me.find_versions(cx); } }))
-                        .child(div().font_family(FONTS.1).font_weight(gpui::FontWeight::SEMIBOLD).text_size(px(15.)).child(k.label())).child(hint(t(kind_text(k))))
+                        .child(div().font_family(FONTS.1).font_weight(gpui::FontWeight::BOLD).text_size(px(14.)).child(k.label())).child(hint(t(kind_text(k))).when(on, |d| d.text_color(rgb(INK))))
                 }))
             }))),
             1 => div().child(head("2. Quelle version de Minecraft ?")).map(|d| {
@@ -140,12 +140,12 @@ impl Server {
             2 => div().child(head("3. Nom et mémoire")).child(label(t("Nom du serveur"))).child(self.show(&z.name, t("Nom du serveur"), "", cx))
                 .child(row().mt(px(10.)).text_size(px(12.5)).child(text(t("RAM attribuée :"))).child(div().font_weight(gpui::FontWeight::SEMIBOLD).child(format!("{} {}", z.ram, t("Go"))))).child(self.slider("v-ram", t("RAM attribuée :"), z.ram, max_ram_gb(), cx, |me, n, _| if let Some(z) = &mut me.wizard { z.ram = n }))
                 .child(hint(t("2 à 4 Go pour Vanilla ou Paper, 6 Go ou plus pour un serveur moddé."))).child(label(t("Webhook Discord (facultatif)"))).child(self.show(&z.hook, t("Webhook Discord (facultatif)"), "https://discord.com/api/webhooks/…", cx))
-                .child(hint(if hook_ok { t("Ce serveur enverra ses notifications (joueurs connectés, serveur allumé ou arrêté) dans ce salon. Modifiable plus tard dans l'onglet Aperçu.") } else { t("Adresse de webhook Discord invalide.") }).mt(px(4.)).when(!hook_ok, |d| d.text_color(rgb(0xef8f86)))),
+                .child(hint(if hook_ok { t("Ce serveur enverra ses notifications (joueurs connectés, serveur allumé ou arrêté) dans ce salon. Modifiable plus tard dans l'onglet Aperçu.") } else { t("Adresse de webhook Discord invalide.") }).mt(px(4.)).when(!hook_ok, |d| d.text_color(rgb(red())))),
             _ => {
                 let loader = z.plan.as_ref().and_then(|p| p.loader.clone()).map(|l| format!(" ({l})")).unwrap_or_default();
                 let java = z.plan.as_ref().map_or("…".into(), |p| p.java.to_string());
                 let step = self.list.iter().find(|v| v.status == Status::Installing && v.cfg.name == name).and_then(|v| v.progress.clone());
-                let dark = || card().bg(rgb(DEEPSLATE));
+                let dark = || card().bg(rgb(ground()));
                 div().child(head("4. Vérification et EULA")).child(dark().child(text(format!("{name}, {} {mc}{loader}", z.kind.label()))).child(hint(tf("{0} Go de RAM, Java {1} (installé automatiquement depuis Eclipse Adoptium, empreinte vérifiée)", &[&z.ram.to_string(), &java]))))
                     .when(z.plan.is_none() && z.error.is_none(), |d| d.child(hint(t("Vérification des fichiers officiels…")).mb(px(10.))))
                     .children(z.plan.as_ref().filter(|p| !p.warnings.is_empty()).map(|p| warn().child(text(t("À savoir avant d'installer :"))).children(p.warnings.iter().map(|w| row().items_start().text_size(px(13.)).child(div().flex_none().child("•")).child(grow().child(text(w.clone())))))))
@@ -155,7 +155,7 @@ impl Server {
             }
         };
         let step = z.step;
-        let steps = div().flex().gap(px(3.)).mb(px(16.)).children((0..4).map(|i| div().flex_1().h(px(6.)).bg(rgb(if i <= step { VERDIGRIS } else { SEAM }))));
+        let steps = div().flex().gap(px(3.)).mb(px(16.)).children((0..4).map(|i| div().flex_1().h(px(8.)).rounded(px(4.)).bg(rgb(if i <= step { LIVE } else { sand_hi() }))));
         self.dialog(t("Nouveau serveur"), div().child(steps).children(z.error.as_ref().map(|e| problem("creation-erreur", e))).child(body).child(
             row_end().mt(px(20.)).child(self.btn("v-annuler", t("Annuler"), Kind::Plain, !busy, cx, |me, _, cx| { me.wizard = None; cx.notify(); }))
                 .when(step > 0, |d| d.child(self.btn("v-retour", t("Retour"), Kind::Plain, !busy, cx, move |me, _, cx| { if let Some(z) = &mut me.wizard { (z.step, z.error) = (step - 1, None); } cx.notify(); })))

@@ -163,7 +163,7 @@ impl Server {
         let punish = |me: &mut Server, act: Act, who: String, why: SharedString, said: SharedString, cx: &mut Cx| { let (m, id) = (me.core.m.clone(), me.id()); me.act(cx, said, async move { m.player(&id, act, &who, &why).await }) };
         let rows: Vec<_> = s.alerts.iter().take(100).enumerate().map(|(i, a)| {
             let (p1, p2, c1, c2) = (a.player.clone(), a.player.clone(), a.check.clone(), a.check.clone());
-            line(i == 0).text_size(px(13.)).child(col(135.).text_color(rgb(ASH)).child(when(&a.at))).child(col(150.).font_weight(gpui::FontWeight::SEMIBOLD).child(a.player.clone())).child(grow().child(a.check.clone()))
+            line(i == 0).text_size(px(13.)).child(col(135.).text_color(rgb(soft())).child(when(&a.at))).child(col(150.).font_weight(gpui::FontWeight::SEMIBOLD).child(a.player.clone())).child(grow().child(a.check.clone()))
                 .child(self.btn(("grim-kick", i), t("Kick"), Kind::Plain, on, cx, move |me, _, cx| punish(me, Act::Kick, p1.clone(), tf("Triche suspectée ({0})", &[&c1]), tf("{0} expulsé.", &[&p1]), cx)))
                 .child(self.btn(("grim-ban", i), t("Ban"), Kind::Danger, on, cx, move |me, _, cx| punish(me, Act::Ban, p2.clone(), tf("Triche ({0})", &[&c2]), tf("{0} banni.", &[&p2]), cx)))
         }).collect();
@@ -192,6 +192,6 @@ impl Server {
                         .say(Look::Normal, tf("Tous les blocs posés ou cassés par {0} pendant cette période, partout dans le monde, seront remis comme avant.", &[&who])), w, cx);
                 })))
             .when(v.status != Status::Running, |x| x.child(hint(t("Le serveur doit être allumé.")).mt(px(6.))))
-            .children(d.out.as_ref().map(|l| div().id("cp-reponse").mt(px(8.)).h(px(220.)).overflow_y_scroll().bg(rgb(0x121418)).rounded(px(3.)).p(px(10.)).font_family(FONTS.2).text_size(px(12.5)).text_left().map(|x| if l.is_empty() { x.child(t("Aucune réponse.")) } else { x.children(l.iter().map(|s| div().child(s.clone()))) })))
+            .children(d.out.as_ref().map(|l| div().id("cp-reponse").mt(px(8.)).h(px(220.)).overflow_y_scroll().bg(rgb(INK)).text_color(rgb(CREAM)).rounded(px(16.)).p(px(10.)).font_family(FONTS.2).text_size(px(12.5)).text_left().map(|x| if l.is_empty() { x.child(t("Aucune réponse.")) } else { x.children(l.iter().map(|s| div().child(s.clone()))) })))
     }
 }

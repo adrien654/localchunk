@@ -110,7 +110,7 @@ impl World {
         Self { net: Net::local(dir.url.parse().unwrap()), dir, mc: minecraft().await, code: Code::generate(), seed }
     }
     fn options(&self) -> HostOptions {
-        HostOptions { seed: self.seed, code: self.code.clone(), mc_port: self.mc.port, server_name: "Serveur d'Été".into(), banned: Default::default(), known: vec![], accepting: true }
+        HostOptions { seed: self.seed, code: self.code.clone(), mc_port: self.mc.port, server_name: "Serveur d'Été".into(), banned: Default::default(), known: vec![], accepting: true, hidden: false }
     }
     async fn host(&self) -> Host {
         Host::start(self.net.clone(), self.options()).await.unwrap()
@@ -332,7 +332,7 @@ impl Raw {
     async fn new(w: &World, code: &Code) -> Self {
         let mut s = [0; 32];
         getrandom::fill(&mut s).unwrap();
-        Self { ep: w.net.endpoint(&s, false).await.unwrap(), keys: code.derive() }
+        Self { ep: w.net.endpoint(&s, false, false).await.unwrap(), keys: code.derive() }
     }
     async fn connect(&self, w: &World, h: &Host) -> Option<Connection> {
         let a = w.net.locate(&h.key()).await?;

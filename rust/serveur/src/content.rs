@@ -172,7 +172,7 @@ impl Server {
         }
         let test = self.core.m.hybrid_test(&v.cfg.id);
         let offers: Vec<_> = c.offers.iter().flatten().enumerate().map(|(i, o)| {
-            let inner = div().bg(rgb(DEEPSLATE)).rounded(px(4.)).px(px(16.)).py(px(12.)).mt(px(10.));
+            let inner = div().bg(rgb(ground())).rounded(px(18.)).px(px(16.)).py(px(12.)).mt(px(10.));
             let b = match o { Ok(b) => b, Err((k, why)) => return inner.opacity(0.6).child(text(hybrid_name(*k))).child(hint(format!("{} {why}", t("Impossible :")))) };
             let (k1, k2, name) = (b.key.clone(), b.key.clone(), format!("{} {}", b.name(), b.version));
             let result = test.as_ref().filter(|(k, _)| *k == b.key).map(|(_, ok)| *ok);

@@ -1,10 +1,11 @@
 use crate::engine::{Cmd, Engine, Event};
 use lc_interface::i18n::{self, LANGS, date, rtl, t, tf};
 use lc_interface::input::{InputEvent, TextInput};
+use lc_interface::theme::Theme;
 use lc_interface::widgets::*;
 use gpui::{
-    Animation, AnimationExt, App, ClipboardItem, Context, Div, Entity, Image, ImageFormat, KeyBinding, Role, SharedString, Stateful, Task, Window,
-    actions, deferred, div, img, prelude::*, px, relative, rgb,
+    Animation, AnimationExt, App, ClipboardItem, Context, Div, Entity, KeyBinding, Role, SharedString, Stateful, Task, Window,
+    actions, deferred, div, prelude::*, px, relative, rgb,
 };
 use lc_coeur::UserError;
 use lc_coeur::code::{Invite, short_key};
@@ -14,7 +15,6 @@ use lc_coeur::store::Saved;
 use lc_coeur::update::{self, Status, Updater};
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc::UnboundedReceiver;
 
@@ -28,6 +28,8 @@ pub fn bind_keys(cx: &mut App) {
 }
 
 pub struct First {
+    pub hide_ip: bool,
+    pub theme: Theme,
     pub welcome: bool,
     pub name: String,
     pub servers: Vec<Saved>,
@@ -41,6 +43,8 @@ pub struct Extras {
 }
 
 pub struct Client {
+    hide_ip: bool,
+    theme: Theme,
     extras: Extras,
     welcome: bool,
     engine: Rc<RefCell<Engine>>,
@@ -48,7 +52,6 @@ pub struct Client {
     servers: Vec<Saved>,
     code: Entity<TextInput>,
     name: Entity<TextInput>,
-    logo: Arc<Image>,
     save: bool,
     joining: bool,
     error: Option<UserError>,
@@ -89,13 +92,14 @@ impl Client {
         .detach();
         let mut me = Self {
             welcome: first.welcome,
+            theme: first.theme,
+            hide_ip: first.hide_ip,
             extras,
             engine,
             view: View::default(),
             servers: first.servers,
             code,
             name,
-            logo: Arc::new(Image::from_bytes(ImageFormat::Png, include_bytes!("../logo.png").to_vec())),
             save: true,
             joining: false,
             error: None,
@@ -106,6 +110,7 @@ impl Client {
             base: cx.focus_handle(),
             prepare: None,
         };
+        cx.observe_window_appearance(window, |me, _, cx| me.theme.apply(cx)).detach();
         cx.on_focus_lost(window, |me, window, cx| window.focus(&me.base, cx)).detach();
         me.relabel(cx);
         if let Some(i) = first.invite {
@@ -245,13 +250,13 @@ impl Client {
                     .gap(px(10.))
                     .px(px(10.))
                     .py(px(8.))
-                    .rounded(px(3.))
+                    .rounded(px(12.))
                     .border_1()
                     .border_color(gpui::transparent_black())
-                    .focus_visible(|s| s.border_color(rgb(GOLD)))
-                    .when(active, |d| d.bg(rgb(SLATE)))
+                    .focus_visible(|s| s.border_color(rgb(FOCUS)))
+                    .when(active, |d| d.bg(rgb(MINT)).text_color(rgb(INK)))
                     .when(!active, |d| {
-                        d.cursor_pointer().hover(|s| s.bg(rgb(0x20242b))).on_click(cx.listener(move |me, _, _, cx| {
+                        d.cursor_pointer().hover(|s| s.bg(rgb(INK_HI))).on_click(cx.listener(move |me, _, _, cx| {
                             if !me.joining {
                                 me.begin(Cmd::JoinSaved(key), cx);
                             }
@@ -263,7 +268,7 @@ impl Client {
                             .flex_1()
                             .min_w_0()
                             .child(div().truncate().child(s.name.clone()))
-                            .children(s.last_join.map(|d| div().text_size(px(12.)).text_color(rgb(ASH)).child(text(tf("rejoint le {0}", &[&date(d)]))))),
+                            .children(s.last_join.map(|d| div().text_size(px(12.)).text_color(rgb(if active { INK } else { MIST })).child(text(tf("rejoint le {0}", &[&date(d)]))))),
                     )
                     .child(
                         div()
@@ -272,10 +277,10 @@ impl Client {
                             .aria_label(t("Oublier ce serveur"))
                             .tab_index(0)
                             .px(px(6.))
-                            .rounded(px(3.))
-                            .text_color(rgb(ASH))
-                            .hover(|s| s.text_color(rgb(BONE)))
-                            .focus_visible(|s| s.bg(rgb(TUFF_HI)))
+                            .rounded(px(12.))
+                            .text_color(rgb(if active { INK } else { MIST }))
+                            .hover(|s| s.opacity(0.7))
+                            .focus_visible(|s| s.border_1().border_color(rgb(FOCUS)))
                             .on_click(cx.listener(move |me, _, _, cx| {
                                 cx.stop_propagation();
                                 me.send(Cmd::Forget(host.clone()));
@@ -290,11 +295,9 @@ impl Client {
             .flex_none()
             .flex()
             .flex_col()
-            .bg(rgb(SIDEBAR))
-            .border_color(rgb(SEAM))
-            .when(!rtl(), |d| d.border_r_2())
-            .when(rtl(), |d| d.border_l_2())
-            .child(row().px(px(16.)).pt(px(16.)).pb(px(14.)).gap(px(10.)).child(img(self.logo.clone()).size(px(24.))).child(title("marque", 1, t("LocalChunk Client")).text_size(px(16.))))
+            .bg(rgb(INK))
+            .text_color(rgb(CREAM))
+            .child(row().px(px(16.)).pt(px(16.)).pb(px(14.)).gap(px(10.)).child(logo(30.)).child(title("marque", 1, t("LocalChunk Client")).text_size(px(13.5))))
             .child(
                 div()
                     .id("serveurs")
@@ -302,30 +305,30 @@ impl Client {
                     .min_h_0()
                     .overflow_y_scroll()
                     .px(px(8.))
-                    .child(muted("mes-serveurs", t("Mes serveurs")).px(px(10.)).pt(px(14.)).pb(px(6.)))
-                    .when(self.servers.is_empty(), |d| d.child(muted("aucun", t("Les serveurs rejoints apparaîtront ici.")).p(px(10.))))
+                    .child(muted("mes-serveurs", t("Mes serveurs")).text_color(rgb(MIST)).px(px(10.)).pt(px(14.)).pb(px(6.)))
+                    .when(self.servers.is_empty(), |d| d.child(muted("aucun", t("Les serveurs rejoints apparaîtront ici.")).text_color(rgb(MIST)).p(px(10.))))
                     .children(list),
             )
             .child(
                 div()
                     .flex_none()
                     .p(px(12.))
-                    .border_t_2()
-                    .border_color(rgb(SEAM))
                     .flex()
                     .flex_col()
                     .gap(px(8.))
                     .text_size(px(12.5))
-                    .text_color(rgb(ASH))
-                    .child(
-                        self.language_field(false, cx),
-                    )
+                    .text_color(rgb(MIST))
+                    .child(self.language_field(false, cx))
+                    .child(button("theme", format!("{} : {}", t("Thème"), t(self.theme.choice.label())), Kind::Plain, true).w_full().on_click(cx.listener(|me, _, _, cx| {
+                        let _ = me.theme.set(me.theme.choice.next());
+                        me.theme.apply(cx);
+                    })))
                     .child(div().child(format!("v{} · Copyright (C) 2026 Adrien654 · GPL-3.0-or-later", env!("CARGO_PKG_VERSION"))))
                     .child(
                         row()
                             .gap(px(14.))
-                            .child(button("source", t("Code source"), Kind::Link, true).on_click(|_, _, cx| cx.open_url(PROJECT)))
-                            .child(button("tiers", t("Composants tiers"), Kind::Link, true).on_click(|_, _, cx| cx.open_url(NOTICES))),
+                            .child(button("source", t("Code source"), Kind::Link, true).text_color(rgb(MINT)).on_click(|_, _, cx| cx.open_url(PROJECT)))
+                            .child(button("tiers", t("Composants tiers"), Kind::Link, true).text_color(rgb(MINT)).on_click(|_, _, cx| cx.open_url(NOTICES))),
                     )
                     .child(self.updates(cx)),
             )
@@ -346,12 +349,12 @@ impl Client {
                     .justify_between()
                     .px(px(10.))
                     .py(px(6.))
-                    .bg(rgb(SEAM))
-                    .text_color(rgb(BONE))
-                    .rounded(px(3.))
-                    .border_1()
-                    .border_color(rgb(0x0d0f12))
-                    .focus_visible(|s| s.border_color(rgb(GOLD)))
+                    .bg(rgb(paper()))
+                    .text_color(rgb(fore()))
+                    .rounded(px(12.))
+                    .border_2()
+                    .border_color(rgb(outline()))
+                    .focus_visible(|s| s.border_color(rgb(FOCUS)))
                     .cursor_pointer()
                     .on_click(cx.listener(|me, e: &gpui::ClickEvent, _, cx| {
                         let shut = me.langs_shut.take();
@@ -368,13 +371,13 @@ impl Client {
     }
 
     fn welcome(&self, cx: &mut Context<Self>) -> Div {
-        let part = |d: Div| d.py(px(12.)).border_t_1().border_color(rgb(SEAM));
+        let part = |d: Div| d.py(px(12.)).border_t_1().border_color(rgb(sand()));
         div().size_full().flex().items_center().justify_center().child(
             card()
                 .w(px(560.))
                 .max_w(relative(0.92))
                 .mb_0()
-                .child(row().gap(px(10.)).mb(px(8.)).child(img(self.logo.clone()).size(px(28.))).child(title("bienvenue", 1, t("Bienvenue")).text_size(px(22.)).line_height(px(28.))))
+                .child(row().gap(px(10.)).mb(px(8.)).gap(px(16.)).child(logo(64.)).child(title("bienvenue", 1, t("Bienvenue")).text_size(px(26.)).line_height(px(34.))))
                 .child(muted("bienvenue-aide", t("Quelques réglages pour commencer. Tu pourras tous les changer plus tard.")).mb(px(14.)))
                 .child(part(row()).child(div().flex_1().min_w_0().child(text(t("Langue")))).child(div().w(px(220.)).child(self.language_field(true, cx))))
                 .child(part(div()).child(div().mb(px(6.)).child(text(t("Ton nom (facultatif, visible par l'hôte)")))).child(self.name.clone()))
@@ -428,7 +431,7 @@ impl Client {
                     None => me.engine.borrow().search(me.extras.update.clone()),
                 }))
             }))
-            .when(u.status == Status::Error, |d| d.child(div().text_color(rgb(0xef8f86)).child(text(t("Vérification impossible pour le moment.")))))
+            .when(u.status == Status::Error, |d| d.child(div().text_color(rgb(BLUSH)).child(text(t("Vérification impossible pour le moment.")))))
             .child(self.auto_check(cx))
             .child(self.presence_check(cx))
     }
@@ -448,11 +451,11 @@ impl Client {
             .max_h(px(344.))
             .overflow_y_scroll()
             .occlude()
-            .bg(rgb(SLATE))
-            .rounded(px(3.))
-            .border_1()
-            .border_color(rgb(TUFF_HI))
-            .text_color(rgb(BONE))
+            .bg(rgb(paper()))
+            .rounded(px(12.))
+            .border_2()
+            .border_color(rgb(outline()))
+            .text_color(rgb(fore()))
             .on_mouse_down_out(cx.listener(|me, e: &gpui::MouseDownEvent, _, cx| {
                 me.langs_shut = Some(e.position);
                 me.langs_open = false;
@@ -468,9 +471,9 @@ impl Client {
                     .px(px(10.))
                     .py(px(4.))
                     .cursor_pointer()
-                    .when(*code == current, |d| d.bg(rgb(TUFF)))
-                    .hover(|s| s.bg(rgb(TUFF_HI)))
-                    .focus_visible(|s| s.bg(rgb(TUFF_HI)))
+                    .when(*code == current, |d| d.bg(rgb(sand())))
+                    .hover(|s| s.bg(rgb(sand_hi())))
+                    .focus_visible(|s| s.bg(rgb(sand_hi())))
                     .on_click(cx.listener(|me, _, window, cx| {
                         i18n::set(code);
                         me.send(Cmd::SetLang(code));
@@ -505,6 +508,11 @@ impl Client {
                 me.save = !me.save;
                 cx.notify();
             })))
+            .child(checkbox("masquer", self.hide_ip, t("Masquer mon adresse IP (passe par un relais chiffré, jeu moins réactif)")).mt(px(10.)).when(busy, |d| d.opacity(0.5)).when(!busy, |d| d.on_click(cx.listener(|me, _, _, cx| {
+                me.hide_ip = !me.hide_ip;
+                me.send(Cmd::HideIp(me.hide_ip));
+                cx.notify();
+            }))))
             .child(
                 row()
                     .mt(px(12.))
@@ -514,7 +522,7 @@ impl Client {
             )
             .when(busy, |d| {
                 let still = cx.reduce_motion();
-                d.child(div().mt(px(8.)).h(px(6.)).w_full().rounded(px(1.)).bg(rgb(SEAM)).overflow_hidden().child(div().h_full().bg(rgb(VERDIGRIS)).map(|b| {
+                d.child(div().mt(px(8.)).h(px(8.)).w_full().rounded(px(4.)).bg(rgb(sand_hi())).overflow_hidden().child(div().h_full().rounded(px(4.)).bg(rgb(LIVE)).map(|b| {
                     if still {
                         b.w_full().opacity(0.5).into_any_element()
                     } else {
@@ -542,7 +550,7 @@ impl Client {
         let link = card()
             .flex_1()
             .min_w_0()
-            .child(title("t-connexion", 3, t("Connexion")).text_size(px(16.)).mb(px(8.)))
+            .child(title("t-connexion", 3, t("Connexion")).text_size(px(14.5)).mb(px(8.)))
             .child(row().justify_between().child(state).child(button("tester", t("Tester"), Kind::Plain, !testing).when(!testing, |b| b.on_click(cx.listener(|me, _, _, _| me.send(Cmd::Probe))))))
             .map(|d| match mc {
                 Minecraft::Up { version, online, max } => {
@@ -566,7 +574,9 @@ impl Client {
             .child(
                 muted(
                     "chemin",
-                    if self.view.relayed {
+                    if self.view.hidden {
+                        t("Ton adresse IP est masquée : l'hôte ne la voit pas. Le trafic passe par un relais, chiffré de bout en bout. Le relais voit ton adresse, mais pas le contenu.")
+                    } else if self.view.relayed {
                         t("La connexion directe n'a pas pu s'établir : le trafic passe par un relais. Il reste chiffré de bout en bout, le relais ne peut pas le lire, mais le jeu peut être moins réactif.")
                     } else {
                         t("Le trafic va directement de ton PC à celui de l'hôte, chiffré de bout en bout. Le port local n'est accessible que depuis ce PC.")
@@ -577,13 +587,13 @@ impl Client {
         let end = card()
             .flex_1()
             .min_w_0()
-            .child(title("t-terminer", 3, t("Terminer")).text_size(px(16.)).mb(px(8.)))
+            .child(title("t-terminer", 3, t("Terminer")).text_size(px(14.5)).mb(px(8.)))
             .child(muted("terminer", t("Ferme la connexion avec l'hôte (Minecraft sera déconnecté).")).mb(px(10.)))
             .child(row().child(button("quitter", t("Se déconnecter"), Kind::Danger, true).on_click(cx.listener(|me, _, _, cx| me.leave(cx)))));
         div()
             .child(
                 card()
-                    .child(title("t-adresse", 3, t("Adresse à mettre dans Minecraft")).text_size(px(16.)).mb(px(8.)))
+                    .child(title("t-adresse", 3, t("Adresse à mettre dans Minecraft")).text_size(px(14.5)).mb(px(8.)))
                     .child(
                         row()
                             .child(
@@ -593,9 +603,10 @@ impl Client {
                                     .font_family(FONTS.2)
                                     .text_size(px(26.))
                                     .line_height(px(36.))
-                                    .bg(rgb(SEAM))
+                                    .bg(rgb(INK))
                                     .text_color(rgb(GOLD))
-                                    .rounded(px(3.))
+                                    .font_weight(gpui::FontWeight::BOLD)
+                                    .rounded(px(16.))
                                     .px(px(14.))
                                     .py(px(4.)),
                             )
@@ -605,7 +616,7 @@ impl Client {
                             }))),
                     )
                     .child(div().mt(px(14.)).text_size(px(12.5)).flex().flex_col().gap(px(4.)).children(steps.into_iter().enumerate().map(|(i, s)| {
-                        row().items_start().child(div().flex_none().text_color(rgb(ASH)).child(format!("{}.", i + 1))).child(say(ids[i], s).flex_1().min_w_0())
+                        row().items_start().child(div().flex_none().text_color(rgb(soft())).child(format!("{}.", i + 1))).child(say(ids[i], s).flex_1().min_w_0())
                     }))),
             )
             .child(div().flex().gap(px(12.)).items_start().when(!wide, |d| d.flex_col().gap_0()).when(wide && rtl(), |d| d.flex_row_reverse()).child(link.when(!wide, |c| c.w_full())).child(end.when(!wide, |c| c.w_full())))
@@ -634,7 +645,7 @@ impl Render for Client {
                     .px(px(22.))
                     .pt(px(18.))
                     .pb(px(14.))
-                    .child(div().flex_1().min_w_0().child(title("page", 2, head).text_size(px(23.)).line_height(px(28.)).truncate()).child(muted("page-aide", meta).text_size(px(13.)).mt(px(4.))))
+                    .child(div().flex_1().min_w_0().child(title("page", 2, head).text_size(px(21.)).line_height(px(28.)).truncate()).child(muted("page-aide", meta).text_size(px(13.)).mt(px(4.))))
                     .when(on, |d| d.child(if self.lost() { badge("connecte", t("L'hôte ne répond pas."), false) } else { badge("connecte", t("Connecté"), true) })),
             )
             .child(
@@ -666,7 +677,7 @@ impl Render for Client {
                             .role(Role::Alert)
                             .aria_label(t(e.message))
                             .child(text(t(e.message)))
-                            .when(!e.hint.is_empty(), |d| d.child(div().mt(px(4.)).text_size(px(13.)).text_color(rgb(ASH)).child(text(t(e.hint)))))
+                            .when(!e.hint.is_empty(), |d| d.child(div().mt(px(4.)).text_size(px(13.)).text_color(rgb(soft())).child(text(t(e.hint)))))
                     }))
                     .child(body),
             );
@@ -675,8 +686,8 @@ impl Render for Client {
             .size_full()
             .flex()
             .when(rtl(), |d| d.flex_row_reverse().text_right())
-            .bg(rgb(DEEPSLATE))
-            .text_color(rgb(BONE))
+            .bg(rgb(ground()))
+            .text_color(rgb(fore()))
             .text_size(px(14.))
             .line_height(relative(1.45))
             .font_family(FONTS.0)

@@ -8,8 +8,8 @@ const texts = JSON.parse(fs.readFileSync(path.join(root, 'outils/textes.json'), 
 const rs = (d) => fs.readdirSync(path.join(root, d)).filter((f) => f.endsWith('.rs')).map((f) => `${d}/${f}`);
 const common = ['text', 'fs_safe', 'download', 'update'].map((f) => `coeur/src/${f}.rs`);
 const APPS = {
-  client: ['coeur/src/guest.rs', 'coeur/src/store.rs', ...common, ...rs('client/src')],
-  serveur: [...common, ...rs('gestion/src'), ...rs('serveur/src')],
+  client: ['coeur/src/guest.rs', 'coeur/src/store.rs', ...common, 'interface/src/theme.rs', ...rs('client/src')],
+  serveur: [...common, 'interface/src/theme.rs', ...rs('gestion/src'), ...rs('serveur/src')],
 };
 function strings(src) {
   const out = [];

@@ -39,6 +39,7 @@ struct Data {
     identity: String,
     servers: Vec<Saved>,
     welcomed: bool,
+    hide_ip: bool,
 }
 
 pub struct Store {
@@ -105,7 +106,7 @@ impl Store {
             let sealed = hex(&secret::seal(code.as_str().as_bytes()).ok()?);
             Some(Saved { host: hex(&parse_hex32(&text(&s["serverKey"]))?), name: text(&s["name"]), code: sealed, last_join: s["lastJoin"].as_str().and_then(unix) })
         });
-        Some(Data { player_name: text(&old["playerName"]), lang: read("language.json").and_then(|l| l["lang"].as_str().map(str::to_owned)), identity: String::new(), servers: servers.collect(), welcomed: false })
+        Some(Data { player_name: text(&old["playerName"]), lang: read("language.json").and_then(|l| l["lang"].as_str().map(str::to_owned)), identity: String::new(), servers: servers.collect(), welcomed: false, hide_ip: false })
     }
 
     fn save(&self) -> Result<(), UserError> {
@@ -161,6 +162,15 @@ impl Store {
 
     pub fn end_welcome(&mut self) -> Result<(), UserError> {
         self.data.welcomed = true;
+        self.save()
+    }
+
+    pub fn hide_ip(&self) -> bool {
+        self.data.hide_ip
+    }
+
+    pub fn set_hide_ip(&mut self, on: bool) -> Result<(), UserError> {
+        self.data.hide_ip = on;
         self.save()
     }
 

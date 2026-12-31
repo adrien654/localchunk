@@ -41,6 +41,7 @@ pub struct HostOptions {
     pub banned: HashSet<Key>,
     pub known: Vec<Key>,
     pub accepting: bool,
+    pub hidden: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -428,7 +429,7 @@ impl Host {
     pub async fn start(net: Net, o: HostOptions) -> Result<Self, String> {
         let code = o.code;
         let keys = tokio::task::spawn_blocking(move || code.derive()).await.map_err(|e| e.to_string())?;
-        let ep = net.endpoint(&o.seed, true).await?;
+        let ep = net.endpoint(&o.seed, true, o.hidden).await?;
         let mut known: VecDeque<Key> = o.known.into();
         known.truncate(MAX_KNOWN);
         let inner = Arc::new(Inner {

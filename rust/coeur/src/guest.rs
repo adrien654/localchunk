@@ -8,6 +8,7 @@ use futures_util::StreamExt;
 use iroh::endpoint::{Connection, ConnectionError};
 use iroh::{Endpoint, EndpointAddr};
 use std::net::{Ipv4Addr, Ipv6Addr};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -60,6 +61,7 @@ pub struct View {
     pub connections: usize,
     pub minecraft: Minecraft,
     pub relayed: bool,
+    pub hidden: bool,
 }
 
 #[derive(Clone)]
@@ -68,6 +70,7 @@ struct Ready {
     ep: Endpoint,
     addr: EndpointAddr,
     patience: Duration,
+    hidden: bool,
 }
 
 struct Prepared {
@@ -89,6 +92,7 @@ struct Shared {
     prepared: Mutex<Option<Arc<Prepared>>>,
     session: Mutex<Option<Session>>,
     wake: Notify,
+    hidden: AtomicBool,
 }
 
 #[derive(Clone)]
@@ -121,11 +125,23 @@ impl Guest {
             prepared: Mutex::new(None),
             session: Mutex::new(None),
             wake: Notify::new(),
+            hidden: AtomicBool::new(false),
         }))
     }
 
     pub fn subscribe(&self) -> watch::Receiver<View> {
         self.0.view.subscribe()
+    }
+
+    pub fn set_hidden(&self, on: bool) {
+        self.0.hidden.store(on, Relaxed);
+        if let Some(old) = self.0.prepared.lock().unwrap_or_else(|e| e.into_inner()).take()
+            && let Some(Ok(r)) = old.cell.get()
+            && r.hidden != on
+        {
+            let ep = r.ep.clone();
+            tokio::spawn(async move { ep.close().await });
+        }
     }
 
     pub async fn prepare(&self, invite: Invite) {
@@ -173,6 +189,7 @@ impl Guest {
                 host: Some(host),
                 server_name: server_name.clone(),
                 port: Some(port),
+                hidden: ready.hidden,
                 ..View::default()
             }
         });
@@ -285,8 +302,9 @@ impl Shared {
             (None, Ok(_)) => return Err(NOT_FOUND),
             (None, Err(_)) => return Err(UserError::new("Connexion au réseau P2P impossible.", "Vérifie ta connexion Internet.")),
         };
-        let ep = self.net.endpoint(&guest_seed(&self.seed, addr.id.as_bytes()), false).await.map_err(|_| UNREACHABLE)?;
-        Ok(Ready { keys, ep, addr, patience })
+        let hidden = self.hidden.load(Relaxed);
+        let ep = self.net.endpoint(&guest_seed(&self.seed, addr.id.as_bytes()), false, hidden).await.map_err(|_| UNREACHABLE)?;
+        Ok(Ready { keys, ep, addr, patience, hidden })
     }
 }
 
