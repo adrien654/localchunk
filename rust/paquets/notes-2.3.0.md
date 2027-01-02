@@ -1,4 +1,4 @@
-![LocalChunk 2.3](https://raw.githubusercontent.com/adrien654/localchunk/v2.3.0/docs/images/annonce-2.3.png)
+![LocalChunk 2.3](https://raw.githubusercontent.com/adrien654/localchunk/v2.3.0/docs/images/annonce.png)
 
 ## 🌙 LocalChunk change de look
 

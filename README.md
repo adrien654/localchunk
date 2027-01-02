@@ -1,68 +1,43 @@
 <p align="center">
-  <img src="docs/images/logo.png" alt="LocalChunk logo" width="128">
+  <a href="https://localchunk.com/"><img src="docs/images/banniere-en.jpg" alt="LocalChunk: play Minecraft with friends, on your own server" width="100%"></a>
 </p>
-
-<h1 align="center">LocalChunk</h1>
 
 <p align="center"><b>English</b> · <a href="README.fr.md">Français</a></p>
 
 <p align="center">
-  <b>Host your Minecraft Java servers for free on your own PC, and play with friends from anywhere with a simple code.</b><br>
-  No server to rent, no port forwarding, no account. Windows and Linux.
+  <a href="https://localchunk.com/download"><img src="https://img.shields.io/badge/Download-7a3cff?style=for-the-badge" alt="Download"></a>
+  <a href="https://localchunk.com/"><img src="https://img.shields.io/badge/Try-the%20demo-1d2027?style=for-the-badge" alt="Try the demo"></a>
+  <a href="https://discord.gg/KpbC3zSnzU"><img src="https://img.shields.io/badge/Discord-join%20us-5865F2?style=for-the-badge&amp;logo=discord&amp;logoColor=white" alt="Discord"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/adrien654/localchunk/releases"><img src="https://img.shields.io/github/downloads/adrien654/localchunk/total?style=flat&amp;logo=github&amp;color=2ea36f&amp;label=Downloads" alt="Downloads"></a>
-  <a href="https://github.com/adrien654/localchunk"><img src="https://img.shields.io/github/stars/adrien654/localchunk?style=flat&amp;logo=github&amp;label=Stars&amp;color=0969da" alt="Stars"></a>
-  <a href="https://github.com/adrien654/localchunk/releases/latest"><img src="https://img.shields.io/github/v/release/adrien654/localchunk?style=flat&amp;label=Version&amp;color=0969da" alt="Version"></a>
+  <a href="https://github.com/adrien654/localchunk/releases/latest"><img src="https://img.shields.io/github/v/release/adrien654/localchunk?style=flat&amp;label=Version&amp;color=7a3cff" alt="Version"></a>
+  <a href="https://github.com/adrien654/localchunk/releases"><img src="https://img.shields.io/github/downloads/adrien654/localchunk/total?style=flat&amp;color=7a3cff&amp;label=Downloads" alt="Download"></a>
   <a href="https://github.com/adrien654/localchunk/actions/workflows/tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/adrien654/localchunk/tests.yml?branch=main&amp;style=flat&amp;label=tests" alt="Tests"></a>
-  <a href="https://localchunk.com/download"><img src="https://img.shields.io/badge/Windows%20%7C%20Linux-64--bit-0969da?style=flat" alt="Windows, Linux"></a>
-  <a href="https://github.com/adrien654/localchunk/tree/main/rust"><img src="https://img.shields.io/badge/Rust-native-b7410e?style=flat&amp;logo=rust" alt="Rust"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/adrien654/localchunk?style=flat&amp;label=License&amp;color=6e7781" alt="License"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/adrien654/localchunk?style=flat&amp;label=License&amp;color=1d2027" alt="License"></a>
 </p>
 
-<p align="center">
-  <a href="https://localchunk.com/download"><img src="https://img.shields.io/badge/Download-LocalChunk%202-2ea36f?style=for-the-badge" alt="Download LocalChunk"></a>
-  <a href="https://discord.gg/KpbC3zSnzU"><img src="https://img.shields.io/badge/Discord-Join%20us-5865F2?style=for-the-badge&amp;logo=discord&amp;logoColor=white" alt="Discord"></a>
-  <a href="https://localchunk.com"><img src="https://img.shields.io/badge/Website-localchunk.com-e08a3c?style=for-the-badge" alt="localchunk.com"></a>
-</p>
-
-> **New here?** Visit **[localchunk.com](https://localchunk.com)**: presentation, step-by-step guide, FAQ and direct download buttons for every version.
-
-<p align="center">
-  <img src="docs/images/en-code.png" alt="LocalChunk Serveur: the code to give to your friends" width="820">
-</p>
-
-> The apps are available in 13 languages: English, Français, Español, Deutsch, Italiano, Polski, Русский, Türkçe, 中文（简体）, 日本語, 한국어, हिन्दी and العربية. The system language is picked on first launch; change it from the 🌐 menu at the bottom of the sidebar (Server and Client).
-
----
-
-## ✨ New in version 2.2
-
-<p align="center">
-  <img src="docs/images/annonce.png" alt="LocalChunk 2.2" width="820">
-</p>
-
-| | |
-|---|---|
-| 🔒 **Strong isolation** | Optional, on Windows: the server can no longer reach your local network, or the other programs and disks of the PC. For a server open to a whole community. |
-| 🧠 **Capped memory** | On Windows, a runaway mod can no longer take all of your PC's memory. |
-| 🚀 **Open at startup** | A checkbox in Settings opens the app with the PC, in a minimized window. |
-| ⚡ **A smooth update** | Servers, worlds, codes and settings are kept. All 2.x versions play together. |
-
-**[⬇️ Download 2.2](https://localchunk.com/download)** · [Try the demo in your browser](https://localchunk.com/) · [Release notes](https://github.com/adrien654/localchunk/releases/latest)
-
-## Why LocalChunk?
-
-Playing together on a Minecraft server usually means renting one, or opening ports on your router (complicated, and risky). LocalChunk runs the server **on your own PC** and connects your friends **directly** to you:
-
-- **Free, forever**: no subscription, no ads, no premium version.
-- **No network setup**: no port forwarding, no IP address to share.
-- **One code is enough**: give `XXXX-XXXX` to your friends, they join.
-- **Mods under control**: they run isolated from your personal files.
-- **Open source**: all the code is here, anyone can check it.
+LocalChunk runs your Minecraft Java server **on your own PC** and connects your friends **directly** to you, with a simple code. No server to rent, no port forwarding, no account.
 
 ## How it works
+
+<table>
+  <tr>
+    <td width="34%"><h3>1. Create your server</h3>Install <b>LocalChunk Serveur</b> and pick a type: Vanilla, Paper, Purpur, Fabric, Forge, NeoForge or hybrid. Java installs itself, in the right version.</td>
+    <td width="66%"><img src="docs/images/en-creation.png" alt="Create your server"></td>
+  </tr>
+  <tr>
+    <td width="34%"><h3>2. Share the code</h3>Pick the “LocalChunk P2P” mode. A <code>XXXX-XXXX</code> code appears: send it to your friends. You can change it at any time.</td>
+    <td width="66%"><img src="docs/images/en-code.png" alt="Share the code"></td>
+  </tr>
+  <tr>
+    <td width="34%"><h3>3. Your friends join</h3>They install <b>LocalChunk Client</b>, enter the code, then add the address it shows in Minecraft › Multiplayer.</td>
+    <td width="66%"><img src="docs/images/en-rejoindre.png" alt="Your friends join"></td>
+  </tr>
+</table>
+
+<details>
+<summary><b>Connection details</b></summary>
 
 ```mermaid
 flowchart LR
@@ -71,21 +46,35 @@ flowchart LR
     B <== "3. direct, encrypted<br/>PC-to-PC connection (P2P)" ==> A
 ```
 
-1. **The host** installs **LocalChunk Serveur**, creates a server in a few clicks and picks the "LocalChunk P2P" mode. A `XXXX-XXXX` code appears.
-2. **Friends** install **LocalChunk Client** and enter that code.
-3. The client shows an address (`127.0.0.1`) to add in Minecraft › Multiplayer. That's it.
-
 A public P2P network is only used so that both PCs can find each other. After that, the connection goes **directly** from one PC to the other, end-to-end encrypted. If a direct connection is impossible, a relay takes over: it cannot read the traffic. Nobody can join without the code, and the host can change it at any time.
 
 > **Version 2 was rewritten in Rust.** The host and the players must both use version 2: it does not connect to 1.x versions.
 
-## Screenshots
+</details>
 
-| Create a server | Mod and plugin isolation |
+## Why LocalChunk?
+
+- **Free, forever**: no subscription, no ads, no premium version.
+- **No network setup**: no port forwarding, no IP address to share.
+- **One code is enough**: give `XXXX-XXXX` to your friends, they join.
+- **Mods under control**: they run isolated from your personal files.
+- **Open source**: all the code is here, anyone can check it.
+
+## What’s new
+
+**LocalChunk Client 2.3, a preview for Windows.** New look and new logo, in dark and light. It plays with every 2.x version of the Server and is installed by hand. [Download the preview](https://github.com/adrien654/localchunk/releases/tag/v2.3.0-client)
+
+**LocalChunk 2.2, the stable version, for Windows and Linux.** Strong isolation, capped memory and opening with the PC. [Download 2.2](https://localchunk.com/download) · [Release notes](https://github.com/adrien654/localchunk/releases/latest)
+
+> The screenshots on this page show the 2.3 look. Version 2.2 has the same features, with the old look. Server 2.3 and the Linux versions will follow.
+
+## Your PC stays protected
+
+Mods and plugins run isolated from your personal files. Anti-cheat protections can be switched on one by one.
+
+| Mod and plugin isolation | Anti-cheat protections |
 |---|---|
-| ![Server creation wizard](docs/images/en-creation.png) | ![Mod and plugin isolation](docs/images/en-isolation.png) |
-| **Anti-cheat protections** | **LocalChunk Client: join with a code** |
-| ![Anti-cheat protections](docs/images/en-protections.png) | ![LocalChunk Client](docs/images/en-rejoindre.png) |
+| ![Mod and plugin isolation](docs/images/en-isolation.png) | ![Anti-cheat protections](docs/images/en-protections.png) |
 
 ## Discord notifications
 
@@ -120,6 +109,8 @@ Link each server to its own Discord channel with a **webhook**. Your community s
 **Both**
 - Installer or portable version, automatic signed updates, fast startup.
 
+Both apps are available in 13 languages: English, Français, Español, Deutsch, Italiano, Polski, Русский, Türkçe, 中文（简体）, 日本語, 한국어, हिन्दी and العربية.
+
 ## Installation
 
 The easiest way: **[localchunk.com](https://localchunk.com)** has a direct download button for each version. You can also use the [releases page](https://github.com/adrien654/localchunk/releases/latest).
@@ -135,17 +126,47 @@ The easiest way: **[localchunk.com](https://localchunk.com)** has a direct downl
 
 ## FAQ
 
-**Is it really free?** Yes. No account, no subscription, no ads. The server runs on your PC.
+<details>
+<summary><b>Is it really free?</b></summary>
 
-**Does my friend need to open anything on their router?** No, neither of you. If a direct connection is impossible, for example when you are **both** on 4G/5G, a relay takes over. The game may then be a little less responsive.
+Yes. No account, no subscription, no ads. The server runs on your PC.
 
-**Does the server stay online when I turn off my PC?** No, it runs on your PC. LocalChunk stops it cleanly (world saved) when you close the app.
+</details>
 
-**Are mods safe?** By default, LocalChunk isolates them from your PC: they cannot open your personal files or your other servers, or run other programs. They keep access to the network and, on Windows, to folders shared between all accounts. Strong isolation, optional on Windows, also closes the local network, the other programs and the other disks. LocalChunk also checks their checksums and warns you if they are modified, but only install what you trust.
+<details>
+<summary><b>Does my friend need to open anything on their router?</b></summary>
 
-**Can players see my IP address?** Over P2P, connected PCs see each other's public IP address. Each side can hide its own with a checkbox: the traffic then goes through an encrypted relay, and the game may be less responsive.
+No, neither of you. If a direct connection is impossible, for example when you are **both** on 4G/5G, a relay takes over. The game may then be a little less responsive.
 
-**My friend can't join?** If the whitelist is on, add their Minecraft username in the Players tab. They also need the same Minecraft version (and the same mods for a modded server), shown in their client.
+</details>
+
+<details>
+<summary><b>Does the server stay online when I turn off my PC?</b></summary>
+
+No, it runs on your PC. LocalChunk stops it cleanly (world saved) when you close the app.
+
+</details>
+
+<details>
+<summary><b>Are mods safe?</b></summary>
+
+By default, LocalChunk isolates them from your PC: they cannot open your personal files or your other servers, or run other programs. They keep access to the network and, on Windows, to folders shared between all accounts. Strong isolation, optional on Windows, also closes the local network, the other programs and the other disks. LocalChunk also checks their checksums and warns you if they are modified, but only install what you trust.
+
+</details>
+
+<details>
+<summary><b>Can players see my IP address?</b></summary>
+
+Over P2P, connected PCs see each other's public IP address. Each side can hide its own with a checkbox: the traffic then goes through an encrypted relay, and the game may be less responsive.
+
+</details>
+
+<details>
+<summary><b>My friend can't join?</b></summary>
+
+If the whitelist is on, add their Minecraft username in the Players tab. They also need the same Minecraft version (and the same mods for a modded server), shown in their client.
+
+</details>
 
 ## Security
 
@@ -157,12 +178,6 @@ Native programs written in Rust, no administrator rights, mods and plugins isola
 - The 1.x versions (Electron) stay available in the [history](https://github.com/adrien654/localchunk/tree/v1.2.8).
 
 Libraries and their licenses: [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt). Contributions are welcome: open an issue or a pull request.
-
-## Links
-
-- 🌐 Website: **[localchunk.com](https://localchunk.com)**
-- ⬇ Downloads: [GitHub Releases](https://github.com/adrien654/localchunk/releases/latest)
-- 🔒 Security: [SECURITY.md](SECURITY.md)
 
 ## License
 

@@ -91,12 +91,14 @@ jobs:
                   parts.append(text)
               return parts
 
+          # Image de l'annonce : la première image des notes, si elle vient de ce dépôt.
+          found = re.search(r"!\[[^\]]*\]\((https://raw\.githubusercontent\.com/adrien654/localchunk/[^)\s]+)\)", body)
           body = re.sub(r"<details>.*?</details>", "", body, flags=re.S)
           body = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", body).strip()
           languages = [part.strip() for part in re.split(r"\n---+\n", body) if part.strip()]
           site = "https://localchunk.com"
           links = [("Télécharger", f"{site}/fr/download", "Toutes les nouveautés"), ("Download", f"{site}/download", "Full release notes")]
-          image = f"https://raw.githubusercontent.com/adrien654/localchunk/{tag}/docs/images/annonce.png"
+          image = found.group(1) if found else f"https://raw.githubusercontent.com/adrien654/localchunk/{tag}/docs/images/annonce.png"
           embeds = []
           for index, text in enumerate(languages):
               head, _, rest = text.partition("\n")
