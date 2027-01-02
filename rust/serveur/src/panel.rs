@@ -167,11 +167,11 @@ impl Server {
             (Tab::Overview, "Aperçu"), (Tab::Console, "Console"), (Tab::Players, "Joueurs"), (Tab::Content, if modded { "Mods" } else { "Plugins" }), (Tab::Plugins, "Plugins"), (Tab::AntiCheat, "Anti-cheat"),
             (Tab::World, "Monde"), (Tab::Files, "Fichiers"), (Tab::Settings, "Réglages"), (Tab::Schedule, "Planning"), (Tab::Manage, "Gestion"),
         ];
-        let bar = div().flex_none().mx(px(22.)).p(px(4.)).bg(rgb(INK)).rounded(px(24.)).flex().flex_wrap().gap(px(2.)).when(lc_interface::i18n::rtl(), |d| d.flex_row_reverse()).children(
+        let bar = div().flex_none().mx(px(22.)).p(px(4.)).bg(rgb(flank())).border_1().border_color(rgb(edge())).rounded(px(24.)).flex().flex_wrap().gap(px(2.)).when(lc_interface::i18n::rtl(), |d| d.flex_row_reverse()).children(
             tabs.into_iter().filter(|(k, _)| *k != Tab::Plugins || modded).map(|(k, name)| {
                 let on = k == tab;
-                stop(div().id(name)).id(("onglet", k as usize)).role(Role::Tab).aria_label(t(name)).aria_selected(on).px(px(13.)).py(px(5.)).rounded(px(18.)).font_weight(FontWeight::SEMIBOLD).cursor_pointer().bg(rgb(if on { MINT } else { INK })).text_color(rgb(if on { INK } else { MIST })).border_2().border_color(rgb(if on { MINT } else { INK }))
-                    .focus_visible(|s| s.border_color(rgb(FOCUS))).when(!on, |d| d.hover(|s| s.bg(rgb(INK_HI)).text_color(rgb(CREAM)))).on_click(cx.listener(move |me, _, _, cx| me.open_tab(k, cx))).child(text(t(name)))
+                stop(div().id(name)).id(("onglet", k as usize)).role(Role::Tab).aria_label(t(name)).aria_selected(on).px(px(13.)).py(px(5.)).rounded(px(18.)).font_weight(FontWeight::SEMIBOLD).cursor_pointer().bg(rgb(if on { ACCENT } else { flank() })).text_color(rgb(if on { WHITE } else { soft() })).border_1().border_color(rgb(if on { ACCENT } else { flank() }))
+                    .focus_visible(|s| s.border_color(rgb(FOCUS))).when(!on, |d| d.hover(|s| s.bg(rgb(flank_hi())).text_color(rgb(fore())))).on_click(cx.listener(move |me, _, _, cx| me.open_tab(k, cx))).child(text(t(name)))
             }),
         );
         let body: AnyElement = match tab {
@@ -257,8 +257,8 @@ impl Server {
         let go = t("Go");
         let mine = |f: &dyn Fn(&(f32, u64)) -> f32| self.history.iter().map(|s| s.servers.get(&id).map(f)).collect::<Vec<_>>();
         let last = self.history.last().and_then(|s| s.servers.get(&id));
-        let cpu = tint(card(), VIOLET).child(chart(t("CPU utilisé par ce serveur (% du PC)"), last.map_or("—".into(), |l| format!("{:.0} %", l.0)), mine(&|s| s.0), 100.0, KEEP, INK));
-        let ram = tint(card(), GOLD).child(chart(tf("RAM utilisée par ce serveur (sur {0} Go attribués)", &[&gb(v.cfg.ram_mb)]), last.map_or("—".into(), |l| format!("{:.1} {go}", l.1 as f32 / 1024.0)), mine(&|s| s.1 as f32), v.cfg.ram_mb as f32 * 1.15, KEEP, INK));
+        let cpu = card().child(chart(t("CPU utilisé par ce serveur (% du PC)"), last.map_or("—".into(), |l| format!("{:.0} %", l.0)), mine(&|s| s.0), 100.0, KEEP, curve_cpu()));
+        let ram = card().child(chart(tf("RAM utilisée par ce serveur (sur {0} Go attribués)", &[&gb(v.cfg.ram_mb)]), last.map_or("—".into(), |l| format!("{:.1} {go}", l.1 as f32 / 1024.0)), mine(&|s| s.1 as f32), v.cfg.ram_mb as f32 * 1.15, KEEP, curve_ram()));
         let ports = (!v.ports.is_empty()).then(|| {
             let list: Vec<String> = v.ports.iter().map(|p| format!("{} {}{}", p.proto, p.port, if p.address.is_loopback() { t(" (ce PC uniquement)") } else { SharedString::default() })).collect();
             warn().child(text(format!("{} {}.", t("Ce serveur ouvre d'autres ports que celui de Minecraft :"), list.join(", "))))
@@ -365,7 +365,7 @@ impl Server {
             .child(label(t("Lien d'invitation (conseillé)")))
             .child(row().child(hint(t("Le lien contient l'identité de ton serveur : personne ne peut se faire passer pour lui. Envoie-le en message privé.")).flex_1().min_w_0()).child(self.btn("copier-lien", t("Copier le lien"), Kind::Primary, true, cx, move |me, _, cx| me.copy(link.clone(), tf("{0} copié.", &[&t("Lien")]), cx))))
             .child(label(t("Code à donner à tes amis")))
-            .child(row().child(say("code", code.clone()).flex_1().font_family(FONTS.2).text_size(px(26.)).line_height(px(36.)).bg(rgb(INK)).text_color(rgb(GOLD)).font_weight(FontWeight::BOLD).rounded(px(16.)).px(px(14.)).py(px(4.))).child(self.btn("copier-code", t("Copier"), Kind::Plain, true, cx, move |me, _, cx| me.copy(code.clone(), tf("{0} copié.", &[&t("Code")]), cx))))
+            .child(row().child(say("code", code.clone()).flex_1().font_family(FONTS.2).text_size(px(26.)).line_height(px(36.)).bg(rgb(INK)).text_color(rgb(LILAC)).font_weight(FontWeight::BOLD).rounded(px(16.)).px(px(14.)).py(px(4.))).child(self.btn("copier-code", t("Copier"), Kind::Plain, true, cx, move |me, _, cx| me.copy(code.clone(), tf("{0} copié.", &[&t("Code")]), cx))))
             .when(!v.whitelist, |d| d.child(warn().mt(px(8.)).mb_0().text_size(px(12.5)).child(text(t("La whitelist est désactivée : toute personne qui obtient le code peut entrer. Réactive-la dans « Accès »."))) ))
             .child(row().flex_wrap().mt(px(8.)).gap(px(14.)).child(self.btn("nouveau-code", t("Nouveau code…"), Kind::Plain, true, cx, move |me, w, cx| renew(me, "Générer un nouveau code ?", "L'ancien code ne fonctionnera plus, et les joueurs connectés en P2P seront déconnectés.", w, cx)))
                 .child(self.check("accepter", s.accepting, true, t("Accepter de nouveaux joueurs"), cx, |me, on, _, cx| { let (p, id) = (me.core.p2p.clone(), me.id()); me.act(cx, "", async move { p.set_accepting(&id, on) }) })))

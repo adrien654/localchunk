@@ -254,9 +254,9 @@ impl Client {
                     .border_1()
                     .border_color(gpui::transparent_black())
                     .focus_visible(|s| s.border_color(rgb(FOCUS)))
-                    .when(active, |d| d.bg(rgb(MINT)).text_color(rgb(INK)))
+                    .when(active, |d| d.bg(rgb(flank_on())))
                     .when(!active, |d| {
-                        d.cursor_pointer().hover(|s| s.bg(rgb(INK_HI))).on_click(cx.listener(move |me, _, _, cx| {
+                        d.cursor_pointer().hover(|s| s.bg(rgb(flank_hi()))).on_click(cx.listener(move |me, _, _, cx| {
                             if !me.joining {
                                 me.begin(Cmd::JoinSaved(key), cx);
                             }
@@ -268,7 +268,7 @@ impl Client {
                             .flex_1()
                             .min_w_0()
                             .child(div().truncate().child(s.name.clone()))
-                            .children(s.last_join.map(|d| div().text_size(px(12.)).text_color(rgb(if active { INK } else { MIST })).child(text(tf("rejoint le {0}", &[&date(d)]))))),
+                            .children(s.last_join.map(|d| div().text_size(px(12.)).text_color(rgb(soft())).child(text(tf("rejoint le {0}", &[&date(d)]))))),
                     )
                     .child(
                         div()
@@ -278,7 +278,7 @@ impl Client {
                             .tab_index(0)
                             .px(px(6.))
                             .rounded(px(12.))
-                            .text_color(rgb(if active { INK } else { MIST }))
+                            .text_color(rgb(soft()))
                             .hover(|s| s.opacity(0.7))
                             .focus_visible(|s| s.border_1().border_color(rgb(FOCUS)))
                             .on_click(cx.listener(move |me, _, _, cx| {
@@ -295,9 +295,9 @@ impl Client {
             .flex_none()
             .flex()
             .flex_col()
-            .bg(rgb(INK))
-            .text_color(rgb(CREAM))
-            .child(row().px(px(16.)).pt(px(16.)).pb(px(14.)).gap(px(10.)).child(logo(30.)).child(title("marque", 1, t("LocalChunk Client")).text_size(px(13.5))))
+            .bg(rgb(flank()))
+            .text_color(rgb(fore()))
+            .child(row().px(px(16.)).pt(px(16.)).pb(px(14.)).gap(px(10.)).child(logo(30.)).child(title("marque", 1, t("LocalChunk Client")).text_size(px(18.))))
             .child(
                 div()
                     .id("serveurs")
@@ -305,8 +305,8 @@ impl Client {
                     .min_h_0()
                     .overflow_y_scroll()
                     .px(px(8.))
-                    .child(muted("mes-serveurs", t("Mes serveurs")).text_color(rgb(MIST)).px(px(10.)).pt(px(14.)).pb(px(6.)))
-                    .when(self.servers.is_empty(), |d| d.child(muted("aucun", t("Les serveurs rejoints apparaîtront ici.")).text_color(rgb(MIST)).p(px(10.))))
+                    .child(muted("mes-serveurs", t("Mes serveurs")).text_color(rgb(soft())).px(px(10.)).pt(px(14.)).pb(px(6.)))
+                    .when(self.servers.is_empty(), |d| d.child(muted("aucun", t("Les serveurs rejoints apparaîtront ici.")).text_color(rgb(soft())).p(px(10.))))
                     .children(list),
             )
             .child(
@@ -317,7 +317,7 @@ impl Client {
                     .flex_col()
                     .gap(px(8.))
                     .text_size(px(12.5))
-                    .text_color(rgb(MIST))
+                    .text_color(rgb(soft()))
                     .child(self.language_field(false, cx))
                     .child(button("theme", format!("{} : {}", t("Thème"), t(self.theme.choice.label())), Kind::Plain, true).w_full().on_click(cx.listener(|me, _, _, cx| {
                         let _ = me.theme.set(me.theme.choice.next());
@@ -327,8 +327,8 @@ impl Client {
                     .child(
                         row()
                             .gap(px(14.))
-                            .child(button("source", t("Code source"), Kind::Link, true).text_color(rgb(MINT)).on_click(|_, _, cx| cx.open_url(PROJECT)))
-                            .child(button("tiers", t("Composants tiers"), Kind::Link, true).text_color(rgb(MINT)).on_click(|_, _, cx| cx.open_url(NOTICES))),
+                            .child(button("source", t("Code source"), Kind::Link, true).text_color(rgb(leaf())).on_click(|_, _, cx| cx.open_url(PROJECT)))
+                            .child(button("tiers", t("Composants tiers"), Kind::Link, true).text_color(rgb(leaf())).on_click(|_, _, cx| cx.open_url(NOTICES))),
                     )
                     .child(self.updates(cx)),
             )
@@ -352,7 +352,7 @@ impl Client {
                     .bg(rgb(paper()))
                     .text_color(rgb(fore()))
                     .rounded(px(12.))
-                    .border_2()
+                    .border_1()
                     .border_color(rgb(outline()))
                     .focus_visible(|s| s.border_color(rgb(FOCUS)))
                     .cursor_pointer()
@@ -431,7 +431,7 @@ impl Client {
                     None => me.engine.borrow().search(me.extras.update.clone()),
                 }))
             }))
-            .when(u.status == Status::Error, |d| d.child(div().text_color(rgb(BLUSH)).child(text(t("Vérification impossible pour le moment.")))))
+            .when(u.status == Status::Error, |d| d.child(div().text_color(rgb(red())).child(text(t("Vérification impossible pour le moment.")))))
             .child(self.auto_check(cx))
             .child(self.presence_check(cx))
     }
@@ -453,7 +453,7 @@ impl Client {
             .occlude()
             .bg(rgb(paper()))
             .rounded(px(12.))
-            .border_2()
+            .border_1()
             .border_color(rgb(outline()))
             .text_color(rgb(fore()))
             .on_mouse_down_out(cx.listener(|me, e: &gpui::MouseDownEvent, _, cx| {
@@ -522,7 +522,7 @@ impl Client {
             )
             .when(busy, |d| {
                 let still = cx.reduce_motion();
-                d.child(div().mt(px(8.)).h(px(8.)).w_full().rounded(px(4.)).bg(rgb(sand_hi())).overflow_hidden().child(div().h_full().rounded(px(4.)).bg(rgb(LIVE)).map(|b| {
+                d.child(div().mt(px(8.)).h(px(8.)).w_full().rounded(px(4.)).bg(rgb(sand_hi())).overflow_hidden().child(div().h_full().rounded(px(4.)).bg(rgb(ACCENT)).map(|b| {
                     if still {
                         b.w_full().opacity(0.5).into_any_element()
                     } else {
@@ -550,7 +550,7 @@ impl Client {
         let link = card()
             .flex_1()
             .min_w_0()
-            .child(title("t-connexion", 3, t("Connexion")).text_size(px(14.5)).mb(px(8.)))
+            .child(title("t-connexion", 3, t("Connexion")).text_size(px(17.)).mb(px(8.)))
             .child(row().justify_between().child(state).child(button("tester", t("Tester"), Kind::Plain, !testing).when(!testing, |b| b.on_click(cx.listener(|me, _, _, _| me.send(Cmd::Probe))))))
             .map(|d| match mc {
                 Minecraft::Up { version, online, max } => {
@@ -587,13 +587,13 @@ impl Client {
         let end = card()
             .flex_1()
             .min_w_0()
-            .child(title("t-terminer", 3, t("Terminer")).text_size(px(14.5)).mb(px(8.)))
+            .child(title("t-terminer", 3, t("Terminer")).text_size(px(17.)).mb(px(8.)))
             .child(muted("terminer", t("Ferme la connexion avec l'hôte (Minecraft sera déconnecté).")).mb(px(10.)))
             .child(row().child(button("quitter", t("Se déconnecter"), Kind::Danger, true).on_click(cx.listener(|me, _, _, cx| me.leave(cx)))));
         div()
             .child(
                 card()
-                    .child(title("t-adresse", 3, t("Adresse à mettre dans Minecraft")).text_size(px(14.5)).mb(px(8.)))
+                    .child(title("t-adresse", 3, t("Adresse à mettre dans Minecraft")).text_size(px(17.)).mb(px(8.)))
                     .child(
                         row()
                             .child(
@@ -604,7 +604,7 @@ impl Client {
                                     .text_size(px(26.))
                                     .line_height(px(36.))
                                     .bg(rgb(INK))
-                                    .text_color(rgb(GOLD))
+                                    .text_color(rgb(LILAC))
                                     .font_weight(gpui::FontWeight::BOLD)
                                     .rounded(px(16.))
                                     .px(px(14.))

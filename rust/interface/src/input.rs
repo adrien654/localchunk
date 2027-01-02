@@ -604,7 +604,7 @@ impl Element for TextElement {
                             bounds.bottom(),
                         ),
                     ),
-                    rgba(if crate::widgets::dark() { 0x1f8f6cd0 } else { 0x5fe3b4b0 }),
+                    rgba(if crate::widgets::dark() { 0x6a3cf0c0 } else { 0xcdbcffb0 }),
                 )),
                 None,
             )
@@ -694,8 +694,8 @@ impl Render for TextInput {
             .line_height(px(20.))
             .bg(rgb(crate::widgets::paper()))
             .rounded(px(12.))
-            .border_2()
-            .border_color(if focused { rgb(0x5b6af5) } else { rgb(crate::widgets::outline()) })
+            .border_1()
+            .border_color(if focused { rgb(crate::widgets::FOCUS) } else { rgb(crate::widgets::outline()) })
             .child(TextElement { input: cx.entity() })
     }
 }

@@ -481,7 +481,7 @@ impl Server {
         let count = options.len();
         let choose = { let pick = pick.clone(); let ok: Vec<bool> = options.iter().map(|o| o.1).collect(); move |me: &mut Self, i: usize, w: &mut Window, cx: &mut Cx| if ok.get(i) == Some(&true) { me.menu = None; pick(me, i, w, cx); cx.notify(); } };
         let field = row().id(id.clone()).role(Role::ComboBox).aria_label(name.into()).aria_value(shown.clone()).aria_expanded(open.is_some())
-            .justify_between().px(px(10.)).py(px(6.)).bg(rgb(paper())).text_color(rgb(fore())).rounded(px(12.)).border_2().border_color(rgb(outline())).focus_visible(|s| s.border_color(rgb(FOCUS)))
+            .justify_between().px(px(10.)).py(px(6.)).bg(rgb(paper())).text_color(rgb(fore())).rounded(px(12.)).border_1().border_color(rgb(outline())).focus_visible(|s| s.border_color(rgb(FOCUS)))
             .child(if rtl() { div().flex_1().min_w_0().h(px(20.)).overflow_hidden().child(text(shown)) } else { div().flex_1().min_w_0().truncate().child(shown) }).child(div().flex_none().text_color(rgb(soft())).child(if open.is_some() { "▴" } else { "▾" }));
         if !on || count == 0 { return div().child(field.opacity(0.5).cursor_not_allowed()); }
         let (key, choose_key) = (id.clone(), choose.clone());
@@ -506,7 +506,7 @@ impl Server {
             }));
         div().relative().child(field).children(open.map(|m| {
             let list = div().id("options").role(Role::ListBox).absolute().left_0().right_0().map(|d| if m.up { d.bottom(px(36.)) } else { d.top(px(36.)) }).max_h(px(280.)).overflow_y_scroll().occlude()
-                .bg(rgb(paper())).text_color(rgb(fore())).border_2().border_color(rgb(outline())).rounded(px(14.)).py(px(4.)).shadow_lg()
+                .bg(rgb(paper())).text_color(rgb(fore())).border_1().border_color(rgb(outline())).rounded(px(14.)).py(px(4.)).shadow_lg()
                 .on_mouse_down_out(cx.listener(|me, e: &gpui::MouseDownEvent, _, cx| { me.shut = me.menu.take().map(|m| (m.id, e.position)); cx.notify(); }))
                 .children(options.into_iter().enumerate().map(|(i, (label, ok))| {
                     let choose = choose.clone();
@@ -535,14 +535,14 @@ impl Server {
                 cx.notify();
             }))
             .child(canvas(move |b, _, _| slot.set(b), |_, (), _, _| ()).absolute().size_full())
-            .child(div().absolute().top(px(8.)).left_0().w_full().h(px(7.)).rounded(px(4.)).bg(rgb(sand_hi())).child(div().h_full().rounded(px(4.)).bg(rgb(LIVE)).w(relative(ratio))))
+            .child(div().absolute().top(px(8.)).left_0().w_full().h(px(7.)).rounded(px(4.)).bg(rgb(sand_hi())).child(div().h_full().rounded(px(4.)).bg(rgb(ACCENT)).w(relative(ratio))))
             .child(div().absolute().top(px(3.)).left(relative(ratio)).ml(px(-8.)).size(px(16.)).rounded_full().bg(rgb(fore())))
     }
 
     fn item(&self, id: impl Into<gpui::ElementId>, name: SharedString, p: Page, cx: &mut Cx) -> Stateful<Div> {
         let active = self.page == p;
         stop(row().id(id)).role(Role::Button).aria_label(name).aria_selected(active).gap(px(10.)).px(px(10.)).py(px(8.)).rounded(px(12.)).border_1().border_color(gpui::transparent_black()).focus_visible(|s| s.border_color(rgb(FOCUS))).cursor_pointer()
-            .map(|d| if active { d.bg(rgb(MINT)).text_color(rgb(INK)).font_weight(gpui::FontWeight::SEMIBOLD) } else { d.hover(|s| s.bg(rgb(INK_HI))) })
+            .map(|d| if active { d.bg(rgb(flank_on())).font_weight(gpui::FontWeight::SEMIBOLD) } else { d.hover(|s| s.bg(rgb(flank_hi()))) })
             .on_click(cx.listener(move |me, _, _, cx| me.go(p.clone(), cx)))
     }
 
@@ -559,15 +559,15 @@ impl Server {
         let servers: Vec<_> = self.list.iter().enumerate().map(|(i, v)| {
             let players = if v.status == Status::Running && !v.players.is_empty() { tf(", {0} joueur(s)", &[&v.players.len().to_string()]) } else { SharedString::default() };
             let sub = format!("{} {}, {}{}", v.cfg.kind.label(), v.cfg.mc_version, status_label(v.status).to_lowercase(), players);
-            self.item(("serveur", i), format!("{}, {sub}", v.cfg.name).into(), Page::Server(v.cfg.id.clone()), cx).child(light(v.status)).child(grow().child(div().truncate().child(v.cfg.name.clone())).child(div().text_size(px(12.)).text_color(rgb(if self.page == Page::Server(v.cfg.id.clone()) { INK } else { MIST })).truncate().child(text(sub))))
+            self.item(("serveur", i), format!("{}, {sub}", v.cfg.name).into(), Page::Server(v.cfg.id.clone()), cx).child(light(v.status)).child(grow().child(div().truncate().child(v.cfg.name.clone())).child(div().text_size(px(12.)).text_color(rgb(soft())).truncate().child(text(sub))))
         }).collect();
-        div().w(px(252.)).h_full().flex_none().flex().flex_col().bg(rgb(INK)).text_color(rgb(CREAM))
-            .child(row().px(px(16.)).pt(px(16.)).pb(px(14.)).gap(px(10.)).child(logo(32.)).child(title("marque", 1, t("LocalChunk")).text_size(px(16.))))
+        div().w(px(252.)).h_full().flex_none().flex().flex_col().bg(rgb(flank())).text_color(rgb(fore()))
+            .child(row().px(px(16.)).pt(px(16.)).pb(px(14.)).gap(px(10.)).child(logo(32.)).child(title("marque", 1, t("LocalChunk")).text_size(px(21.))))
             .child(
                 div().id("serveurs").flex_1().min_h_0().overflow_y_scroll().px(px(8.))
                     .child(self.item("accueil", t("Accueil"), Page::Home, cx).child(text(t("Accueil"))))
-                    .child(muted("mes-serveurs", t("Mes serveurs")).text_color(rgb(MIST)).px(px(10.)).pt(px(14.)).pb(px(6.)))
-                    .when(self.list.is_empty(), |d| d.child(muted("aucun", t("Aucun serveur pour l'instant.")).text_color(rgb(MIST)).p(px(10.))))
+                    .child(muted("mes-serveurs", t("Mes serveurs")).text_color(rgb(soft())).px(px(10.)).pt(px(14.)).pb(px(6.)))
+                    .when(self.list.is_empty(), |d| d.child(muted("aucun", t("Aucun serveur pour l'instant.")).text_color(rgb(soft())).p(px(10.))))
                     .children(servers),
             )
             .child(
@@ -596,9 +596,9 @@ impl Server {
         let of = |f: &dyn Fn(&Sample) -> Option<f32>| self.history.iter().map(f).collect::<Vec<_>>();
         let pct = |v: Option<f32>| v.map_or("—".into(), |v| format!("{v:.0} %"));
         let charts = [
-            tint(card(), VIOLET).child(chart(t("Processeur (CPU)"), pct(last.map(|s| s.cpu)), of(&|s| Some(s.cpu)), 100.0, KEEP, INK)),
-            tint(card(), GOLD).child(chart(t("Mémoire (RAM)"), last.map_or("—".into(), |s| format!("{:.1} / {total:.0} {go}", s.ram_used_mb as f32 / 1024.0)), of(&|s| Some(s.ram_used_mb as f32 / 1024.0)), total, KEEP, INK)),
-            tint(card(), SKY).child(chart(t("Carte graphique (GPU)"), pct(last.and_then(|s| s.gpu)), of(&|s| s.gpu), 100.0, KEEP, INK)).when(last.is_some_and(|s| s.gpu.is_none()), |d| d.child(hint(t("Mesure indisponible sur ce PC.")).text_color(rgb(INK)))),
+            card().child(chart(t("Processeur (CPU)"), pct(last.map(|s| s.cpu)), of(&|s| Some(s.cpu)), 100.0, KEEP, curve_cpu())),
+            card().child(chart(t("Mémoire (RAM)"), last.map_or("—".into(), |s| format!("{:.1} / {total:.0} {go}", s.ram_used_mb as f32 / 1024.0)), of(&|s| Some(s.ram_used_mb as f32 / 1024.0)), total, KEEP, curve_ram())),
+            card().child(chart(t("Carte graphique (GPU)"), pct(last.and_then(|s| s.gpu)), of(&|s| s.gpu), 100.0, KEEP, curve_gpu())).when(last.is_some_and(|s| s.gpu.is_none()), |d| d.child(hint(t("Mesure indisponible sur ce PC.")))),
         ];
         let servers: Vec<_> = self.list.iter().enumerate().map(|(i, v)| {
             let id = v.cfg.id.clone();
@@ -624,7 +624,7 @@ impl Server {
 
     pub fn dialog(&self, name: SharedString, body: Div) -> Div {
         div().absolute().inset_0().occlude().flex().items_center().justify_center().bg(rgba(if dark() { 0x05060dc8 } else { 0x0e1120b8 })).child(
-            div().id("dialogue").role(Role::Dialog).aria_label(name.clone()).track_focus(&self.dialog).w(px(640.)).max_w(relative(0.92)).max_h(relative(0.88)).overflow_y_scroll().bg(rgb(paper())).text_color(rgb(fore())).rounded(px(28.)).border_2().border_b(px(8.)).border_color(rgb(edge())).px(px(28.)).py(px(26.)).shadow_lg()
+            div().id("dialogue").role(Role::Dialog).aria_label(name.clone()).track_focus(&self.dialog).w(px(640.)).max_w(relative(0.92)).max_h(relative(0.88)).overflow_y_scroll().bg(rgb(paper())).text_color(rgb(fore())).rounded(px(20.)).border_1().border_color(rgb(edge())).px(px(28.)).py(px(26.)).shadow_lg()
                 .child(title("dialogue-titre", 2, name).text_size(px(19.)).line_height(px(26.)).mb(px(12.))).child(body),
         )
     }
@@ -683,7 +683,7 @@ impl Render for Server {
             .children(front)
             .child(self.messages(cx))
             .when(self.closing, |d| d.child(
-                div().absolute().inset_0().occlude().bg(rgba(0x0e1120f7)).flex().flex_col().gap(px(10.)).items_center().justify_center()
+                div().absolute().inset_0().occlude().bg(rgba(0x000000f2)).flex().flex_col().gap(px(10.)).items_center().justify_center()
                     .text_color(rgb(CREAM)).child(logo(112.)).child(title("arret", 2, t("Arrêt propre des serveurs…")).text_size(px(22.))).child(muted("arret-aide", t("Les mondes sont sauvegardés avant la fermeture. Ne coupe pas le PC.")).text_color(rgb(MIST))),
             ))
     }

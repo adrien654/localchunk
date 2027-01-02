@@ -1,4 +1,4 @@
-use crate::widgets::{FONTS, INK, row, text};
+use crate::widgets::{FONTS, dark, fore, row, text};
 use gpui::{Div, FontWeight, PathBuilder, SharedString, canvas, div, fill, point, prelude::*, px, rgb, size};
 
 pub fn chart(label: SharedString, value: String, points: Vec<Option<f32>>, max: f32, keep: usize, color: u32) -> Div {
@@ -7,7 +7,7 @@ pub fn chart(label: SharedString, value: String, points: Vec<Option<f32>>, max: 
         move |b, (), window, _| {
             for i in 1..4 {
                 let y = b.top() + b.size.height * (i as f32 / 4.0);
-                window.paint_quad(fill(gpui::Bounds::new(point(b.left(), y), size(b.size.width, px(1.))), gpui::rgba(0x0e112026)));
+                window.paint_quad(fill(gpui::Bounds::new(point(b.left(), y), size(b.size.width, px(1.))), gpui::rgba(if dark() { 0xffffff1f } else { 0x15121f1f })));
             }
             let step = b.size.width / (keep.max(2) - 1) as f32;
             let first = keep.saturating_sub(points.len());
@@ -28,6 +28,6 @@ pub fn chart(label: SharedString, value: String, points: Vec<Option<f32>>, max: 
     div()
         .flex()
         .flex_col()
-        .child(row().justify_between().child(div().text_size(px(12.5)).text_color(rgb(INK)).child(text(label))).child(div().flex_none().font_family(FONTS.1).font_weight(FontWeight::BOLD).text_size(px(15.)).child(value)))
+        .child(row().justify_between().child(div().text_size(px(12.5)).text_color(rgb(fore())).child(text(label))).child(div().flex_none().font_family(FONTS.1).font_weight(FontWeight::MEDIUM).text_size(px(18.)).child(value)))
         .child(div().mt(px(8.)).h(px(64.)).w_full().child(line.size_full()))
 }

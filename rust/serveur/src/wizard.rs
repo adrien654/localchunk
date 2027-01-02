@@ -122,9 +122,9 @@ impl Server {
             0 => div().child(head("1. Quel type de serveur ?")).child(div().flex().flex_col().gap(px(8.)).children(ServerType::ALL.chunks(2).map(|two| {
                 div().flex().gap(px(8.)).children(two.iter().map(|k| {
                     let (k, on) = (*k, *k == z.kind);
-                    stop(div().id(k.label())).role(gpui::Role::RadioButton).aria_label(format!("{}. {}", k.label(), t(kind_text(k)))).aria_selected(on).flex_1().min_w_0().px(px(14.)).py(px(10.)).rounded(px(16.)).cursor_pointer().bg(rgb(if on { MINT } else { ground() })).when(on, |d| d.text_color(rgb(INK))).border_2().border_color(rgb(edge())).when(on, |d| d.border_b(px(5.))).focus_visible(|s| s.border_color(rgb(FOCUS)))
+                    stop(div().id(k.label())).role(gpui::Role::RadioButton).aria_label(format!("{}. {}", k.label(), t(kind_text(k)))).aria_selected(on).flex_1().min_w_0().px(px(14.)).py(px(10.)).rounded(px(16.)).cursor_pointer().bg(rgb(if on { ACCENT } else { ground() })).when(on, |d| d.text_color(rgb(WHITE))).border_1().border_color(rgb(if on { ACCENT } else { edge() })).focus_visible(|s| s.border_color(rgb(FOCUS)))
                         .on_click(cx.listener(move |me, _, _, cx| { let Some(z) = &mut me.wizard else { return }; if z.kind != k { z.kind = k; me.find_versions(cx); } }))
-                        .child(div().font_family(FONTS.1).font_weight(gpui::FontWeight::BOLD).text_size(px(14.)).child(k.label())).child(hint(t(kind_text(k))).when(on, |d| d.text_color(rgb(INK))))
+                        .child(div().font_family(FONTS.1).font_weight(gpui::FontWeight::MEDIUM).text_size(px(18.)).child(k.label())).child(hint(t(kind_text(k))).when(on, |d| d.text_color(rgb(WHITE))))
                 }))
             }))),
             1 => div().child(head("2. Quelle version de Minecraft ?")).map(|d| {
@@ -155,7 +155,7 @@ impl Server {
             }
         };
         let step = z.step;
-        let steps = div().flex().gap(px(3.)).mb(px(16.)).children((0..4).map(|i| div().flex_1().h(px(8.)).rounded(px(4.)).bg(rgb(if i <= step { LIVE } else { sand_hi() }))));
+        let steps = div().flex().gap(px(3.)).mb(px(16.)).children((0..4).map(|i| div().flex_1().h(px(8.)).rounded(px(4.)).bg(rgb(if i <= step { ACCENT } else { sand_hi() }))));
         self.dialog(t("Nouveau serveur"), div().child(steps).children(z.error.as_ref().map(|e| problem("creation-erreur", e))).child(body).child(
             row_end().mt(px(20.)).child(self.btn("v-annuler", t("Annuler"), Kind::Plain, !busy, cx, |me, _, cx| { me.wizard = None; cx.notify(); }))
                 .when(step > 0, |d| d.child(self.btn("v-retour", t("Retour"), Kind::Plain, !busy, cx, move |me, _, cx| { if let Some(z) = &mut me.wizard { (z.step, z.error) = (step - 1, None); } cx.notify(); })))

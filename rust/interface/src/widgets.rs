@@ -2,21 +2,21 @@ use crate::bidi::{Piece, mark, pieces};
 use crate::i18n::rtl;
 use gpui::{AnyElement, App, Div, ElementId, FontWeight, Role, SharedString, Stateful, Toggled, div, prelude::*, px, rgb};
 
-pub const INK: u32 = 0x0e1120;
-pub const INK_HI: u32 = 0x191d33;
-pub const CREAM: u32 = 0xfff6ec;
-pub const MIST: u32 = 0xb3b8cf;
-pub const GREY: u32 = 0x8a90ab;
-pub const MINT: u32 = 0x5fe3b4;
-pub const MINT_HI: u32 = 0x8cf3d0;
-pub const LIVE: u32 = 0x1fb57f;
-pub const VIOLET: u32 = 0xbda6ff;
-pub const GOLD: u32 = 0xffce4f;
-pub const SKY: u32 = 0x98a5ff;
+pub const INK: u32 = 0x0d0e14;
+pub const CREAM: u32 = 0xf4f3f8;
+pub const MIST: u32 = 0xa9abb6;
+pub const GREY: u32 = 0x8a8c99;
+pub const WHITE: u32 = 0xffffff;
+pub const ACCENT: u32 = 0x7a3cff;
+pub const ACCENT_HI: u32 = 0x6a2cf0;
+pub const LILAC: u32 = 0xcdbcff;
+pub const MINT: u32 = 0x8cf0d3;
+pub const LIVE: u32 = 0x2fc48d;
+pub const GOLD: u32 = 0xffd27a;
 pub const ORANGE: u32 = 0xffa85c;
-pub const CORAL: u32 = 0xff7a4d;
-pub const BLUSH: u32 = 0xffb39a;
-pub const FOCUS: u32 = 0x5b6af5;
+pub const CORAL: u32 = 0xff7a5c;
+pub const BLUSH: u32 = 0xffb3a8;
+pub const FOCUS: u32 = 0x9b73ff;
 
 static DARK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -31,32 +31,48 @@ macro_rules! shades {
     ($($name:ident $light:literal $dark:literal)*) => { $(pub fn $name() -> u32 { if dark() { $dark } else { $light } })* };
 }
 shades! {
-    ground 0xfff6ec 0x151a30
-    paper 0xfffdfa 0x222948
-    plain 0xfffdfa 0x323a64
-    sand 0xf4e6d4 0x1a203a
-    sand_hi 0xe9d5bb 0x3a4372
-    fore 0x0e1120 0xfff6ec
-    soft 0x555a70 0xb9bed6
-    faint 0x6f7489 0xa3a9c6
-    edge 0x0e1120 0x05060d
-    outline 0x0e1120 0x7480c0
-    leaf 0x0a6b4e 0x5fe3b4
-    red 0xb3301c 0xff9c92
+    ground 0xf8f6fd 0x000000
+    flank 0xf1edfb 0x0b0c11
+    flank_hi 0xe6dff6 0x191b23
+    flank_on 0xdacff3 0x2a2d38
+    paper 0xffffff 0x16181f
+    plain 0xffffff 0x1f222a
+    sand 0xefeaf9 0x1f222a
+    sand_hi 0xe2daf3 0x2a2d38
+    fore 0x15121f 0xffffff
+    soft 0x5b566b 0xa9abb6
+    faint 0x706a83 0x8f919d
+    edge 0xded8ec 0x262933
+    outline 0x8f84b0 0x62677c
+    leaf 0x5a22d8 0xb79bff
+    fine 0x0a6b4e 0x7fe0b8
+    red 0x9f2716 0xffa79c
     amber 0x8a4b00 0xffd093
-    rose 0xffe3d8 0x452a3d
-    good 0xd3f7e9 0x15463e
-    caution 0xffe7ab 0x4d3a1c
-    alarm 0xffd2c3 0x552a38
+    rose 0xfde6ec 0x3a1c28
+    good 0xe4f7ee 0x10332a
+    caution 0xfff0cf 0x38290f
+    alarm 0xffe0dc 0x42191d
+    danger 0xffcdc6 0x642830
+    danger_hi 0xffb9b0 0x7a323b
+    curve_cpu 0x6a2cf0 0xa98bff
+    curve_ram 0x128a66 0x8cf0d3
+    curve_gpu 0x2f5fe0 0x85a5ff
 }
 
 #[cfg(windows)]
-pub const FONTS: (&str, &str, &str) = ("Segoe UI", "LC Unbounded", "Cascadia Mono");
+pub const FONTS: (&str, &str, &str) = ("Onest", "Spectral", "Cascadia Mono");
 #[cfg(not(windows))]
-pub const FONTS: (&str, &str, &str) = ("sans-serif", "LC Unbounded", "monospace");
+pub const FONTS: (&str, &str, &str) = ("Onest", "Spectral", "monospace");
 
 pub fn load_fonts(cx: &App) {
-    let _ = cx.text_system().add_fonts(vec![std::borrow::Cow::Borrowed(include_bytes!("../fonts/titres.ttf"))]);
+    let fonts: [&'static [u8]; 5] = [
+        include_bytes!("../fonts/spectral-500.ttf"),
+        include_bytes!("../fonts/onest-400.ttf"),
+        include_bytes!("../fonts/onest-500.ttf"),
+        include_bytes!("../fonts/onest-600.ttf"),
+        include_bytes!("../fonts/onest-700.ttf"),
+    ];
+    let _ = cx.text_system().add_fonts(fonts.into_iter().map(std::borrow::Cow::Borrowed).collect());
 }
 
 static LOGO: std::sync::LazyLock<std::sync::Arc<gpui::Image>> = std::sync::LazyLock::new(|| std::sync::Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Png, include_bytes!("../images/logo.png").to_vec())));
@@ -110,7 +126,7 @@ pub fn say(id: impl Into<ElementId>, s: impl Into<SharedString>) -> Stateful<Div
 }
 
 pub fn title(id: impl Into<ElementId>, level: usize, s: impl Into<SharedString>) -> Stateful<Div> {
-    say(id, s).role(Role::Heading).aria_level(level).font_family(FONTS.1).font_weight(FontWeight::BOLD)
+    say(id, s).role(Role::Heading).aria_level(level).font_family(FONTS.1).font_weight(FontWeight::MEDIUM)
 }
 
 pub fn muted(id: impl Into<ElementId>, s: impl Into<SharedString>) -> Stateful<Div> {
@@ -129,8 +145,8 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, kind: Ki
     let label = label.into();
     let (bg, fg, hover) = match kind {
         Kind::Plain => (plain(), fore(), sand_hi()),
-        Kind::Primary => (MINT, INK, MINT_HI),
-        Kind::Danger => (BLUSH, INK, CORAL),
+        Kind::Primary => (ACCENT, WHITE, ACCENT_HI),
+        Kind::Danger => (danger(), red(), danger_hi()),
         Kind::Link => (0, leaf(), 0),
     };
     let b = div()
@@ -145,21 +161,17 @@ pub fn button(id: impl Into<ElementId>, label: impl Into<SharedString>, kind: Ki
     let b = if kind == Kind::Link {
         b.when(on, |b| b.hover(|s| s.underline()))
     } else {
-        b.px(px(16.)).pt(px(5.)).pb(px(4.)).flex().justify_center().bg(rgb(bg)).border_2().border_b(px(5.)).border_color(rgb(edge())).when(on, |b| b.hover(|s| s.bg(rgb(hover))).active(|s| s.opacity(0.85)))
+        b.px(px(16.)).py(px(7.)).flex().justify_center().bg(rgb(bg)).border_1().border_color(rgb(if kind == Kind::Plain { edge() } else { bg })).when(on, |b| b.hover(|s| s.bg(rgb(hover))).active(|s| s.opacity(0.85)))
     };
-    if on { stop(b).cursor_pointer().focus_visible(|s| s.border_2().border_color(rgb(FOCUS))) } else { b.opacity(0.42).cursor_not_allowed() }
+    if on { stop(b).cursor_pointer().focus_visible(|s| s.border_1().border_color(rgb(if kind == Kind::Primary { fore() } else { FOCUS }))) } else { b.opacity(0.42).cursor_not_allowed() }
 }
 
 pub fn card() -> Div {
-    div().bg(rgb(paper())).border_2().border_b(px(6.)).border_color(rgb(edge())).rounded(px(20.)).px(px(18.)).py(px(15.)).mb(px(14.)).flex().flex_col()
-}
-
-pub fn tint(d: Div, color: u32) -> Div {
-    d.bg(rgb(color)).text_color(rgb(INK))
+    div().bg(rgb(paper())).border_1().border_color(rgb(edge())).rounded(px(16.)).px(px(18.)).py(px(15.)).mb(px(14.)).flex().flex_col()
 }
 
 pub fn alert(bg: u32) -> Div {
-    div().bg(rgb(bg)).rounded(px(16.)).px(px(16.)).py(px(12.)).mb(px(12.)).border_2().border_color(rgb(edge()))
+    div().bg(rgb(bg)).rounded(px(14.)).px(px(16.)).py(px(12.)).mb(px(12.)).border_1().border_color(rgb(edge()))
 }
 
 pub fn info() -> Div {
@@ -201,11 +213,11 @@ pub fn checkbox(id: impl Into<ElementId>, on: bool, label: impl Into<SharedStrin
                 .items_center()
                 .justify_center()
                 .rounded(px(6.))
-                .border_2()
-                .border_color(rgb(outline()))
-                .bg(rgb(if on { MINT } else { paper() }))
+                .border_1()
+                .border_color(rgb(if on { ACCENT } else { outline() }))
+                .bg(rgb(if on { ACCENT } else { paper() }))
                 .text_size(px(12.))
-                .text_color(rgb(INK))
+                .text_color(rgb(WHITE))
                 .font_weight(FontWeight::BOLD)
                 .children(on.then_some("✓")),
         )
@@ -217,7 +229,7 @@ pub fn small(d: Stateful<Div>) -> Stateful<Div> {
 }
 
 pub fn heading(id: impl Into<ElementId>, s: impl Into<SharedString>) -> Stateful<Div> {
-    title(id, 3, s).text_size(px(14.5))
+    title(id, 3, s).text_size(px(17.))
 }
 
 pub fn tag(id: impl Into<ElementId>, s: impl Into<SharedString>, tone: Tone) -> Stateful<Div> {
@@ -241,7 +253,7 @@ pub enum Tone {
 
 pub fn progress(ratio: Option<f32>, still: bool) -> Div {
     use gpui::{Animation, AnimationExt, relative};
-    let bar = div().h_full().rounded(px(4.)).bg(rgb(LIVE));
+    let bar = div().h_full().rounded(px(4.)).bg(rgb(ACCENT));
     div().h(px(8.)).w_full().rounded(px(4.)).bg(rgb(sand_hi())).overflow_hidden().child(match ratio {
         Some(r) => bar.w(relative(r.clamp(0.0, 1.0))).into_any_element(),
         None if still => bar.w_full().opacity(0.5).into_any_element(),

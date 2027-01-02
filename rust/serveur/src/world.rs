@@ -70,7 +70,7 @@ impl Server {
             let state = match (d.status, d.start_check) {
                 (Outcome::Failed, _) => Some(("échoué", red())),
                 (Outcome::RolledBack, _) => Some(("annulé", soft())),
-                (_, Check::Ok) => Some(("démarrage ok", leaf())),
+                (_, Check::Ok) => Some(("démarrage ok", fine())),
                 (_, Check::Failed) => Some(("ne démarre plus", red())),
                 (_, Check::Pending) => Some(("pas encore démarré", soft())),
                 _ => None,
@@ -112,7 +112,7 @@ impl Server {
             line(i == 0).items_start().flex_wrap().text_size(px(13.))
                 .child(col(150.).child(row().flex_wrap().gap(px(6.)).child(when(&b.created_at)).when(b.pinned, |d| d.child(tag(("epingle", i), t("épinglé"), Tone::Plain)))).child(hint(format!("{}{}", b.server.mc_version, if b.hot { t(", à chaud") } else { SharedString::default() }))))
                 .child(col(120.).child(text(t(kind)))).child(col(75.).child(bytes(b.size_bytes)))
-                .child(grow().min_w(px(120.)).child(if b.note.is_empty() { "—".into() } else { SharedString::from(b.note.clone()) }).children(check.and_then(Option::as_ref).map(|(ok, s)| hint(s.clone()).text_color(rgb(if *ok { leaf() } else { red() })))))
+                .child(grow().min_w(px(120.)).child(if b.note.is_empty() { "—".into() } else { SharedString::from(b.note.clone()) }).children(check.and_then(Option::as_ref).map(|(ok, s)| hint(s.clone()).text_color(rgb(if *ok { fine() } else { red() })))))
                 .child(acts()
                     .child(self.btn(("verifier", i), if checking { t("Vérification…") } else { t("Vérifier") }, Kind::Plain, !checking, cx, move |me, _, cx| {
                         let (m, id, b) = (me.core.m.clone(), me.id(), x.clone());

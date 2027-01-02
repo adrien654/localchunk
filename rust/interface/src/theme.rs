@@ -4,9 +4,9 @@ use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Choice {
-    #[default]
     System,
     Light,
+    #[default]
     Dark,
 }
 
@@ -64,13 +64,13 @@ mod tests {
     #[test]
     fn choix_du_theme_garde() {
         let d = std::env::temp_dir().join(format!("lc-theme-{}", std::process::id()));
-        assert_eq!(Theme::load(&d).choice, Choice::System);
+        assert_eq!(Theme::load(&d).choice, Choice::Dark);
         for (c, _) in Choice::ALL {
             Theme::load(&d).set(c).unwrap();
             assert_eq!(Theme::load(&d).choice, c);
         }
         std::fs::write(d.join("theme.txt"), "autre").unwrap();
-        assert_eq!(Theme::load(&d).choice, Choice::System);
+        assert_eq!(Theme::load(&d).choice, Choice::Dark);
         std::fs::remove_dir_all(&d).unwrap();
         assert_eq!(Choice::System.next().next().next(), Choice::System);
     }
