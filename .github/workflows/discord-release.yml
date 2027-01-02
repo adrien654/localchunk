@@ -129,6 +129,8 @@ jobs:
               title = head.lstrip("# ").strip() if head.startswith("#") else name
               text = rest if head.startswith("#") else text
               download, page, notes = links[min(index, 1)]
+              if release.get("prerelease"):
+                  page = url  # le site ne propose que la version stable
               parts = split_notes(text.strip())
               parts[-1] += f"\n\n### [⬇️ {download}]({page})\n[{notes}]({url})"
               for number, part in enumerate(parts):
