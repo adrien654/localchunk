@@ -4,6 +4,15 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version à annoncer de nouveau (vide : vérifier la connexion, sans message)"
+        required: false
+        default: ""
+      simuler:
+        description: "Afficher l'annonce sans l'envoyer"
+        type: boolean
+        default: true
 
 permissions: {}
 
@@ -13,6 +22,9 @@ jobs:
     timeout-minutes: 5
     env:
       DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
+      ANNOUNCE_TAG: ${{ inputs.tag }}
+      SIMULER: ${{ inputs.simuler }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Publier les notes de version (ou vérifier la connexion)
         shell: bash
@@ -34,6 +46,9 @@ jobs:
               raise SystemExit("Configurer le secret DISCORD_RELEASE_WEBHOOK avec l'URL du webhook Discord.")
 
           def request(data=None):
+              if data is not None and os.environ.get("SIMULER") == "true":
+                  print("SIMULATION", json.dumps(data, ensure_ascii=False))
+                  return {}
               url = webhook if data is None else webhook + "?wait=true"
               payload = None if data is None else json.dumps(data, ensure_ascii=False).encode("utf-8")
               req = urllib.request.Request(url, data=payload, headers={
@@ -57,13 +72,22 @@ jobs:
                       raise SystemExit("Connexion a Discord impossible.") from None
 
           # Le lancement manuel valide la connexion sans publier de fausse annonce.
-          if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
+          wanted = os.environ.get("ANNOUNCE_TAG", "").strip()
+          if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch" and not wanted:
               request()
               print("Webhook Discord accessible. Aucun message publié.")
               raise SystemExit(0)
 
-          with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as file:
-              release = json.load(file)["release"]
+          if wanted:
+              api = "https://api.github.com/repos/adrien654/localchunk/releases/tags/" + urllib.parse.quote(wanted, safe="")
+              headers = {"Accept": "application/vnd.github+json", "User-Agent": "LocalChunk-Release-Notifier/1.0"}
+              if os.environ.get("GH_TOKEN"):
+                  headers["Authorization"] = "Bearer " + os.environ["GH_TOKEN"]
+              with urllib.request.urlopen(urllib.request.Request(api, headers=headers), timeout=30) as response:
+                  release = json.load(response)
+          else:
+              with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as file:
+                  release = json.load(file)["release"]
           tag = release["tag_name"]
           name = (release.get("name") or tag).strip()
           url = release["html_url"]
